@@ -77,7 +77,7 @@ void SinglePhasePoromechanics< FLOW_SOLVER, MECHANICS_SOLVER >::setupSystem( Dom
 {
   // If the current solver is sequentially coupled and a subsolver of a sequentially coupled parent solver:
   // set up the linear systems of the flow and mechanics subsolvers sequentially instead of monolithically
-  // Note: no current solver or example uses this path. It is kept for future nested sequential coupling
+  // (e.g., SinglePhaseReactiveTransport-based poromechanics under PhaseFieldReactivePoromechanics)
   if( this->getNonlinearSolverParameters().couplingType() == NonlinearSolverParameters::CouplingType::Sequential )
   {
     Base::setupSystem( domain, dofManager, localMatrix, rhs, solution, setSparsity );
@@ -97,19 +97,6 @@ void SinglePhasePoromechanics< FLOW_SOLVER, MECHANICS_SOLVER >::setupSystem( Dom
   {
     this->m_precond = createPreconditioner( domain );
   }
-}
-
-template<>
-void SinglePhasePoromechanics< SinglePhaseReactiveTransport, SolidMechanicsLagrangianFEM >::setupSystem( DomainPartition & domain,
-                                                                                                         DofManager & dofManager,
-                                                                                                         CRSMatrix< real64, globalIndex > & localMatrix,
-                                                                                                         ParallelVector & rhs,
-                                                                                                         ParallelVector & solution,
-                                                                                                         bool const setSparsity )
-{
-  GEOS_UNUSED_VAR( dofManager, localMatrix, rhs, solution, setSparsity );
-
-  Base::sequentiallySetupSystem( domain );
 }
 
 template< typename FLOW_SOLVER, typename MECHANICS_SOLVER >

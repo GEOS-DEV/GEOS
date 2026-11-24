@@ -34,8 +34,16 @@ using namespace fields;
 template< typename FLOW_SOLVER >
 PhaseFieldPoromechanicsSolver< FLOW_SOLVER >::PhaseFieldPoromechanicsSolver( const string & name,
                                                                              Group * const parent ):
-  Base( name, parent )
-{}
+  Base( name, parent ),
+  m_reinitializeFlowStateAfterInitialStep( 0 )
+{
+  this->registerWrapper( viewKeyStruct::reinitializeFlowStateAfterInitialStepString(), &m_reinitializeFlowStateAfterInitialStep ).
+    setApplyDefaultValue( 0 ).
+    setInputFlag( InputFlags::OPTIONAL ).
+    setDescription( "Flag to re-initialize the flow state (porosity, permeability, fluid state, etc.) at the end of "
+                    "an initialization step (time <= 0) after an initial damage is applied, so that the damage-dependent "
+                    "porosity and permeability are up to date with the initial damage for t > 0" );
+}
 
 template< typename FLOW_SOLVER >
 void PhaseFieldPoromechanicsSolver< FLOW_SOLVER >::resetStateToBeginningOfStep( DomainPartition & domain )
@@ -43,6 +51,22 @@ void PhaseFieldPoromechanicsSolver< FLOW_SOLVER >::resetStateToBeginningOfStep( 
   Base::resetStateToBeginningOfStep( domain );
 
   applyDamageOnTractionBC( domain );
+}
+
+template< typename FLOW_SOLVER >
+void PhaseFieldPoromechanicsSolver< FLOW_SOLVER >::implicitStepComplete( real64 const & time_n,
+                                                                         real64 const & dt,
+                                                                         DomainPartition & domain )
+{
+  Base::implicitStepComplete( time_n, dt, domain );
+
+  // At the end of an initialization step after an initial damage is applied, re-initialize the flow state
+  // so that the damage-dependent porosity and permeability, and the corresponding fluid state,
+  // become the converged initial state for t > 0
+  if( m_reinitializeFlowStateAfterInitialStep && time_n + dt <= 0.0 )
+  {
+    poromechanicsSolver()->flowSolver()->initializeState( domain );
+  }
 }
 
 template< typename FLOW_SOLVER >

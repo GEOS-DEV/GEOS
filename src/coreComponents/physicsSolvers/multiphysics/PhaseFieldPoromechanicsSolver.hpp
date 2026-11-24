@@ -77,7 +77,17 @@ public:
 
   virtual void resetStateToBeginningOfStep( DomainPartition & domain ) override final;
 
+  virtual void implicitStepComplete( real64 const & time_n,
+                                     real64 const & dt,
+                                     DomainPartition & domain ) override final;
+
   virtual void postInputInitialization() override final;
+
+  struct viewKeyStruct : Base::viewKeyStruct
+  {
+    /// Flag to re-initialize the flow state after an initialization step (time <= 0)
+    constexpr static char const * reinitializeFlowStateAfterInitialStepString() { return "reinitializeFlowStateAfterInitialStep"; }
+  };
 
   /**
    * @brief accessor for the pointer to the poromechanics solver
@@ -104,6 +114,9 @@ public:
 protected:
 
   virtual void initializePostInitialConditionsPreSubGroups() override final {}
+
+  /// Flag to re-initialize the flow state after an initialization step (time <= 0)
+  integer m_reinitializeFlowStateAfterInitialStep;
 
 };
 
