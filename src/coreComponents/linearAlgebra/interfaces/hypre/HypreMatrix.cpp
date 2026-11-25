@@ -637,7 +637,7 @@ void HypreMatrix::multiply( HypreMatrix const & src,
   GEOS_LAI_ASSERT_EQ( numLocalCols(), src.numLocalRows() );
 
   // Compute product
-  HYPRE_ParCSRMatrix const dst_parcsr = hypre_ParMatmul( m_parcsr_mat, src.m_parcsr_mat );
+  HYPRE_ParCSRMatrix const dst_parcsr = hypre_ParCSRMatMat( m_parcsr_mat, src.m_parcsr_mat );
 
   // Create IJ layer (with matrix closed)
   dst.parCSRtoIJ( dst_parcsr );
@@ -651,7 +651,7 @@ void HypreMatrix::leftMultiplyTranspose( HypreMatrix const & src,
   GEOS_LAI_ASSERT_EQ( numLocalRows(), src.numLocalRows() );
 
   // Compute product
-  HYPRE_ParCSRMatrix const dst_parcsr = hypre_ParTMatmul( m_parcsr_mat, src.m_parcsr_mat );
+  HYPRE_ParCSRMatrix const dst_parcsr = hypre_ParCSRTMatMat( m_parcsr_mat, src.m_parcsr_mat );
 
   // Create IJ layer (with matrix closed)
   dst.parCSRtoIJ( dst_parcsr );
@@ -1444,7 +1444,15 @@ void HypreMatrix::write( string const & filename,
       {
         // Copy distributed parcsr matrix in a local CSR matrix on every process with at least one row
         // Warning: works for a parcsr matrix that is smaller than 2^31-1
-        hypre_CSRMatrix * const fullMatrix = hypre_ParCSRMatrixToCSRMatrixAll( m_parcsr_mat );
+        // A logical device location may map to host memory, depending on hypre's memory model.
+        bool const onHost = hypre_GetActualMemLocation( hypre_ParCSRMatrixMemoryLocation( m_parcsr_mat ) ) == hypre_MEMORY_HOST;
+        hypre_ParCSRMatrix * const hostMat = onHost ? m_parcsr_mat
+                                                 : hypre_ParCSRMatrixClone_v2( m_parcsr_mat, 1, HYPRE_MEMORY_HOST );
+        hypre_CSRMatrix * const fullMatrix = hypre_ParCSRMatrixToCSRMatrixAll( hostMat );
+        if( !onHost )
+        {
+          GEOS_LAI_CHECK_ERROR( hypre_ParCSRMatrixDestroy( hostMat ) );
+        }
 
         // Identify the smallest process where CSRmatrix exists
         int const printRank = MpiWrapper::min( fullMatrix ? rank : MpiWrapper::commSize( comm() ), comm() );
