@@ -26,6 +26,7 @@
 #include "dataRepository/ExecutableGroup.hpp"
 #include "dataRepository/RestartFlags.hpp"
 #include "linearAlgebra/interfaces/InterfaceTypes.hpp"
+#include "linearAlgebra/AssemblyMatrix.hpp"
 #include "linearAlgebra/utilities/LinearSolverResult.hpp"
 #include "linearAlgebra/DofManager.hpp"
 #include "mesh/MeshBody.hpp"
@@ -69,9 +70,9 @@ public:
                               Group * const parent );
 
   /**
-   * @brief Move constructor for PhysicsSolverBase
+   * @brief Solver groups keep stable backend addresses for borrowed assembly views.
    */
-  PhysicsSolverBase( PhysicsSolverBase && ) = default;
+  PhysicsSolverBase( PhysicsSolverBase && ) = delete;
 
   /**
    * @brief Destructor for PhysicsSolverBase
@@ -190,15 +191,20 @@ public:
 
   /**
    * @brief Getter for local matrix
-   * @return a reference to linear system matrix of this solver
+   * @return the owner of mutable assembly access to this solver matrix
    */
-  CRSMatrix< real64, globalIndex > & getLocalMatrix() { return m_localMatrix; }
+  AssemblyMatrix & getLocalMatrix() { return m_localMatrix; }
 
   /**
    * @brief Getter for local matrix
-   * @return a reference to linear system matrix of this solver
+   * @return an owning CRS snapshot; this operation allocates, deep-copies and synchronizes
+   * @note On native (HYPRE-owned) storage the snapshot reflects the values currently
+   *       held by the assembly matrix. Physics scaling and solvers that negate the
+   *       Jacobian (e.g. solid mechanics) modify those values in place, so after a
+   *       solve the snapshot is the scaled or negated matrix until the next zero().
+   *       Read the raw Jacobian before the linear solve if it is needed unscaled.
    */
-  CRSMatrixView< real64 const, globalIndex const > getLocalMatrix() const { return m_localMatrix.toViewConst(); }
+  CRSMatrix< real64, globalIndex > getLocalMatrix() const { return m_localMatrix.exportCRS(); }
 
   /**
    * @defgroup Solver Interface Functions
@@ -308,7 +314,7 @@ public:
               integer const newtonIter,
               DomainPartition & domain,
               DofManager const & dofManager,
-              CRSMatrixView< real64, globalIndex const > const & localMatrix,
+              AssemblyMatrixView const & localMatrix,
               ParallelVector & rhs,
               ParallelVector & solution,
               real64 const scaleFactor,
@@ -338,7 +344,7 @@ public:
                                          integer const newtonIter,
                                          DomainPartition & domain,
                                          DofManager const & dofManager,
-                                         CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                         AssemblyMatrixView const & localMatrix,
                                          ParallelVector & rhs,
                                          ParallelVector & solution,
                                          real64 const scaleFactor,
@@ -405,7 +411,7 @@ public:
   virtual void
   setupSystem( DomainPartition & domain,
                DofManager & dofManager,
-               CRSMatrix< real64, globalIndex > & localMatrix,
+               AssemblyMatrix & localMatrix,
                ParallelVector & rhs,
                ParallelVector & solution,
                bool const setSparsity = true );
@@ -420,7 +426,7 @@ public:
   virtual void
   setSparsityPattern( DomainPartition & domain,
                       DofManager & dofManager,
-                      CRSMatrix< real64, globalIndex > & localMatrix,
+                      AssemblyMatrix & localMatrix,
                       SparsityPattern< globalIndex > & pattern );
 
   /**
@@ -454,7 +460,7 @@ public:
                   real64 const dt,
                   DomainPartition & domain,
                   DofManager const & dofManager,
-                  CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                  AssemblyMatrixView const & localMatrix,
                   arrayView1d< real64 > const & localRhs );
 
   /**
@@ -474,7 +480,7 @@ public:
                            real64 const dt,
                            DomainPartition & domain,
                            DofManager const & dofManager,
-                           CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                           AssemblyMatrixView const & localMatrix,
                            arrayView1d< real64 > const & localRhs );
 
   /**
@@ -536,6 +542,15 @@ public:
                          DomainPartition const & domain,
                          DofManager const & dofManager,
                          arrayView1d< real64 const > const & localRhs );
+
+  /**
+   * @brief Whether every loop that writes this solver's matrix runs with a device policy.
+   * @details Native (HYPRE-owned) assembly storage lives in device memory in CUDA/HIP builds,
+   *          where a host loop cannot write it. A solver opts in once all its matrix writers use a
+   *          device policy; otherwise the matrix keeps the CRS fallback.
+   * @return false by default
+   */
+  virtual bool supportsNativeDeviceAssembly() const { return false; }
 
   /**
    * @brief function to apply a linear system solver to the assembled system.
@@ -1169,7 +1184,7 @@ protected:
   integer m_usePhysicsScaling;
 
   /// Local system matrix and rhs
-  CRSMatrix< real64, globalIndex > m_localMatrix;
+  AssemblyMatrix m_localMatrix;
 
   /// Custom linear solver for the "native" solver type
   std::unique_ptr< LinearSolverBase< LAInterface > > m_linearSolver;

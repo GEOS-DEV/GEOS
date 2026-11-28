@@ -21,6 +21,7 @@
 #define GEOS_PHYSICSSOLVERS_FLUIDFLOW_SINGLEPHASEREACTIVE_THERMALDIRICHLETFLUXCOMPUTEKERNEL_HPP
 
 #include "physicsSolvers/fluidFlow/kernels/singlePhase/reactive/DirichletFluxComputeKernel.hpp"
+#include "common/AssemblyMatrixView.hpp"
 
 #include "constitutive/thermalConductivity/SinglePhaseThermalConductivityBase.hpp"
 #include "constitutive/thermalConductivity/ThermalConductivityFields.hpp"
@@ -142,7 +143,7 @@ public:
                               arrayView1d< integer const > const & mobilePrimarySpeciesFlags,
                               real64 const & solventMassFraction,
                               real64 const & dt,
-                              CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                              AssemblyMatrixView const & localMatrix,
                               arrayView1d< real64 > const & localRhs )
 
     : Base( rankOffset,
@@ -360,7 +361,7 @@ public:
                    BoundaryStencilWrapper const & stencilWrapper,
                    constitutive::reactivefluid::ReactiveThermalCompressibleSinglePhaseFluid & reactiveFluid,
                    real64 const & dt,
-                   CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                   AssemblyMatrixView const & localMatrix,
                    arrayView1d< real64 > const & localRhs )
   {
     constitutiveUpdatePassThru( reactiveFluid, [&]( auto & fluid )

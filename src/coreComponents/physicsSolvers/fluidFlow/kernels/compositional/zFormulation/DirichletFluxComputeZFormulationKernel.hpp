@@ -21,6 +21,7 @@
 #define GEOS_PHYSICSSOLVERS_FLUIDFLOW_COMPOSITIONAL_DIRICHLETFLUXCOMPUTEZFORMULATIONKERNEL_HPP
 
 #include "physicsSolvers/fluidFlow/kernels/compositional/FluxComputeKernel.hpp"
+#include "common/AssemblyMatrixView.hpp"
 
 #include "common/DataTypes.hpp"
 #include "finiteVolume/BoundaryStencil.hpp"
@@ -120,7 +121,7 @@ public:
                                           CapPressureAccessors const & capPressureAccessors,
                                           PermeabilityAccessors const & permeabilityAccessors,
                                           real64 const dt,
-                                          CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                          AssemblyMatrixView const & localMatrix,
                                           arrayView1d< real64 > const & localRhs,
                                           BitFlags< KernelFlags > kernelFlags );
 
@@ -253,7 +254,7 @@ public:
                    BoundaryStencilWrapper const & stencilWrapper,
                    constitutive::MultiFluidBase & fluidBase,
                    real64 const dt,
-                   CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                   AssemblyMatrixView const & localMatrix,
                    arrayView1d< real64 > const & localRhs );
 };
 

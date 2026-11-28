@@ -29,6 +29,7 @@
 #include "physicsSolvers/fluidFlow/FlowSolverBaseFields.hpp"
 #include "physicsSolvers/fluidFlow/SinglePhaseBaseFields.hpp"
 #include "codingUtilities/Utilities.hpp"
+#include "common/AssemblyMatrixView.hpp"
 
 namespace geos
 {
@@ -71,7 +72,7 @@ public:
   AccumulationKernel( globalIndex const rankOffset,
                       string const dofKey,
                       SUBREGION_TYPE const & subRegion,
-                      CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                      AssemblyMatrixView const & localMatrix,
                       arrayView1d< real64 > const & localRhs )
     :
     m_rankOffset( rankOffset ),
@@ -222,7 +223,7 @@ protected:
   arrayView2d< real64 const, constitutive::singlefluid::USD_FLUID > const m_dMass;
 
   /// View on the local CRS matrix
-  CRSMatrixView< real64, globalIndex const > const m_localMatrix;
+  AssemblyMatrixView const m_localMatrix;
   /// View on the local RHS
   arrayView1d< real64 > const m_localRhs;
 
@@ -252,7 +253,7 @@ public:
   SurfaceElementAccumulationKernel( globalIndex const rankOffset,
                                     string const dofKey,
                                     SurfaceElementSubRegion const & subRegion,
-                                    CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                    AssemblyMatrixView const & localMatrix,
                                     arrayView1d< real64 > const & localRhs )
     : Base( rankOffset, dofKey, subRegion, localMatrix, localRhs )
     , m_creationMass( subRegion.getField< fields::flow::massCreated >() )
@@ -304,7 +305,7 @@ public:
   createAndLaunch( globalIndex const rankOffset,
                    string const dofKey,
                    SUBREGION_TYPE const & subRegion,
-                   CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                   AssemblyMatrixView const & localMatrix,
                    arrayView1d< real64 > const & localRhs )
   {
     if constexpr ( std::is_base_of_v< CellElementSubRegion, SUBREGION_TYPE > )

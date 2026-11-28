@@ -20,6 +20,7 @@
 #ifndef GEOS_PHYSICSSOLVERS_MULTIPHYSICS_SINGLEPHASEPOROMECHANICSCONFORMINGFRACTURES_HPP_
 #define GEOS_PHYSICSSOLVERS_MULTIPHYSICS_SINGLEPHASEPOROMECHANICSCONFORMINGFRACTURES_HPP_
 
+#include "common/AssemblyMatrixView.hpp"
 #include "physicsSolvers/multiphysics/PoromechanicsConformingFractures.hpp"
 #include "physicsSolvers/multiphysics/SinglePhasePoromechanics.hpp"
 
@@ -92,7 +93,7 @@ public:
                                real64 const dt,
                                DomainPartition & domain,
                                DofManager const & dofManager,
-                               CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                               AssemblyMatrixView const & localMatrix,
                                arrayView1d< real64 > const & localRhs ) override
   { Base::assembleSystem( time_n, dt, domain, dofManager, localMatrix, localRhs ); }
 
@@ -103,7 +104,7 @@ protected:
   virtual void assembleFluidMassResidualDerivativeWrtDisplacement( MeshLevel const & mesh,
                                                                    string_array const & regionNames,
                                                                    DofManager const & dofManager,
-                                                                   CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                                                   AssemblyMatrixView const & localMatrix,
                                                                    arrayView1d< real64 > const & localRhs ) override;
 
   virtual integer numFluidComponents() const override { return 1; }

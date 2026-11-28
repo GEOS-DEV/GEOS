@@ -24,6 +24,7 @@
 #include "common/GEOS_RAJA_Interface.hpp"
 #include "fieldSpecification/AquiferBoundaryCondition.hpp"
 #include "finiteVolume/BoundaryStencil.hpp"
+#include "common/AssemblyMatrixView.hpp"
 
 namespace geos
 {
@@ -85,7 +86,7 @@ struct AquiferBCKernel
           ElementViewConst< arrayView3d< real64 const, constitutive::singlefluid::USD_FLUID_DER > > const & dDens,
           real64 const & timeAtBeginningOfStep,
           real64 const & dt,
-          CRSMatrixView< real64, globalIndex const > const & localMatrix,
+          AssemblyMatrixView const & localMatrix,
           arrayView1d< real64 > const & localRhs )
   {
     using Order = BoundaryStencil::Order;

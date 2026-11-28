@@ -16,6 +16,7 @@
 #ifndef GEOS_PHYSICSSOLVERS_SIMPLEPDE_LAPLACE_BASE_HPP
 #define GEOS_PHYSICSSOLVERS_SIMPLEPDE_LAPLACE_BASE_HPP
 
+#include "common/AssemblyMatrixView.hpp"
 #include "common/format/EnumStrings.hpp"   // facilities for enum-string conversion (for reading enum values from XML input)
 #include "physicsSolvers/PhysicsSolverBase.hpp"  // an abstraction class shared by all physics solvers
 #include "fieldSpecification/FieldSpecificationManager.hpp" // a manager that can access and set values on the discretized domain
@@ -67,7 +68,7 @@ public:
                            real64 const dt,
                            DomainPartition & domain,
                            DofManager const & dofManager,
-                           CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                           AssemblyMatrixView const & localMatrix,
                            arrayView1d< real64 > const & localRhs ) override;
 
   virtual void
@@ -93,7 +94,7 @@ public:
   virtual void applyDirichletBCImplicit( real64 const time,
                                          DofManager const & dofManager,
                                          DomainPartition & domain,
-                                         CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                         AssemblyMatrixView const & localMatrix,
                                          arrayView1d< real64 > const & localRhs );
 
   //END_SPHINX_INCLUDE_SOLVERINTERFACE

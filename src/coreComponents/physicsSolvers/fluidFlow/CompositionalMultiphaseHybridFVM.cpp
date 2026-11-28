@@ -18,6 +18,7 @@
  */
 
 #include "CompositionalMultiphaseHybridFVM.hpp"
+#include "common/AssemblyMatrixView.hpp"
 
 #include "common/logger/Logger.hpp"
 #include "mesh/DomainPartition.hpp"
@@ -375,7 +376,7 @@ void CompositionalMultiphaseHybridFVM::setupDofs( DomainPartition const & GEOS_U
 void CompositionalMultiphaseHybridFVM::assembleFluxTerms( real64 const dt,
                                                           DomainPartition const & domain,
                                                           DofManager const & dofManager,
-                                                          CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                                          AssemblyMatrixView const & localMatrix,
                                                           arrayView1d< real64 > const & localRhs ) const
 {
   GEOS_MARK_FUNCTION;
@@ -498,7 +499,7 @@ void CompositionalMultiphaseHybridFVM::assembleFluxTerms( real64 const dt,
 void CompositionalMultiphaseHybridFVM::assembleStabilizedFluxTerms( real64 const dt,
                                                                     DomainPartition const & domain,
                                                                     DofManager const & dofManager,
-                                                                    CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                                                    AssemblyMatrixView const & localMatrix,
                                                                     arrayView1d< real64 > const & localRhs ) const
 {
   // stab not implemented
@@ -642,7 +643,7 @@ void CompositionalMultiphaseHybridFVM::applyBoundaryConditions( real64 const tim
                                                                 real64 const dt,
                                                                 DomainPartition & domain,
                                                                 DofManager const & dofManager,
-                                                                CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                                                AssemblyMatrixView const & localMatrix,
                                                                 arrayView1d< real64 > const & localRhs )
 {
   GEOS_MARK_FUNCTION;
@@ -657,7 +658,7 @@ void CompositionalMultiphaseHybridFVM::applyFaceDirichletBC( real64 const time_n
                                                              real64 const dt,
                                                              DofManager const & dofManager,
                                                              DomainPartition & domain,
-                                                             CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                                             AssemblyMatrixView const & localMatrix,
                                                              arrayView1d< real64 > const & localRhs )
 {
   GEOS_MARK_FUNCTION;
@@ -994,8 +995,8 @@ void CompositionalMultiphaseHybridFVM::applyFaceDirichletBC( real64 const time_n
 
         if( localRow >= 0 && localRow < localMatrix.numRows() )
         {
-          arraySlice1d< globalIndex const > const columns = localMatrix.getColumns( localRow );
-          arraySlice1d< real64 > const entries = localMatrix.getEntries( localRow );
+          auto const columns = localMatrix.getColumns( localRow );
+          auto const entries = localMatrix.getEntries( localRow );
           localIndex const numEntries = localMatrix.numNonZeros( localRow );
 
           // Step 1: Zero out all row entries and set diagonal to 1
@@ -1025,7 +1026,7 @@ void CompositionalMultiphaseHybridFVM::applyAquiferBC( real64 const time,
                                                        real64 const dt,
                                                        DofManager const & dofManager,
                                                        DomainPartition & domain,
-                                                       CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                                       AssemblyMatrixView const & localMatrix,
                                                        arrayView1d< real64 > const & localRhs ) const
 {
   GEOS_MARK_FUNCTION;

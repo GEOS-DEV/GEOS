@@ -25,6 +25,7 @@
 #include "physicsSolvers/fluidFlow/CompositionalMultiphaseBase.hpp"
 #include "physicsSolvers/fluidFlow/wells/CompositionalMultiphaseWell.hpp"
 #include "physicsSolvers/fluidFlow/wells/SinglePhaseWell.hpp"
+#include "common/AssemblyMatrixView.hpp"
 namespace geos
 {
 
@@ -70,8 +71,8 @@ public:
   /// deleted copy constructor
   WellManager( WellManager const & ) = delete;
 
-  /// default move constructor
-  WellManager( WellManager && ) = default;
+  /// deleted move constructor
+  WellManager( WellManager && ) = delete;
 
   /// deleted assignment operator
   WellManager & operator=( WellManager const & ) = delete;
@@ -119,6 +120,9 @@ public:
    * @copydoc PhysicsSolverBase::getCatalogName()
    */
   string getCatalogName() const override { return catalogName(); }
+
+  /// The well accumulation, flux, pressure relation, control and perforation kernels run with a device policy.
+  bool supportsNativeDeviceAssembly() const override { return true; }
 
   virtual void registerDataOnMesh( Group & meshBodies ) override;
   /**
@@ -301,7 +305,7 @@ public:
                   real64 const dt,
                   DomainPartition & domain,
                   DofManager const & dofManager,
-                  CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                  AssemblyMatrixView const & localMatrix,
                   arrayView1d< real64 > const & localRhs ) override;
 
 
@@ -317,7 +321,7 @@ public:
                                         real64 const GEOS_UNUSED_PARAM( dt ),
                                         DomainPartition & GEOS_UNUSED_PARAM( domain ),
                                         DofManager const & GEOS_UNUSED_PARAM( dofManager ),
-                                        CRSMatrixView< real64, globalIndex const > const & GEOS_UNUSED_PARAM( localMatrix ),
+                                        AssemblyMatrixView const & GEOS_UNUSED_PARAM( localMatrix ),
                                         arrayView1d< real64 > const & GEOS_UNUSED_PARAM( localRhs ) ) override {}
 
   /**

@@ -17,6 +17,7 @@
  * @file PhaseFieldDamageFEM.cpp
  */
 
+#include "common/AssemblyMatrixView.hpp"
 #include "PhaseFieldDamageFEM.hpp"
 #include "PhaseFieldDamageFEMKernels.hpp"
 #include "PhaseFieldPressurizedDamageFEMKernels.hpp"
@@ -157,7 +158,7 @@ void PhaseFieldDamageFEM::assembleSystem( real64 const GEOS_UNUSED_PARAM( time_n
                                           real64 const dt,
                                           DomainPartition & domain,
                                           DofManager const & dofManager,
-                                          CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                          AssemblyMatrixView const & localMatrix,
                                           arrayView1d< real64 > const & localRhs )
 {
   GEOS_MARK_FUNCTION;
@@ -246,7 +247,7 @@ void PhaseFieldDamageFEM::applyBoundaryConditions(
   real64 const time_n,
   real64 const dt, DomainPartition & domain,
   DofManager const & dofManager,
-  CRSMatrixView< real64, globalIndex const > const & localMatrix,
+  AssemblyMatrixView const & localMatrix,
   arrayView1d< real64 > const & localRhs )
 {
   GEOS_MARK_FUNCTION;
@@ -347,7 +348,7 @@ PhaseFieldDamageFEM::calculateResidualNorm( real64 const & GEOS_UNUSED_PARAM( ti
 void PhaseFieldDamageFEM::applyDirichletBCImplicit( real64 const time,
                                                     DofManager const & dofManager,
                                                     DomainPartition & domain,
-                                                    CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                                    AssemblyMatrixView const & localMatrix,
                                                     arrayView1d< real64 > const & localRhs )
 
 {
@@ -381,7 +382,7 @@ void PhaseFieldDamageFEM::applyDirichletBCImplicit( real64 const time,
 
 void PhaseFieldDamageFEM::applyIrreversibilityConstraint( DofManager const & dofManager,
                                                           DomainPartition & domain,
-                                                          CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                                          AssemblyMatrixView const & localMatrix,
                                                           arrayView1d< real64 > const & localRhs )
 {
   GEOS_MARK_FUNCTION;

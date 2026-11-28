@@ -17,6 +17,7 @@
 #define GEOS_TESTSINGLEFLOWUTILS_HPP
 
 #include "codingUtilities/UnitTestUtilities.hpp"
+#include "common/AssemblyMatrixView.hpp"
 #include "constitutive/ConstitutiveManager.hpp"
 #include "constitutive/fluid/singlefluid/SingleFluidBase.hpp"
 #include "constitutive/fluid/singlefluid/SingleFluidLayouts.hpp"
@@ -206,7 +207,7 @@ void fillCellCenteredNumericalJacobian( SINGLE_PHASE_SOLVER & solver,
                                         real64 const perturbParameter,
                                         arrayView1d< real64 > residual,
                                         arrayView1d< real64 > residualOrig,
-                                        CRSMatrixView< real64, globalIndex > jacobian,
+                                        AssemblyMatrixView jacobian,
                                         CRSMatrixView< real64, globalIndex > jacobianFD,
                                         LAMBDA assembleFunction )
 {

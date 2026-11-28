@@ -278,7 +278,7 @@ void SinglePhaseMixedMFD::assembleSystem( real64 const time_n,
                                           real64 const dt,
                                           DomainPartition & domain,
                                           DofManager const & dofManager,
-                                          CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                          AssemblyMatrixView const & localMatrix,
                                           arrayView1d< real64 > const & localRhs )
 {
   GEOS_MARK_FUNCTION;
@@ -352,7 +352,7 @@ void SinglePhaseMixedMFD::applyFacePressureBCValues( real64 const time,
 
 void SinglePhaseMixedMFD::setupSystem( DomainPartition & domain,
                                        DofManager & dofManager,
-                                       CRSMatrix< real64, globalIndex > & localMatrix,
+                                       AssemblyMatrix & localMatrix,
                                        ParallelVector & rhs,
                                        ParallelVector & solution,
                                        bool const setSparsity )
@@ -488,7 +488,7 @@ void SinglePhaseMixedMFD::setupDofs( DomainPartition const & GEOS_UNUSED_PARAM( 
 void SinglePhaseMixedMFD::assembleFluxTerms( real64 const dt,
                                              DomainPartition const & domain,
                                              DofManager const & dofManager,
-                                             CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                             AssemblyMatrixView const & localMatrix,
                                              arrayView1d< real64 > const & localRhs )
 {
   GEOS_MARK_FUNCTION;
@@ -562,7 +562,7 @@ void SinglePhaseMixedMFD::assembleFluxTerms( real64 const dt,
 void SinglePhaseMixedMFD::assembleStabilizedFluxTerms( real64 const dt,
                                                        DomainPartition const & domain,
                                                        DofManager const & dofManager,
-                                                       CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                                       AssemblyMatrixView const & localMatrix,
                                                        arrayView1d< real64 > const & localRhs )
 {
   // pressure stabilization not implemented
@@ -574,7 +574,7 @@ void SinglePhaseMixedMFD::assembleEDFMFluxTerms( real64 const GEOS_UNUSED_PARAM(
                                                  real64 const dt,
                                                  DomainPartition const & domain,
                                                  DofManager const & dofManager,
-                                                 CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                                 AssemblyMatrixView const & localMatrix,
                                                  arrayView1d< real64 > const & localRhs,
                                                  string const & jumpDofKey )
 {
@@ -591,7 +591,7 @@ void SinglePhaseMixedMFD::applyBoundaryConditions( real64 const time_n,
                                                    real64 const dt,
                                                    DomainPartition & domain,
                                                    DofManager const & dofManager,
-                                                   CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                                   AssemblyMatrixView const & localMatrix,
                                                    arrayView1d< real64 > const & localRhs )
 {
   GEOS_MARK_FUNCTION;
@@ -650,7 +650,7 @@ void SinglePhaseMixedMFD::computeGhostDofs( DomainPartition const & domain,
 
 void SinglePhaseMixedMFD::computeResidualWeights( DomainPartition & domain,
                                                   DofManager const & dofManager,
-                                                  CRSMatrixView< real64 const, globalIndex const > const & localMatrix )
+                                                  ConstAssemblyMatrixView const & localMatrix )
 {
   GEOS_MARK_FUNCTION;
 
@@ -731,8 +731,8 @@ void SinglePhaseMixedMFD::computeResidualWeights( DomainPartition & domain,
       real64 const pScale = elemCounter > 0 ? presSum / elemCounter : 0.0;
       localIndex const localRow = faceDofNumber[kf] - rankOffset;
       real64 diag = 0.0;
-      arraySlice1d< globalIndex const > const columns = localMatrix.getColumns( localRow );
-      arraySlice1d< real64 const > const entries = localMatrix.getEntries( localRow );
+      auto const columns = localMatrix.getColumns( localRow );
+      auto const entries = localMatrix.getEntries( localRow );
       for( localIndex k = 0; k < localMatrix.numNonZeros( localRow ); ++k )
       {
         if( columns[k] == faceDofNumber[kf] )
@@ -797,8 +797,8 @@ void SinglePhaseMixedMFD::computeResidualWeights( DomainPartition & domain,
   forAll< parallelDevicePolicy<> >( numRows, [=] GEOS_HOST_DEVICE ( localIndex const i )
   {
     real64 w = 0.0;
-    arraySlice1d< globalIndex const > const columns = localMatrix.getColumns( i );
-    arraySlice1d< real64 const > const entries = localMatrix.getEntries( i );
+    auto const columns = localMatrix.getColumns( i );
+    auto const entries = localMatrix.getEntries( i );
     for( localIndex k = 0; k < localMatrix.numNonZeros( i ); ++k )
     {
       globalIndex const localCol = columns[k] - rankOffset;
@@ -822,7 +822,7 @@ void SinglePhaseMixedMFD::applyAquiferBC( real64 const time,
                                           real64 const dt,
                                           DomainPartition & domain,
                                           DofManager const & dofManager,
-                                          CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                          AssemblyMatrixView const & localMatrix,
                                           arrayView1d< real64 > const & localRhs ) const
 {
   GEOS_MARK_FUNCTION;

@@ -20,6 +20,8 @@
 #ifndef GEOS_PHYSICSSOLVERS_MULTIPHYSICS_SINGLEPHASEPOROMECHANICSEMBEDDEDFRACTURES_HPP_
 #define GEOS_PHYSICSSOLVERS_MULTIPHYSICS_SINGLEPHASEPOROMECHANICSEMBEDDEDFRACTURES_HPP_
 
+#include "common/AssemblyMatrixView.hpp"
+#include "linearAlgebra/AssemblyMatrix.hpp"
 #include "physicsSolvers/multiphysics/SinglePhasePoromechanics.hpp"
 #include "physicsSolvers/solidMechanics/contact/SolidMechanicsEmbeddedFractures.hpp"
 #include "physicsSolvers/fluidFlow/SinglePhaseBase.hpp"
@@ -54,7 +56,7 @@ public:
 
   virtual void setSparsityPattern( DomainPartition & domain,
                                    DofManager & dofManager,
-                                   CRSMatrix< real64, globalIndex > & localMatrix,
+                                   AssemblyMatrix & localMatrix,
                                    SparsityPattern< globalIndex > & pattern ) override;
 
   virtual void
@@ -66,7 +68,7 @@ public:
                   real64 const dt,
                   DomainPartition & domain,
                   DofManager const & dofManager,
-                  CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                  AssemblyMatrixView const & localMatrix,
                   arrayView1d< real64 > const & localRhs ) override;
 
   /**
@@ -115,7 +117,7 @@ private:
                          DofManager const & dofManager,
                          string_array const & regionNames,
                          string const & materialNamesString,
-                         CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                         AssemblyMatrixView const & localMatrix,
                          arrayView1d< real64 > const & localRhs,
                          real64 const & dt );
 
@@ -128,7 +130,7 @@ real64 SinglePhasePoromechanicsEmbeddedFractures::assemblyLaunch( MeshLevel & me
                                                                   DofManager const & dofManager,
                                                                   string_array const & regionNames,
                                                                   string const & materialNamesString,
-                                                                  CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                                                  AssemblyMatrixView const & localMatrix,
                                                                   arrayView1d< real64 > const & localRhs,
                                                                   real64 const & dt )
 {

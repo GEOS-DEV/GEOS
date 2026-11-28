@@ -21,6 +21,7 @@
 #define GEOS_PHYSICSSOLVERS_FLUIDFLOW_COMPOSITIONALMULTIPHASEHYBRIDFVM_HPP_
 
 #include "physicsSolvers/fluidFlow/CompositionalMultiphaseBase.hpp"
+#include "common/AssemblyMatrixView.hpp"
 
 namespace geos
 {
@@ -49,8 +50,8 @@ public:
   /// deleted copy constructor
   CompositionalMultiphaseHybridFVM( CompositionalMultiphaseHybridFVM const & ) = delete;
 
-  /// default move constructor
-  CompositionalMultiphaseHybridFVM( CompositionalMultiphaseHybridFVM && ) = default;
+  /// deleted move constructor
+  CompositionalMultiphaseHybridFVM( CompositionalMultiphaseHybridFVM && ) = delete;
 
   /// deleted assignment operator
   CompositionalMultiphaseHybridFVM & operator=( CompositionalMultiphaseHybridFVM const & ) = delete;
@@ -96,7 +97,7 @@ public:
                            real64 const dt,
                            DomainPartition & domain,
                            DofManager const & dofManager,
-                           CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                           AssemblyMatrixView const & localMatrix,
                            arrayView1d< real64 > const & localRhs ) override;
 
   virtual real64
@@ -131,14 +132,14 @@ public:
   assembleFluxTerms( real64 const dt,
                      DomainPartition const & domain,
                      DofManager const & dofManager,
-                     CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                     AssemblyMatrixView const & localMatrix,
                      arrayView1d< real64 > const & localRhs ) const override;
 
   virtual void
   assembleStabilizedFluxTerms( real64 const dt,
                                DomainPartition const & domain,
                                DofManager const & dofManager,
-                               CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                               AssemblyMatrixView const & localMatrix,
                                arrayView1d< real64 > const & localRhs ) const override;
 
   virtual void
@@ -149,7 +150,7 @@ public:
                   real64 const dt,
                   DofManager const & dofManager,
                   DomainPartition & domain,
-                  CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                  AssemblyMatrixView const & localMatrix,
                   arrayView1d< real64 > const & localRhs ) const override;
 
   virtual void
@@ -182,7 +183,7 @@ public:
                         real64 const dt,
                         DofManager const & dofManager,
                         DomainPartition & domain,
-                        CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                        AssemblyMatrixView const & localMatrix,
                         arrayView1d< real64 > const & localRhs );
 
 protected:

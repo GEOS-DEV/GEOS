@@ -587,7 +587,7 @@ real64 PhysicsSolverBase::linearImplicitStep( real64 const & time_n,
       // Make a copy of LA objects and ship off to the callback
       array1d< real64 > localRhsCopy( m_rhs.localSize() );
       localRhsCopy.setValues< parallelDevicePolicy<> >( m_rhs.values() );
-      m_assemblyCallback( m_localMatrix, std::move( localRhsCopy ) );
+      m_assemblyCallback( m_localMatrix.exportCRS(), std::move( localRhsCopy ) );
     }
   }
 
@@ -597,8 +597,8 @@ real64 PhysicsSolverBase::linearImplicitStep( real64 const & time_n,
     {
       Timer timer_create( m_timers.get_inserted( "linear solver create" ) );
 
-      // Compose parallel LA matrix out of local matrix
-      m_matrix.create( m_localMatrix.toViewConst(), m_dofManager.numLocalDofs(), MPI_COMM_GEOS );
+      // Finalize native assembly, or copy the CRS fallback for this backend.
+      m_localMatrix.finishAssembly();
     }
 
     debugOutputSystem( time_n, cycleNumber, 0, m_matrix, m_rhs );
@@ -639,7 +639,7 @@ bool PhysicsSolverBase::lineSearch( real64 const & time_n,
                                     integer const newtonIter,
                                     DomainPartition & domain,
                                     DofManager const & dofManager,
-                                    CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                    AssemblyMatrixView const & localMatrix,
                                     ParallelVector & rhs,
                                     ParallelVector & solution,
                                     real64 const scaleFactor,
@@ -659,7 +659,10 @@ bool PhysicsSolverBase::lineSearch( real64 const & time_n,
   // scale factor is value applied to the previous solution. In this case we want to
   // subtract a portion of the previous solution.
   real64 localScaleFactor = -scaleFactor;
+  // scale currently applied to the solution, and the scale the schedule asks for.
+  // They differ only after a rejected trial, which is not applied.
   real64 cumulativeScale = scaleFactor;
+  real64 targetScale = scaleFactor;
 
   // main loop for the line search.
   for( integer lineSearchIteration = 0; lineSearchIteration < maxNumberLineSearchCuts; ++lineSearchIteration )
@@ -667,16 +670,20 @@ bool PhysicsSolverBase::lineSearch( real64 const & time_n,
     // cut the scale factor by half. This means that the scale factors will
     // have values of -0.5, -0.25, -0.125, ...
     localScaleFactor *= lineSearchCutFactor;
-    cumulativeScale += localScaleFactor;
+    targetScale += localScaleFactor;
+    // increment from the state that is actually applied. Equal to localScaleFactor
+    // unless an earlier trial was rejected.
+    real64 const deltaScaleFactor = targetScale - cumulativeScale;
 
-    if( !checkSystemSolution( domain, dofManager, solution.values(), localScaleFactor ) )
+    if( !checkSystemSolution( domain, dofManager, solution.values(), deltaScaleFactor ) )
     {
       GEOS_LOG_LEVEL_RANK_0( logInfo::LineSearch,
                              GEOS_FMT( "        Line search {}, solution check failed", lineSearchIteration ) );
       continue;
     }
 
-    applySystemSolution( dofManager, solution.values(), localScaleFactor, dt, domain );
+    applySystemSolution( dofManager, solution.values(), deltaScaleFactor, dt, domain );
+    cumulativeScale = targetScale;
 
     // update non-primary variables (constitutive models)
     updateState( domain );
@@ -719,7 +726,7 @@ bool PhysicsSolverBase::lineSearchWithParabolicInterpolation( real64 const & tim
                                                               integer const newtonIter,
                                                               DomainPartition & domain,
                                                               DofManager const & dofManager,
-                                                              CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                                              AssemblyMatrixView const & localMatrix,
                                                               ParallelVector & rhs,
                                                               ParallelVector & solution,
                                                               real64 const scaleFactor,
@@ -735,10 +742,13 @@ bool PhysicsSolverBase::lineSearchWithParabolicInterpolation( real64 const & tim
   real64 const sigma1 = 0.5;
   real64 const alpha = 1.e-4;
 
+  // scale currently applied to the solution; only updated when a trial is applied
   real64 localScaleFactor = scaleFactor;
   real64 lamm = scaleFactor;
   real64 lamc = localScaleFactor;
   integer lineSearchIteration = 0;
+  // trial steps rejected by checkSystemSolution; they also count against the cut limit
+  integer numRejectedTrials = 0;
 
   real64 residualNorm0 = lastResidual;
 
@@ -749,27 +759,39 @@ bool PhysicsSolverBase::lineSearchWithParabolicInterpolation( real64 const & tim
 
   while( residualNormT >= (1.0 - alpha*localScaleFactor)*residualNorm0 )
   {
-    real64 const previousLocalScaleFactor = localScaleFactor;
     // Apply the three point parabolic model
+    real64 trialScaleFactor;
     if( lineSearchIteration == 0 )
     {
-      localScaleFactor *= sigma1;
+      trialScaleFactor = localScaleFactor * sigma1;
     }
     else
     {
-      localScaleFactor = interpolation::parabolicInterpolationThreePoints( lamc, lamm, ff0, ffT, ffm );
+      trialScaleFactor = interpolation::parabolicInterpolationThreePoints( lamc, lamm, ff0, ffT, ffm );
     }
 
-    // Update x; keep the books on lambda
-    real64 const deltaLocalScaleFactor = ( localScaleFactor - previousLocalScaleFactor );
-    cumulativeScale += deltaLocalScaleFactor;
-
-    if( !checkSystemSolution( domain, dofManager, solution.values(), deltaLocalScaleFactor ) )
+    // A trial that gives an inadmissible state is not applied. Shorten the step taken from
+    // the applied state instead, so the books on lambda stay consistent and the number of
+    // attempts is bounded by the cut limit.
+    bool admissible = checkSystemSolution( domain, dofManager, solution.values(), trialScaleFactor - localScaleFactor );
+    while( !admissible && numRejectedTrials < maxNumberLineSearchCuts )
     {
       GEOS_LOG_LEVEL_RANK_0( logInfo::LineSearch,
                              GEOS_FMT( "        Line search {}, solution check failed", lineSearchIteration ) );
-      continue;
+      ++numRejectedTrials;
+      trialScaleFactor = localScaleFactor + sigma1 * ( trialScaleFactor - localScaleFactor );
+      admissible = checkSystemSolution( domain, dofManager, solution.values(), trialScaleFactor - localScaleFactor );
     }
+    if( !admissible )
+    {
+      lineSearchSuccess = false;
+      break;
+    }
+
+    // Update x; keep the books on lambda
+    real64 const deltaLocalScaleFactor = ( trialScaleFactor - localScaleFactor );
+    localScaleFactor = trialScaleFactor;
+    cumulativeScale += deltaLocalScaleFactor;
 
     applySystemSolution( dofManager, solution.values(), deltaLocalScaleFactor, dt, domain );
 
@@ -1028,8 +1050,9 @@ bool PhysicsSolverBase::solveNonlinearSystem( real64 const & time_n,
         // Make a copy of LA objects and ship off to the callback
         array1d< real64 > localRhsCopy( m_rhs.localSize() );
         localRhsCopy.setValues< parallelDevicePolicy<> >( m_rhs.values() );
-        m_assemblyCallback( m_localMatrix, std::move( localRhsCopy ) );
+        m_assemblyCallback( m_localMatrix.exportCRS(), std::move( localRhsCopy ) );
       }
+      m_localMatrix.closeNativeAssembly();
     }
 
     real64 residualNorm = 0;
@@ -1072,6 +1095,7 @@ bool PhysicsSolverBase::solveNonlinearSystem( real64 const & time_n,
         && newtonIter >= m_nonlinearSolverParameters.m_lineSearchStartingIteration )
     {
       bool lineSearchSuccess = false;
+      m_localMatrix.beginAssembly();
       if( m_nonlinearSolverParameters.m_lineSearchInterpType == NonlinearSolverParameters::LineSearchInterpolationType::Linear )
       {
         residualNorm = lastResidual;
@@ -1103,6 +1127,7 @@ bool PhysicsSolverBase::solveNonlinearSystem( real64 const & time_n,
                                                                   residualNorm );
       }
 
+      m_localMatrix.closeNativeAssembly();
       if( !lineSearchSuccess )
       {
         if( m_nonlinearSolverParameters.m_lineSearchAction == NonlinearSolverParameters::LineSearchAction::Attempt )
@@ -1133,9 +1158,8 @@ bool PhysicsSolverBase::solveNonlinearSystem( real64 const & time_n,
       {
         Timer timer_setup( m_timers.get_inserted( "linear solver create" ) );
 
-        // Compose parallel LA matrix/rhs out of local LA matrix/rhs
-        //
-        m_matrix.create( m_localMatrix.toViewConst(), m_dofManager.numLocalDofs(), MPI_COMM_GEOS );
+        // Finalize native assembly, or copy the CRS fallback for this backend.
+        m_localMatrix.finishAssembly();
       }
 
       // Output the linear system matrix/rhs for debugging purposes
@@ -1219,23 +1243,51 @@ void PhysicsSolverBase::setupDofs( DomainPartition const & GEOS_UNUSED_PARAM( do
 
 void PhysicsSolverBase::setupSystem( DomainPartition & domain,
                                      DofManager & dofManager,
-                                     CRSMatrix< real64, globalIndex > & localMatrix,
+                                     AssemblyMatrix & localMatrix,
                                      ParallelVector & rhs,
                                      ParallelVector & solution,
                                      bool const setSparsity )
 {
   GEOS_MARK_FUNCTION;
 
+  // The assembly matrix is bound to this solver's backend matrix below, so it must be
+  // this solver's own owner: binding another owner would leave it without native storage.
+  GEOS_ASSERT_MSG( &localMatrix == &m_localMatrix,
+                   "setupSystem must receive the solver's own assembly matrix" );
+
   dofManager.setDomain( domain );
 
   setupDofs( domain, dofManager );
   dofManager.reorderByRank();
+  localMatrix.bind( m_matrix, dofManager.numLocalDofs(), MPI_COMM_GEOS );
 
   if( setSparsity )
   {
     SparsityPattern< globalIndex > pattern;
     setSparsityPattern( domain, dofManager, localMatrix, pattern );
-    localMatrix.assimilate< parallelDevicePolicy<> >( std::move( pattern ) );
+    bool const deviceSafe = supportsNativeDeviceAssembly();
+    localMatrix.assimilate< parallelDevicePolicy<> >( std::move( pattern ), deviceSafe );
+    if( getLogLevel() >= 1 )
+    {
+      // Which storage the matrix is assembled into, so that a silent fallback is visible.
+      string storage = "native HYPRE storage";
+      if( !localMatrix.usesNativeStorage() )
+      {
+        if( !assemblyMatrixDetail::HasNativeAssembly< ParallelMatrix >::value )
+        {
+          storage = "CRS fallback (the linear algebra backend has no native assembly)";
+        }
+        else if( !AssemblyMatrix::nativeStorageEnabled( true ) )
+        {
+          storage = "CRS fallback (GEOS_HYPRE_DIRECT_ASSEMBLY=0)";
+        }
+        else
+        {
+          storage = "CRS fallback (host-side matrix writers)";
+        }
+      }
+      GEOS_LOG_RANK_0( GEOS_FMT( "{}: sparse matrix assembly: {}", this->getName(), storage ) );
+    }
   }
   localMatrix.setName( this->getName() + "/matrix" );
 
@@ -1248,7 +1300,7 @@ void PhysicsSolverBase::setupSystem( DomainPartition & domain,
 
 void PhysicsSolverBase::setSparsityPattern( DomainPartition & GEOS_UNUSED_PARAM( domain ),
                                             DofManager & dofManager,
-                                            CRSMatrix< real64, globalIndex > & GEOS_UNUSED_PARAM( localMatrix ),
+                                            AssemblyMatrix & GEOS_UNUSED_PARAM( localMatrix ),
                                             SparsityPattern< globalIndex > & pattern )
 {
   dofManager.setSparsityPattern( pattern );
@@ -1286,7 +1338,7 @@ void PhysicsSolverBase::assembleSystem( real64 const GEOS_UNUSED_PARAM( time ),
                                         real64 const GEOS_UNUSED_PARAM( dt ),
                                         DomainPartition & GEOS_UNUSED_PARAM( domain ),
                                         DofManager const & GEOS_UNUSED_PARAM( dofManager ),
-                                        CRSMatrixView< real64, globalIndex const > const & GEOS_UNUSED_PARAM( localMatrix ),
+                                        AssemblyMatrixView const & GEOS_UNUSED_PARAM( localMatrix ),
                                         arrayView1d< real64 > const & GEOS_UNUSED_PARAM( localRhs ) )
 {
   GEOS_ERROR( "PhysicsSolverBase::Assemble called!. Should be overridden." );
@@ -1296,7 +1348,7 @@ void PhysicsSolverBase::applyBoundaryConditions( real64 const GEOS_UNUSED_PARAM(
                                                  real64 const GEOS_UNUSED_PARAM( dt ),
                                                  DomainPartition & GEOS_UNUSED_PARAM( domain ),
                                                  DofManager const & GEOS_UNUSED_PARAM( dofManager ),
-                                                 CRSMatrixView< real64, globalIndex const > const & GEOS_UNUSED_PARAM( localMatrix ),
+                                                 AssemblyMatrixView const & GEOS_UNUSED_PARAM( localMatrix ),
                                                  arrayView1d< real64 > const & GEOS_UNUSED_PARAM( localRhs ) )
 {
   GEOS_ERROR( "PhysicsSolverBase::applyBoundaryConditions called!. Should be overridden." );

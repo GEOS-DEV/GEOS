@@ -24,6 +24,7 @@
 #include "physicsSolvers/fluidFlow/CompositionalMultiphaseBaseFields.hpp"
 #include "constitutive/solid/porosity/PorosityBase.hpp"
 #include "constitutive/solid/porosity/PorosityFields.hpp"
+#include "common/AssemblyMatrixView.hpp"
 
 namespace geos
 {
@@ -122,7 +123,7 @@ public:
                      PermeabilityAccessors const & permeabilityAccessors,
                      PorosityAccessors const & porosityAccessors,
                      real64 const & dt,
-                     CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                     AssemblyMatrixView const & localMatrix,
                      arrayView1d< real64 > const & localRhs,
                      BitFlags< isothermalCompositionalMultiphaseFVMKernels::KernelFlags > kernelFlags,
                      real64 const omega,
@@ -354,7 +355,7 @@ public:
                    ElementRegionManager const & elemManager,
                    STENCILWRAPPER const & stencilWrapper,
                    real64 const & dt,
-                   CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                   AssemblyMatrixView const & localMatrix,
                    arrayView1d< real64 > const & localRhs,
                    real64 const omega,
                    integer const curNewton,

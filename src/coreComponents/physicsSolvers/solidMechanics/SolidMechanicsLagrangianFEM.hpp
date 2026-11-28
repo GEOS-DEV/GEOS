@@ -20,6 +20,8 @@
 #ifndef GEOS_PHYSICSSOLVERS_SOLIDMECHANICS_SOLIDMECHANICSLAGRANGIANFEM_HPP_
 #define GEOS_PHYSICSSOLVERS_SOLIDMECHANICS_SOLIDMECHANICSLAGRANGIANFEM_HPP_
 
+#include "common/AssemblyMatrixView.hpp"
+#include "linearAlgebra/AssemblyMatrix.hpp"
 #include "common/format/EnumStrings.hpp"
 #include "common/TimingMacros.hpp"
 #include "kernels/SolidMechanicsLagrangianFEMKernels.hpp"
@@ -105,10 +107,16 @@ public:
   setupDofs( DomainPartition const & domain,
              DofManager & dofManager ) const override;
 
+  /// The penalty contact constraint is applied by a host loop.
+  virtual bool supportsNativeDeviceAssembly() const override
+  {
+    return m_contactRelationName == viewKeyStruct::noContactRelationNameString();
+  }
+
   virtual void
   setupSystem( DomainPartition & domain,
                DofManager & dofManager,
-               CRSMatrix< real64, globalIndex > & localMatrix,
+               AssemblyMatrix & localMatrix,
                ParallelVector & rhs,
                ParallelVector & solution,
                bool setSparsity = true ) override;
@@ -116,7 +124,7 @@ public:
   virtual void
   setSparsityPattern( DomainPartition & domain,
                       DofManager & dofManager,
-                      CRSMatrix< real64, globalIndex > & localMatrix,
+                      AssemblyMatrix & localMatrix,
                       SparsityPattern< globalIndex > & pattern ) override;
 
   virtual std::unique_ptr< PreconditionerBase< LAInterface > >
@@ -127,7 +135,7 @@ public:
                   real64 const dt,
                   DomainPartition & domain,
                   DofManager const & dofManager,
-                  CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                  AssemblyMatrixView const & localMatrix,
                   arrayView1d< real64 > const & localRhs ) override;
 
   virtual void solveLinearSystem( DofManager const & dofManager,
@@ -154,7 +162,7 @@ public:
                                         real64 const dt,
                                         DomainPartition & domain,
                                         DofManager const & dofManager,
-                                        CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                        AssemblyMatrixView const & localMatrix,
                                         arrayView1d< real64 > const & localRhs ) override;
 
   virtual real64
@@ -180,7 +188,7 @@ public:
                          DofManager const & dofManager,
                          string_array const & regionNames,
                          string const & materialNamesString,
-                         CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                         AssemblyMatrixView const & localMatrix,
                          arrayView1d< real64 > const & localRhs,
                          real64 const dt,
                          PARAMS && ... params );
@@ -203,7 +211,7 @@ public:
   void applyDisplacementBCImplicit( real64 const time,
                                     DofManager const & dofManager,
                                     DomainPartition & domain,
-                                    CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                    AssemblyMatrixView const & localMatrix,
                                     arrayView1d< real64 > const & localRhs );
 
   void applyTractionBC( real64 const time,
@@ -218,7 +226,7 @@ public:
 
   void applyContactConstraint( DofManager const & dofManager,
                                DomainPartition & domain,
-                               CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                               AssemblyMatrixView const & localMatrix,
                                arrayView1d< real64 > const & localRhs );
 
   virtual real64
@@ -341,7 +349,7 @@ real64 SolidMechanicsLagrangianFEM::assemblyLaunch( MeshLevel & mesh,
                                                     DofManager const & dofManager,
                                                     string_array const & regionNames,
                                                     string const & materialNamesString,
-                                                    CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                                    AssemblyMatrixView const & localMatrix,
                                                     arrayView1d< real64 > const & localRhs,
                                                     real64 const dt,
                                                     PARAMS && ... params )

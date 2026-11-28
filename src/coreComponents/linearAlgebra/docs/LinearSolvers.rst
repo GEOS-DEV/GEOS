@@ -26,6 +26,9 @@ In GEOS both options are made available wrapping around well-established open-so
 `SuperLU <http://crd-legacy.lbl.gov/~xiaoye/SuperLU/>`__, and
 `Trilinos <https://trilinos.github.io/>`__.
 
+Sparse matrix assembly and the ownership rules for backend matrix creation are
+described in :doc:`SparseMatrixAssembly`.
+
 **************
 Direct methods
 **************

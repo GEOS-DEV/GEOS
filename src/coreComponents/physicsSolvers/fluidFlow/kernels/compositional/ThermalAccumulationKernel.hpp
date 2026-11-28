@@ -21,6 +21,7 @@
 #define GEOS_PHYSICSSOLVERS_FLUIDFLOW_COMPOSITIONAL_THERMALACCUMULATIONKERNEL_HPP
 
 #include "physicsSolvers/fluidFlow/kernels/compositional/AccumulationKernel.hpp"
+#include "common/AssemblyMatrixView.hpp"
 
 namespace geos
 {
@@ -79,7 +80,7 @@ public:
                       ElementSubRegionBase const & subRegion,
                       constitutive::MultiFluidBase const & fluid,
                       constitutive::CoupledSolidBase const & solid,
-                      CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                      AssemblyMatrixView const & localMatrix,
                       arrayView1d< real64 > const & localRhs,
                       BitFlags< isothermalCompositionalMultiphaseBaseKernels::KernelFlags > const kernelFlags )
     : Base( numPhases, rankOffset, dofKey, subRegion, fluid, solid, localMatrix, localRhs, kernelFlags ),
@@ -316,7 +317,7 @@ public:
                    ElementSubRegionBase const & subRegion,
                    constitutive::MultiFluidBase const & fluid,
                    constitutive::CoupledSolidBase const & solid,
-                   CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                   AssemblyMatrixView const & localMatrix,
                    arrayView1d< real64 > const & localRhs )
   {
     isothermalCompositionalMultiphaseBaseKernels::

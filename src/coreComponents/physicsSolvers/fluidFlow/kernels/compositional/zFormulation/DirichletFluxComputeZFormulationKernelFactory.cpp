@@ -18,6 +18,7 @@
  */
 
 #include "DirichletFluxComputeZFormulationKernel.hpp"
+#include "common/AssemblyMatrixView.hpp"
 
 #include "common/GEOS_RAJA_Interface.hpp"
 #include "constitutive/fluid/multifluid/MultiFluidSelector.hpp"
@@ -42,7 +43,7 @@ createAndLaunch( integer const numComps,
                  BoundaryStencilWrapper const & stencilWrapper,
                  constitutive::MultiFluidBase & fluidBase,
                  real64 const dt,
-                 CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                 AssemblyMatrixView const & localMatrix,
                  arrayView1d< real64 > const & localRhs )
 {
   constitutive::constitutiveComponentUpdatePassThru( fluidBase, numComps, [&]( auto & fluid, auto NC )

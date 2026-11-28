@@ -20,6 +20,7 @@
 #include "physicsSolvers/fluidFlow/kernels/compositional/AquiferBCKernel.hpp"
 #include "physicsSolvers/fluidFlow/CompositionalMultiphaseUtilities.hpp"
 #include "finiteVolume/BoundaryStencil.hpp"
+#include "common/AssemblyMatrixView.hpp"
 
 namespace geos
 {
@@ -137,7 +138,7 @@ AquiferBCKernel::
           ElementViewConst< arrayView5d< real64 const, multifluid::USD_PHASE_COMP_DC > > const & dPhaseCompFrac,
           real64 const timeAtBeginningOfStep,
           real64 const dt,
-          CRSMatrixView< real64, globalIndex const > const & localMatrix,
+          AssemblyMatrixView const & localMatrix,
           arrayView1d< real64 > const & localRhs )
 {
 
@@ -253,7 +254,7 @@ AquiferBCKernel::
                   ElementViewConst< arrayView5d< real64 const, multifluid::USD_PHASE_COMP_DC > > const & dPhaseCompFrac, \
                   real64 const timeAtBeginningOfStep, \
                   real64 const dt, \
-                  CRSMatrixView< real64, globalIndex const > const & localMatrix, \
+                  AssemblyMatrixView const & localMatrix, \
                   arrayView1d< real64 > const & localRhs );
 
 GEOS_FOR_EACH_COMPONENT( INST_AquiferBCKernel )

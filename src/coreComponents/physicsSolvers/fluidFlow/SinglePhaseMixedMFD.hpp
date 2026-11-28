@@ -50,8 +50,8 @@ public:
   /// deleted copy constructor
   SinglePhaseMixedMFD( SinglePhaseMixedMFD const & ) = delete;
 
-  /// default move constructor
-  SinglePhaseMixedMFD( SinglePhaseMixedMFD && ) = default;
+  /// deleted move constructor
+  SinglePhaseMixedMFD( SinglePhaseMixedMFD && ) = delete;
 
   /// deleted assignment operator
   SinglePhaseMixedMFD & operator=( SinglePhaseMixedMFD const & ) = delete;
@@ -85,7 +85,7 @@ public:
   virtual void
   setupSystem( DomainPartition & domain,
                DofManager & dofManager,
-               CRSMatrix< real64, globalIndex > & localMatrix,
+               AssemblyMatrix & localMatrix,
                ParallelVector & rhs,
                ParallelVector & solution,
                bool const setSparsity = true ) override;
@@ -95,7 +95,7 @@ public:
                   real64 const dt,
                   DomainPartition & domain,
                   DofManager const & dofManager,
-                  CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                  AssemblyMatrixView const & localMatrix,
                   arrayView1d< real64 > const & localRhs ) override;
 
   virtual void
@@ -103,7 +103,7 @@ public:
                            real64 const dt,
                            DomainPartition & domain,
                            DofManager const & dofManager,
-                           CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                           AssemblyMatrixView const & localMatrix,
                            arrayView1d< real64 > const & localRhs ) override;
 
   virtual real64
@@ -132,14 +132,14 @@ public:
   assembleFluxTerms( real64 const dt,
                      DomainPartition const & domain,
                      DofManager const & dofManager,
-                     CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                     AssemblyMatrixView const & localMatrix,
                      arrayView1d< real64 > const & localRhs ) override;
 
   virtual void
   assembleStabilizedFluxTerms( real64 const dt,
                                DomainPartition const & domain,
                                DofManager const & dofManager,
-                               CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                               AssemblyMatrixView const & localMatrix,
                                arrayView1d< real64 > const & localRhs ) override;
 
   virtual void
@@ -147,7 +147,7 @@ public:
                          real64 const dt,
                          DomainPartition const & domain,
                          DofManager const & dofManager,
-                         CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                         AssemblyMatrixView const & localMatrix,
                          arrayView1d< real64 > const & localRhs,
                          string const & jumpDofKey ) override final;
 
@@ -156,7 +156,7 @@ public:
                   real64 const dt,
                   DomainPartition & domain,
                   DofManager const & dofManager,
-                  CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                  AssemblyMatrixView const & localMatrix,
                   arrayView1d< real64 > const & localRhs ) const override final;
 
   virtual void
@@ -177,7 +177,7 @@ public:
    */
   void computeResidualWeights( DomainPartition & domain,
                                DofManager const & dofManager,
-                               CRSMatrixView< real64 const, globalIndex const > const & localMatrix );
+                               ConstAssemblyMatrixView const & localMatrix );
 
   /**
    * @brief Populate the boundary face mask and pressure values from the field specifications.

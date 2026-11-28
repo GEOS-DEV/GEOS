@@ -23,6 +23,7 @@
 #include "physicsSolvers/fluidFlow/kernels/compositional/DirichletFluxComputeKernel.hpp"
 #include "constitutive/thermalConductivity/MultiPhaseThermalConductivityBase.hpp"
 #include "constitutive/thermalConductivity/ThermalConductivityFields.hpp"
+#include "common/AssemblyMatrixView.hpp"
 
 namespace geos
 {
@@ -134,7 +135,7 @@ public:
                               PermeabilityAccessors const & permeabilityAccessors,
                               ThermalConductivityAccessors const & thermalConductivityAccessors,
                               real64 const dt,
-                              CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                              AssemblyMatrixView const & localMatrix,
                               arrayView1d< real64 > const & localRhs,
                               BitFlags< isothermalCompositionalMultiphaseFVMKernels::KernelFlags > kernelFlags );
 
@@ -251,7 +252,7 @@ public:
                    STENCILWRAPPER const & stencilWrapper,
                    constitutive::MultiFluidBase & fluidBase,
                    real64 const dt,
-                   CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                   AssemblyMatrixView const & localMatrix,
                    arrayView1d< real64 > const & localRhs );
 };
 

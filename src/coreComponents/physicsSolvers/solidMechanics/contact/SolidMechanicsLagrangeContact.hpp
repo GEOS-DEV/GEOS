@@ -21,6 +21,8 @@
 #ifndef GEOS_PHYSICSSOLVERS_CONTACT_SOLIDMECHANICSLAGRANGECONTACT_HPP_
 #define GEOS_PHYSICSSOLVERS_CONTACT_SOLIDMECHANICSLAGRANGECONTACT_HPP_
 
+#include "common/AssemblyMatrixView.hpp"
+#include "linearAlgebra/AssemblyMatrix.hpp"
 #include "physicsSolvers/solidMechanics/contact/ContactSolverBase.hpp"
 
 namespace geos
@@ -59,7 +61,7 @@ public:
 
   virtual void setSparsityPattern( DomainPartition & domain,
                                    DofManager & dofManager,
-                                   CRSMatrix< real64, globalIndex > & localMatrix,
+                                   AssemblyMatrix & localMatrix,
                                    SparsityPattern< globalIndex > & pattern ) override;
 
   virtual std::unique_ptr< PreconditionerBase< LAInterface > >
@@ -80,7 +82,7 @@ public:
                   real64 const dt,
                   DomainPartition & domain,
                   DofManager const & dofManager,
-                  CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                  AssemblyMatrixView const & localMatrix,
                   arrayView1d< real64 > const & localRhs ) override;
 
   virtual real64
@@ -104,31 +106,31 @@ public:
 
   void assembleContact( DomainPartition & domain,
                         DofManager const & dofManager,
-                        CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                        AssemblyMatrixView const & localMatrix,
                         arrayView1d< real64 > const & localRhs );
 
   void assembleForceResidualDerivativeWrtTraction( MeshLevel const & mesh,
                                                    string_array const & regionNames,
                                                    DofManager const & dofManager,
-                                                   CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                                   AssemblyMatrixView const & localMatrix,
                                                    arrayView1d< real64 > const & localRhs );
 
   void assembleTractionResidualDerivativeWrtDisplacementAndTraction( MeshLevel const & mesh,
                                                                      string_array const & regionNames,
                                                                      DofManager const & dofManager,
-                                                                     CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                                                     AssemblyMatrixView const & localMatrix,
                                                                      arrayView1d< real64 > const & localRhs );
 
   void assembleForceResidualPressureContribution( MeshLevel const & mesh,
                                                   string_array const & regionNames,
                                                   DofManager const & dofManager,
-                                                  CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                                  AssemblyMatrixView const & localMatrix,
                                                   arrayView1d< real64 > const & localRhs );
 
   void assembleStabilization( MeshLevel const & mesh,
                               NumericalMethodsManager const & numericalMethodManager,
                               DofManager const & dofManager,
-                              CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                              AssemblyMatrixView const & localMatrix,
                               arrayView1d< real64 > const & localRhs );
 
   bool resetConfigurationToDefault( DomainPartition & domain ) const override final;

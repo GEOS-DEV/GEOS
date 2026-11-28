@@ -21,6 +21,7 @@
 #define GEOS_PHYSICSSOLVERS_FLUIDFLOW_WELLS_SINGLEPHASEWELL_HPP_
 
 #include "physicsSolvers/fluidFlow/wells/WellControls.hpp"
+#include "common/AssemblyMatrixView.hpp"
 
 #include "constitutive/fluid/singlefluid/SingleFluidLayouts.hpp"
 
@@ -110,7 +111,7 @@ public:
                                               real64 const & dt,
                                               WellElementSubRegion & subRegion,
                                               DofManager const & dofManager,
-                                              CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                              AssemblyMatrixView const & localMatrix,
                                               arrayView1d< real64 > const & localRhs ) override;
   /**
    * @copydoc WellControls::assembleWellConstraintTerms()
@@ -119,7 +120,7 @@ public:
                                               real64 const & dt,
                                               WellElementSubRegion const & subRegion,
                                               DofManager const & dofManager,
-                                              CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                              AssemblyMatrixView const & localMatrix,
                                               arrayView1d< real64 > const & localRhs ) override;
 
   /**
@@ -129,7 +130,7 @@ public:
                                             real64 const & dt,
                                             WellElementSubRegion const & subRegion,
                                             DofManager const & dofManager,
-                                            CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                            AssemblyMatrixView const & localMatrix,
                                             arrayView1d< real64 > const & localRhs ) override;
 
   /**
@@ -147,7 +148,7 @@ public:
                                       real64 const & dt,
                                       WellElementSubRegion const & subRegion,
                                       DofManager const & dofManager,
-                                      CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                      AssemblyMatrixView const & localMatrix,
                                       arrayView1d< real64 > const & localRhs ) override;
   /**@}*/
 
@@ -232,7 +233,7 @@ public:
                                             WellElementSubRegion & subRegion,
                                             DofManager const & dofManager,
                                             arrayView1d< real64 > const & localRhs,
-                                            CRSMatrixView< real64, globalIndex const > const & localMatrix ) override;
+                                            AssemblyMatrixView const & localMatrix ) override;
 
   virtual void resetStateToBeginningOfStep( DomainPartition & domain,
                                             string const & meshBodyName, ElementRegionManager const & elemManager, WellElementSubRegion & subRegion ) override;
@@ -306,7 +307,7 @@ public:
 
   void assembleVolumeBalanceTerms( DomainPartition const & domain,
                                    DofManager const & dofManager,
-                                   CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                   AssemblyMatrixView const & localMatrix,
                                    arrayView1d< real64 > const & localRhs );
 
   struct viewKeyStruct : WellControls::viewKeyStruct

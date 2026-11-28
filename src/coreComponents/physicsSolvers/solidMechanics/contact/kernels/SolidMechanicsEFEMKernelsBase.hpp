@@ -21,6 +21,7 @@
 #ifndef GEOS_PHYSICSSOLVERS_CONTACT_KERNELS_SOLIDMECHANICSEFEMKERNELSBASE_HPP_
 #define GEOS_PHYSICSSOLVERS_CONTACT_KERNELS_SOLIDMECHANICSEFEMKERNELSBASE_HPP_
 
+#include "common/AssemblyMatrixView.hpp"
 #include "physicsSolvers/solidMechanics/kernels/ImplicitSmallStrainQuasiStatic.hpp"
 #include "SolidMechanicsEFEMKernelsHelper.hpp"
 #include "physicsSolvers/solidMechanics/contact/ContactFields.hpp"
@@ -89,7 +90,7 @@ public:
                    EmbeddedSurfaceSubRegion & embeddedSurfSubRegion,
                    arrayView1d< globalIndex const > const uDofNumber,
                    globalIndex const rankOffset,
-                   CRSMatrixView< real64, globalIndex const > const inputMatrix,
+                   AssemblyMatrixView const inputMatrix,
                    arrayView1d< real64 > const inputRhs,
                    real64 const inputDt,
                    real64 const (&inputGravityVector)[3] ):

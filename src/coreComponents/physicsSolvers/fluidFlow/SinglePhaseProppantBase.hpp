@@ -41,8 +41,8 @@ public:
   /// deleted copy constructor
   SinglePhaseProppantBase( SinglePhaseProppantBase const & ) = delete;
 
-  /// default move constructor
-  SinglePhaseProppantBase( SinglePhaseProppantBase && ) = default;
+  /// deleted move constructor
+  SinglePhaseProppantBase( SinglePhaseProppantBase && ) = delete;
 
   /// deleted assignment operator
   SinglePhaseProppantBase & operator=( SinglePhaseProppantBase const & ) = delete;

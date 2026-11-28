@@ -18,6 +18,7 @@
  */
 
 #include "SinglePhaseWell.hpp"
+#include "common/AssemblyMatrixView.hpp"
 
 #include "common/DataTypes.hpp"
 #include "common/FieldSpecificationOps.hpp"
@@ -716,7 +717,7 @@ void SinglePhaseWell::assembleWellFluxTerms( real64 const & time,
                                              real64 const & dt,
                                              WellElementSubRegion const & subRegion,
                                              DofManager const & dofManager,
-                                             CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                             AssemblyMatrixView const & localMatrix,
                                              arrayView1d< real64 > const & localRhs )
 {
   GEOS_MARK_FUNCTION;
@@ -760,7 +761,7 @@ void SinglePhaseWell::assembleWellConstraintTerms( real64 const & time_n,
                                                    real64 const & GEOS_UNUSED_PARAM( dt ),
                                                    WellElementSubRegion const & subRegion,
                                                    DofManager const & dofManager,
-                                                   CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                                   AssemblyMatrixView const & localMatrix,
                                                    arrayView1d< real64 > const & localRhs )
 {
   GEOS_MARK_FUNCTION;
@@ -807,7 +808,7 @@ void SinglePhaseWell::assembleWellPressureRelations( real64 const & GEOS_UNUSED_
                                                      real64 const & GEOS_UNUSED_PARAM( dt ),
                                                      WellElementSubRegion const & subRegion,
                                                      DofManager const & dofManager,
-                                                     CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                                     AssemblyMatrixView const & localMatrix,
                                                      arrayView1d< real64 > const & localRhs )
 {
 
@@ -850,7 +851,7 @@ void SinglePhaseWell::assembleWellAccumulationTerms( real64 const & time,
                                                      real64 const & dt,
                                                      WellElementSubRegion & subRegion,
                                                      DofManager const & dofManager,
-                                                     CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                                     AssemblyMatrixView const & localMatrix,
                                                      arrayView1d< real64 > const & localRhs )
 
 {
@@ -1268,7 +1269,7 @@ void SinglePhaseWell::applyWellBoundaryConditions( real64 const time_n,
                                                    WellElementSubRegion & subRegion,
                                                    DofManager const & dofManager,
                                                    arrayView1d< real64 > const & localRhs,
-                                                   CRSMatrixView< real64, globalIndex const > const & localMatrix )
+                                                   AssemblyMatrixView const & localMatrix )
 {
   GEOS_UNUSED_VAR( time_n );
   GEOS_UNUSED_VAR( elemManager );

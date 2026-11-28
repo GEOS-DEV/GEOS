@@ -43,7 +43,7 @@ public:
 
   AcousticWaveEquationDG() = delete;
   AcousticWaveEquationDG( AcousticWaveEquationDG const & ) = delete;
-  AcousticWaveEquationDG( AcousticWaveEquationDG && ) = default;
+  AcousticWaveEquationDG( AcousticWaveEquationDG && ) = delete;
 
   AcousticWaveEquationDG & operator=( AcousticWaveEquationDG const & ) = delete;
   AcousticWaveEquationDG & operator=( AcousticWaveEquationDG && ) = delete;

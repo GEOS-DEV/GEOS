@@ -20,6 +20,7 @@
 #ifndef GEOS_FIELDSPECIFICATION_FIELDSPECIFICATIONIMPL_HPP
 #define GEOS_FIELDSPECIFICATION_FIELDSPECIFICATIONIMPL_HPP
 
+#include "common/AssemblyMatrixView.hpp"
 #include "FieldSpecification.hpp"
 #include "common/DataTypes.hpp"
 #include "common/TypeDispatch.hpp"
@@ -155,7 +156,7 @@ public:
                                         dataRepository::Group const & dataGroup,
                                         arrayView1d< globalIndex const > const & dofMap,
                                         globalIndex const dofRankOffset,
-                                        CRSMatrixView< real64, globalIndex const > const & matrix,
+                                        AssemblyMatrixView const & matrix,
                                         arrayView1d< real64 > const & rhs,
                                         ArrayView< T const, NDIM, USD > const & fieldView );
 
@@ -189,7 +190,7 @@ public:
                                   string const & fieldName,
                                   string const & dofMapName,
                                   globalIndex const dofRankOffset,
-                                  CRSMatrixView< real64, globalIndex const > const & matrix,
+                                  AssemblyMatrixView const & matrix,
                                   arrayView1d< real64 > const & rhs );
 
   /**
@@ -223,7 +224,7 @@ public:
                                   dataRepository::Group const & dataGroup,
                                   arrayView1d< globalIndex const > const & dofMap,
                                   globalIndex const dofRankOffset,
-                                  CRSMatrixView< real64, globalIndex const > const & matrix,
+                                  AssemblyMatrixView const & matrix,
                                   arrayView1d< real64 > const & rhs,
                                   LAMBDA && lambda );
 
@@ -260,7 +261,7 @@ public:
                                   dataRepository::Group const & dataGroup,
                                   arrayView1d< globalIndex const > const & dofMap,
                                   globalIndex const dofRankOffset,
-                                  CRSMatrixView< real64, globalIndex const > const & matrix,
+                                  AssemblyMatrixView const & matrix,
                                   arrayView1d< real64 > const & rhs,
                                   LAMBDA && lambda );
 
@@ -309,7 +310,7 @@ public:
                           dataRepository::Group const & dataGroup,
                           arrayView1d< globalIndex const > const & dofMap,
                           globalIndex const dofRankOffset,
-                          CRSMatrixView< real64, globalIndex const > const & matrix,
+                          AssemblyMatrixView const & matrix,
                           arrayView1d< globalIndex > const & dof,
                           arrayView1d< real64 > const & rhsContribution,
                           LAMBDA && lambda );
@@ -321,16 +322,19 @@ public:
    * @param[in] targetSet The set of indices which the boundary condition will be applied.
    * @param[in] dofMap The map from the local index of the primary field to the global degree of
    *                   freedom number.
+   * @param[in] dofRankOffset The global dof number of the first locally owned dof.
    * @param[inout] matrix the local system matrix
    *
    * This function zeroes the rows of the matrix that correspond to boundary conditions.
+   * Dofs outside the locally owned range are ignored.
    */
   template< typename POLICY >
   static void
   zeroSystemRowsForBoundaryCondition( FieldSpecification const & fs,
                                       SortedArrayView< localIndex const > const & targetSet,
                                       arrayView1d< globalIndex const > const & dofMap,
-                                      CRSMatrixView< real64, globalIndex const > const & matrix );
+                                      globalIndex const dofRankOffset,
+                                      AssemblyMatrixView const & matrix );
 };
 
 template< typename OBJECT_TYPE, typename BC_TYPE, typename LAMBDA >
@@ -482,7 +486,7 @@ FieldSpecificationImpl::
                                         dataRepository::Group const & dataGroup,
                                         arrayView1d< globalIndex const > const & dofMap,
                                         globalIndex const dofRankOffset,
-                                        CRSMatrixView< real64, globalIndex const > const & matrix,
+                                        AssemblyMatrixView const & matrix,
                                         arrayView1d< real64 > const & rhs,
                                         ArrayView< T const, NDIM, USD > const & fieldView )
 {
@@ -513,7 +517,7 @@ FieldSpecificationImpl::
                                   string const & fieldName,
                                   string const & dofMapName,
                                   globalIndex const dofRankOffset,
-                                  CRSMatrixView< real64, globalIndex const > const & matrix,
+                                  AssemblyMatrixView const & matrix,
                                   arrayView1d< real64 > const & rhs )
 {
   dataRepository::WrapperBase const & wrapper = dataGroup.getWrapperBase( fieldName );
@@ -546,7 +550,7 @@ FieldSpecificationImpl::
                                   dataRepository::Group const & dataGroup,
                                   arrayView1d< globalIndex const > const & dofMap,
                                   globalIndex const dofRankOffset,
-                                  CRSMatrixView< real64, globalIndex const > const & matrix,
+                                  AssemblyMatrixView const & matrix,
                                   arrayView1d< real64 > const & rhs,
                                   LAMBDA && lambda )
 {
@@ -572,7 +576,7 @@ FieldSpecificationImpl::
                                   dataRepository::Group const & dataGroup,
                                   arrayView1d< globalIndex const > const & dofMap,
                                   globalIndex const dofRankOffset,
-                                  CRSMatrixView< real64, globalIndex const > const & matrix,
+                                  AssemblyMatrixView const & matrix,
                                   arrayView1d< real64 > const & rhs,
                                   LAMBDA && lambda )
 {
@@ -607,7 +611,7 @@ FieldSpecificationImpl::
                           dataRepository::Group const & dataGroup,
                           arrayView1d< globalIndex const > const & dofMap,
                           globalIndex const dofRankOffset,
-                          CRSMatrixView< real64, globalIndex const > const & matrix,
+                          AssemblyMatrixView const & matrix,
                           arrayView1d< globalIndex > const & dof,
                           arrayView1d< real64 > const & rhsContribution,
                           LAMBDA && lambda )
@@ -690,17 +694,24 @@ FieldSpecificationImpl::
   zeroSystemRowsForBoundaryCondition( FieldSpecification const & fs,
                                       SortedArrayView< localIndex const > const & targetSet,
                                       arrayView1d< globalIndex const > const & dofMap,
-                                      CRSMatrixView< real64, globalIndex const > const & matrix )
+                                      globalIndex const dofRankOffset,
+                                      AssemblyMatrixView const & matrix )
 {
   integer const component = ( fs.getComponent() >= 0 ) ? fs.getComponent() : 0;
   forAll< POLICY >( targetSet.size(),
-                    [targetSet, dofMap, matrix, component] GEOS_HOST_DEVICE ( localIndex const i )
+                    [targetSet, dofMap, dofRankOffset, matrix, component] GEOS_HOST_DEVICE ( localIndex const i )
   {
     localIndex const a = targetSet[ i ];
-    globalIndex const dof = dofMap[ a ] + component;
+    // dofMap holds global dof numbers while matrix rows are local: shift by the rank
+    // offset and skip dofs owned by other ranks, as SpecifyFieldValue does.
+    globalIndex const localDof = dofMap[ a ] + component - dofRankOffset;
+    if( localDof < 0 || localDof >= matrix.numRows() )
+    {
+      return;
+    }
 
-    arraySlice1d< real64 > const entries = matrix.getEntries( dof );
-    localIndex const numEntries = matrix.numNonZeros( dof );
+    auto const entries = matrix.getEntries( localDof );
+    localIndex const numEntries = matrix.numNonZeros( localDof );
 
     for( localIndex j = 0; j < numEntries; ++j )
     {

@@ -35,6 +35,7 @@
 #include "physicsSolvers/fluidFlow/kernels/singlePhase/reactive/ThermalFluxComputeKernel.hpp"
 #include "physicsSolvers/fluidFlow/kernels/singlePhase/reactive/ThermalSourceFluxComputeKernel.hpp"
 #include "constitutive/fluid/reactivefluid/ReactiveSinglePhaseFluid.hpp"
+#include "common/AssemblyMatrixView.hpp"
 
 
 namespace geos
@@ -63,8 +64,8 @@ public:
   /// deleted copy constructor
   SinglePhaseReactiveTransport( SinglePhaseReactiveTransport const & ) = delete;
 
-  /// default move constructor
-  SinglePhaseReactiveTransport( SinglePhaseReactiveTransport && ) = default;
+  /// deleted move constructor
+  SinglePhaseReactiveTransport( SinglePhaseReactiveTransport && ) = delete;
 
   /// deleted assignment operator
   SinglePhaseReactiveTransport & operator=( SinglePhaseReactiveTransport const & ) = delete;
@@ -109,7 +110,7 @@ public:
                   real64 const dt,
                   DomainPartition & domain,
                   DofManager const & dofManager,
-                  CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                  AssemblyMatrixView const & localMatrix,
                   arrayView1d< real64 > const & localRhs ) override;
 
   virtual void
@@ -117,7 +118,7 @@ public:
                            real64 const dt,
                            DomainPartition & domain,
                            DofManager const & dofManager,
-                           CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                           AssemblyMatrixView const & localMatrix,
                            arrayView1d< real64 > const & localRhs ) override;
 
   virtual real64
@@ -189,7 +190,7 @@ public:
   void assembleAccumulationTermsInMassBalanceAndSpeciesAmountEqs( real64 const dt,
                                                                   DomainPartition & domain,
                                                                   DofManager const & dofManager,
-                                                                  CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                                                  AssemblyMatrixView const & localMatrix,
                                                                   arrayView1d< real64 > const & localRhs ) const;
 
   /**
@@ -204,7 +205,7 @@ public:
   assembleFluxTerms( real64 const dt,
                      DomainPartition const & domain,
                      DofManager const & dofManager,
-                     CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                     AssemblyMatrixView const & localMatrix,
                      arrayView1d< real64 > const & localRhs ) override;
 
   /**
@@ -221,7 +222,7 @@ public:
                      real64 const dt,
                      DomainPartition & domain,
                      DofManager const & dofManager,
-                     CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                     AssemblyMatrixView const & localMatrix,
                      arrayView1d< real64 > const & localRhs ) const override;
 
   /**
@@ -238,7 +239,7 @@ public:
                     real64 const dt,
                     DomainPartition & domain,
                     DofManager const & dofManager,
-                    CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                    AssemblyMatrixView const & localMatrix,
                     arrayView1d< real64 > const & localRhs ) const override;
 
   virtual void
@@ -246,7 +247,7 @@ public:
                   real64 const dt,
                   DomainPartition & domain,
                   DofManager const & dofManager,
-                  CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                  AssemblyMatrixView const & localMatrix,
                   arrayView1d< real64 > const & localRhs ) const override;
 
   virtual void
@@ -254,7 +255,7 @@ public:
                          real64 const dt,
                          DomainPartition const & domain,
                          DofManager const & dofManager,
-                         CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                         AssemblyMatrixView const & localMatrix,
                          arrayView1d< real64 > const & localRhs,
                          string const & jumpDofKey ) override final;
 
@@ -262,7 +263,7 @@ public:
   assembleStabilizedFluxTerms( real64 const dt,
                                DomainPartition const & domain,
                                DofManager const & dofManager,
-                               CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                               AssemblyMatrixView const & localMatrix,
                                arrayView1d< real64 > const & localRhs ) override;
 
   struct viewKeyStruct : SinglePhaseBase::viewKeyStruct
@@ -311,7 +312,7 @@ private:
                              real64 const dt,
                              DofManager const & faceSet,
                              DomainPartition & domain,
-                             CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                             AssemblyMatrixView const & localMatrix,
                              arrayView1d< real64 > const & localRhs );
 
 };

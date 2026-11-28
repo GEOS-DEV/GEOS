@@ -20,6 +20,7 @@
 #ifndef GEOS_PHYSICSSOLVERS_MULTIPHYSICS_POROMECHANICSKERNELS_SINGLEPHASEPOROMECHANICSCONFORMINGFRACTURESALMKERNELS_HPP_
 #define GEOS_PHYSICSSOLVERS_MULTIPHYSICS_POROMECHANICSKERNELS_SINGLEPHASEPOROMECHANICSCONFORMINGFRACTURESALMKERNELS_HPP_
 
+#include "common/AssemblyMatrixView.hpp"
 #include "finiteElement/kernelInterface/ImplicitKernelBase.hpp"
 #include "physicsSolvers/solidMechanics/contact/kernels/SolidMechanicsConformingContactKernelsBase.hpp"
 #include "physicsSolvers/solidMechanics/contact/kernels/SolidMechanicsConformingContactKernelsHelper.hpp"
@@ -86,7 +87,7 @@ public:
                                               arrayView1d< globalIndex const > const uDofNumber,
                                               arrayView1d< globalIndex const > const bDofNumber,
                                               globalIndex const rankOffset,
-                                              CRSMatrixView< real64, globalIndex const > const inputMatrix,
+                                              AssemblyMatrixView const inputMatrix,
                                               arrayView1d< real64 > const inputRhs,
                                               real64 const inputDt,
                                               arrayView1d< localIndex const > const & faceElementList,
@@ -287,7 +288,7 @@ using AssembleForceResidualDerivativeWrtPressureFactory =
                                          arrayView1d< globalIndex const > const,
                                          arrayView1d< globalIndex const > const,
                                          globalIndex const,
-                                         CRSMatrixView< real64, globalIndex const > const,
+                                         AssemblyMatrixView const,
                                          arrayView1d< real64 > const,
                                          real64 const,
                                          arrayView1d< localIndex const > const,
@@ -345,7 +346,7 @@ public:
                                                       arrayView1d< globalIndex const > const uDofNumber,
                                                       arrayView1d< globalIndex const > const bDofNumber,
                                                       globalIndex const rankOffset,
-                                                      CRSMatrixView< real64, globalIndex const > const inputMatrix,
+                                                      AssemblyMatrixView const inputMatrix,
                                                       arrayView1d< real64 > const inputRhs,
                                                       real64 const inputDt,
                                                       arrayView1d< localIndex const > const & faceElementList,
@@ -525,7 +526,7 @@ using AssembleFluidMassResidualDerivativeWrtDisplacementFactory =
                                          arrayView1d< globalIndex const > const,
                                          arrayView1d< globalIndex const > const,
                                          globalIndex const,
-                                         CRSMatrixView< real64, globalIndex const > const,
+                                         AssemblyMatrixView const,
                                          arrayView1d< real64 > const,
                                          real64 const,
                                          arrayView1d< localIndex const > const,
@@ -594,7 +595,7 @@ public:
                               arrayView1d< globalIndex const > const uDofNumber,
                               arrayView1d< globalIndex const > const bDofNumber,
                               globalIndex const rankOffset,
-                              CRSMatrixView< real64, globalIndex const > const inputMatrix,
+                              AssemblyMatrixView const inputMatrix,
                               arrayView1d< real64 > const inputRhs,
                               real64 const inputDt,
                               arrayView1d< localIndex const > const & faceElementList,
@@ -732,7 +733,7 @@ using ComputeApertureDerivativesFactory =
                                          arrayView1d< globalIndex const > const,
                                          arrayView1d< globalIndex const > const,
                                          globalIndex const,
-                                         CRSMatrixView< real64, globalIndex const > const,
+                                         AssemblyMatrixView const,
                                          arrayView1d< real64 > const,
                                          real64 const,
                                          arrayView1d< localIndex const > const,
@@ -808,7 +809,7 @@ public:
                                arrayView1d< globalIndex const > const uDofNumber,
                                arrayView1d< globalIndex const > const bDofNumber,
                                globalIndex const rankOffset,
-                               CRSMatrixView< real64, globalIndex const > const inputMatrix,
+                               AssemblyMatrixView const inputMatrix,
                                arrayView1d< real64 > const inputRhs,
                                real64 const inputDt,
                                string const pressureDofKey,
@@ -1122,7 +1123,7 @@ using MatrixPressureBubbleFactory = finiteElement::KernelFactory< MatrixPressure
                                                                   arrayView1d< globalIndex const > const,
                                                                   arrayView1d< globalIndex const > const,
                                                                   globalIndex const,
-                                                                  CRSMatrixView< real64, globalIndex const > const,
+                                                                  AssemblyMatrixView const,
                                                                   arrayView1d< real64 > const,
                                                                   real64 const,
                                                                   string const,

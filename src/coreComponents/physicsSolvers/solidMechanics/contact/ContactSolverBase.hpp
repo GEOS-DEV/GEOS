@@ -35,6 +35,9 @@ public:
 
   ~ContactSolverBase() override = default;
 
+  /// Contact kernels (Lagrange multipliers, ALM, EFEM) write the matrix from host loops.
+  bool supportsNativeDeviceAssembly() const override { return false; }
+
   virtual void registerDataOnMesh( dataRepository::Group & meshBodies ) override;
 
   virtual real64

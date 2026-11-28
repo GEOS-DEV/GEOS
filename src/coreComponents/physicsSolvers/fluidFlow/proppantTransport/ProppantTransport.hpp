@@ -23,6 +23,7 @@
 #include "physicsSolvers/fluidFlow/FlowSolverBase.hpp"
 #include "constitutive/fluid/singlefluid/ParticleFluidBase.hpp"
 #include "constitutive/fluid/singlefluid/SlurryFluidBase.hpp"
+#include "common/AssemblyMatrixView.hpp"
 
 namespace geos
 {
@@ -62,8 +63,8 @@ public:
   /// deleted copy constructor
   ProppantTransport( ProppantTransport const & ) = delete;
 
-  /// default move constructor
-  ProppantTransport( ProppantTransport && ) = default;
+  /// deleted move constructor
+  ProppantTransport( ProppantTransport && ) = delete;
 
   /// deleted assignment operator
   ProppantTransport & operator=( ProppantTransport const & ) = delete;
@@ -119,7 +120,7 @@ public:
                   real64 const dt,
                   DomainPartition & domain,
                   DofManager const & dofManager,
-                  CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                  AssemblyMatrixView const & localMatrix,
                   arrayView1d< real64 > const & localRhs ) override;
 
   virtual void
@@ -127,7 +128,7 @@ public:
                            real64 const dt,
                            DomainPartition & domain,
                            DofManager const & dofManager,
-                           CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                           AssemblyMatrixView const & localMatrix,
                            arrayView1d< real64 > const & localRhs ) override;
 
   virtual real64
@@ -163,7 +164,7 @@ public:
   void assembleAccumulationTerms( real64 const dt,
                                   DomainPartition const & domain,
                                   DofManager const & dofManager,
-                                  CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                  AssemblyMatrixView const & localMatrix,
                                   arrayView1d< real64 > const & localRhs );
 
   /**
@@ -176,7 +177,7 @@ public:
   void assembleFluxTerms( real64 const dt,
                           DomainPartition const & domain,
                           DofManager const & dofManager,
-                          CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                          AssemblyMatrixView const & localMatrix,
                           arrayView1d< real64 > const & localRhs );
 
   /**@}*/

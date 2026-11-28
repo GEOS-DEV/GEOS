@@ -30,6 +30,7 @@
 #include "physicsSolvers/fluidFlow/kernels/singlePhase/FluxComputeKernel.hpp"
 #include "physicsSolvers/fluidFlow/kernels/singlePhase/MobilityKernel.hpp"
 #include "codingUtilities/Utilities.hpp"
+#include "common/AssemblyMatrixView.hpp"
 
 namespace geos
 {
@@ -102,7 +103,7 @@ public:
                               SinglePhaseFluidAccessors const & singlePhaseFluidAccessors,
                               PermeabilityAccessors const & permeabilityAccessors,
                               real64 const & dt,
-                              CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                              AssemblyMatrixView const & localMatrix,
                               arrayView1d< real64 > const & localRhs )
     : Base( rankOffset,
             stencilWrapper,
@@ -321,7 +322,7 @@ public:
                    BoundaryStencilWrapper const & stencilWrapper,
                    constitutive::SingleFluidBase & fluidBase,
                    real64 const & dt,
-                   CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                   AssemblyMatrixView const & localMatrix,
                    arrayView1d< real64 > const & localRhs )
   {
     constitutiveUpdatePassThru( fluidBase, [&]( auto & fluid )

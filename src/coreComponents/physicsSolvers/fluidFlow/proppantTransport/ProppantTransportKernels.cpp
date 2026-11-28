@@ -18,6 +18,7 @@
  */
 
 #include "ProppantTransportKernels.hpp"
+#include "common/AssemblyMatrixView.hpp"
 
 #include "constitutive/fluid/singlefluid/ParticleFluidBase.hpp"
 
@@ -98,7 +99,7 @@ AccumulationKernel::
           arrayView1d< real64 const > const & proppantLiftFlux,
           real64 const dt,
           real64 const maxProppantConcentration,
-          CRSMatrixView< real64, globalIndex const > const & localMatrix,
+          AssemblyMatrixView const & localMatrix,
           arrayView1d< real64 > const & localRhs )
 {
   forAll< parallelDevicePolicy<> >( size, [=] GEOS_HOST_DEVICE ( localIndex const ei )
@@ -768,7 +769,7 @@ void FluxKernel::
           ElementViewConst< arrayView3d< real64 const > > const & permeability,
           ElementViewConst< arrayView3d< real64 const > > const & permeabilityMultiplier,
           ElementViewConst< arrayView1d< real64 const > > const & aperture,
-          CRSMatrixView< real64, globalIndex const > const & localMatrix,
+          AssemblyMatrixView const & localMatrix,
           arrayView1d< real64 > const & localRhs )
 {
   constexpr localIndex maxNumFluxElems = SurfaceElementStencilWrapper::maxNumPointsInFlux;

@@ -19,6 +19,7 @@
  */
 
 #include "SinglePhaseReservoirAndWells.hpp"
+#include "common/AssemblyMatrixView.hpp"
 
 #include "common/TimingMacros.hpp"
 #include "mesh/PerforationFields.hpp"
@@ -276,7 +277,7 @@ assembleCouplingTerms( real64 const time_n,
                        real64 const dt,
                        DomainPartition const & domain,
                        DofManager const & dofManager,
-                       CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                       AssemblyMatrixView const & localMatrix,
                        arrayView1d< real64 > const & localRhs )
 {
   GEOS_UNUSED_VAR( time_n );

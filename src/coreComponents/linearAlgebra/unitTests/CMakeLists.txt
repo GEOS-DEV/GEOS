@@ -5,10 +5,14 @@ set( serial_tests
 
 set( parallel_tests
      testMatrices.cpp
+     testAssemblyMatrix.cpp
      testVectors.cpp
      testExternalSolvers.cpp
      testKrylovSolvers.cpp
      testReverseCutHillMcKeeOrdering.cpp )
+
+# Two ranks so testMatrices.ConsumingLocalMatrix and testAssemblyMatrix exercise
+# off-process entries in Hypre DIAG/OFFD blocks while still covering PETSc/Epetra.
 
 set( nranks 2 )
 

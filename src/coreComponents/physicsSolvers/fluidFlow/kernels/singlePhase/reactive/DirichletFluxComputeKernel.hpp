@@ -24,6 +24,7 @@
 #include "constitutive/fluid/reactivefluid/ReactiveFluidFields.hpp"
 #include "constitutive/fluid/reactivefluid/ReactiveFluidSelector.hpp"
 #include "physicsSolvers/fluidFlow/kernels/singlePhase/DirichletFluxComputeKernel.hpp"
+#include "common/AssemblyMatrixView.hpp"
 
 namespace geos
 {
@@ -119,7 +120,7 @@ public:
                               arrayView1d< integer const > const & mobilePrimarySpeciesFlags,
                               real64 const & solventMassFraction,
                               real64 const & dt,
-                              CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                              AssemblyMatrixView const & localMatrix,
                               arrayView1d< real64 > const & localRhs )
     : Base( rankOffset,
             faceManager,
@@ -309,7 +310,7 @@ public:
                    BoundaryStencilWrapper const & stencilWrapper,
                    constitutive::reactivefluid::ReactiveCompressibleSinglePhaseFluid & reactiveFluid,
                    real64 const & dt,
-                   CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                   AssemblyMatrixView const & localMatrix,
                    arrayView1d< real64 > const & localRhs )
   {
     constitutiveUpdatePassThru( reactiveFluid, [&]( auto & fluid )

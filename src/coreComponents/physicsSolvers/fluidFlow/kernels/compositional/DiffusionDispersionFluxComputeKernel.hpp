@@ -33,6 +33,7 @@
 #include "mesh/ElementRegionManager.hpp"
 #include "physicsSolvers/fluidFlow/CompositionalMultiphaseUtilities.hpp"
 #include "physicsSolvers/fluidFlow/StencilAccessors.hpp"
+#include "common/AssemblyMatrixView.hpp"
 
 namespace geos
 {
@@ -119,7 +120,7 @@ public:
                                         DispersionAccessors const & dispersionAccessors,
                                         PorosityAccessors const & porosityAccessors,
                                         real64 const dt,
-                                        CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                        AssemblyMatrixView const & localMatrix,
                                         arrayView1d< real64 > const & localRhs,
                                         BitFlags< KernelFlags > kernelFlags )
     : FluxComputeKernelBase( numPhases,
@@ -730,7 +731,7 @@ public:
                    ElementRegionManager const & elemManager,
                    STENCILWRAPPER const & stencilWrapper,
                    real64 const dt,
-                   CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                   AssemblyMatrixView const & localMatrix,
                    arrayView1d< real64 > const & localRhs )
   {
     isothermalCompositionalMultiphaseBaseKernels::internal::kernelLaunchSelectorCompSwitch( numComps, [&]( auto NC )

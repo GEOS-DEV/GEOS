@@ -32,6 +32,7 @@
 #include "gtest/gtest.h"
 
 #include <memory>
+#include <utility>
 
 using namespace geos;
 using namespace geos::testing;
@@ -588,7 +589,9 @@ void DofManagerSparsityTest< LAI >::test( stdVector< FieldDesc > fields,
     dofManager.setSparsityPattern( localPattern );
     CRSMatrix< real64, globalIndex > localMatrix;
     localMatrix.assimilate< parallelHostPolicy >( std::move( localPattern ) );
-    pattern.create( localMatrix.toViewConst(), dofManager.numLocalDofs(), MPI_COMM_GEOS );
+    pattern.create( std::move( localMatrix ), dofManager.numLocalDofs(), MPI_COMM_GEOS );
+    EXPECT_EQ( localMatrix.numRows(), 0 );
+    EXPECT_EQ( localMatrix.numColumns(), 0 );
   }
 
   CRSMatrix< real64, globalIndex > localPatternExpected( numLocalDof,
@@ -624,7 +627,9 @@ void DofManagerSparsityTest< LAI >::test( stdVector< FieldDesc > fields,
                            f2.components,
                            localPatternExpected );
   }
-  patternExpected.create( localPatternExpected.toViewConst(), dofManager.numLocalDofs(), MPI_COMM_GEOS );
+  patternExpected.create( std::move( localPatternExpected ), dofManager.numLocalDofs(), MPI_COMM_GEOS );
+  EXPECT_EQ( localPatternExpected.numRows(), 0 );
+  EXPECT_EQ( localPatternExpected.numColumns(), 0 );
 
   // Compare the sparsity patterns
   pattern.set( 1.0 );
@@ -878,7 +883,9 @@ void DofManagerRestrictorTest< LAI >::test( stdVector< FieldDesc > fields,
     dofManager.setSparsityPattern( localPattern );
     CRSMatrix< real64, globalIndex > localMatrix;
     localMatrix.assimilate< parallelHostPolicy >( std::move( localPattern ) );
-    A.create( localMatrix.toViewConst(), dofManager.numLocalDofs(), MPI_COMM_GEOS );
+    A.create( std::move( localMatrix ), dofManager.numLocalDofs(), MPI_COMM_GEOS );
+    EXPECT_EQ( localMatrix.numRows(), 0 );
+    EXPECT_EQ( localMatrix.numColumns(), 0 );
     A.set( 1.0 );
   }
 
@@ -930,7 +937,9 @@ void DofManagerRestrictorTest< LAI >::test( stdVector< FieldDesc > fields,
     dofManager.setSparsityPattern( localPattern );
     CRSMatrix< real64, globalIndex > localMatrix;
     localMatrix.assimilate< parallelHostPolicy >( std::move( localPattern ) );
-    B.create( localMatrix.toViewConst(), dofManager.numLocalDofs(), MPI_COMM_GEOS );
+    B.create( std::move( localMatrix ), dofManager.numLocalDofs(), MPI_COMM_GEOS );
+    EXPECT_EQ( localMatrix.numRows(), 0 );
+    EXPECT_EQ( localMatrix.numColumns(), 0 );
     B.set( 1.0 );
   }
 

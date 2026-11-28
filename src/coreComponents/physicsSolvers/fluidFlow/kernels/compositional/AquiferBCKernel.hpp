@@ -32,6 +32,7 @@
 #include "physicsSolvers/fluidFlow/FlowSolverBaseFields.hpp"
 #include "physicsSolvers/fluidFlow/CompositionalMultiphaseBaseFields.hpp"
 #include "physicsSolvers/fluidFlow/StencilAccessors.hpp"
+#include "common/AssemblyMatrixView.hpp"
 
 namespace geos
 {
@@ -119,7 +120,7 @@ struct AquiferBCKernel
           ElementViewConst< arrayView5d< real64 const, constitutive::multifluid::USD_PHASE_COMP_DC > > const & dPhaseCompFrac,
           real64 const timeAtBeginningOfStep,
           real64 const dt,
-          CRSMatrixView< real64, globalIndex const > const & localMatrix,
+          AssemblyMatrixView const & localMatrix,
           arrayView1d< real64 > const & localRhs );
 
 };

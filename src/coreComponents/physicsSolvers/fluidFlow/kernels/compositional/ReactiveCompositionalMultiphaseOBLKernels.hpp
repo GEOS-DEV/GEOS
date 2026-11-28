@@ -34,6 +34,7 @@
 #include "physicsSolvers/fluidFlow/CompositionalMultiphaseBaseFields.hpp"
 #include "physicsSolvers/fluidFlow/ReactiveCompositionalMultiphaseOBLFields.hpp"
 #include "physicsSolvers/fluidFlow/StencilAccessors.hpp"
+#include "common/AssemblyMatrixView.hpp"
 
 
 
@@ -338,7 +339,7 @@ public:
                               globalIndex const rankOffset,
                               string const dofKey,
                               ElementSubRegionBase const & subRegion,
-                              CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                              AssemblyMatrixView const & localMatrix,
                               arrayView1d< real64 > const & localRhs )
     :
     m_dt( dt * secondsToDaysMult ),
@@ -532,7 +533,7 @@ protected:
   // outputs
 
   /// View on the local CRS matrix
-  CRSMatrixView< real64, globalIndex const > const m_localMatrix;
+  AssemblyMatrixView const m_localMatrix;
   /// View on the local RHS
   arrayView1d< real64 > const m_localRhs;
 
@@ -568,7 +569,7 @@ public:
     globalIndex const rankOffset,
     string const dofKey,
     ElementSubRegionBase const & subRegion,
-    CRSMatrixView< real64, globalIndex const > const & localMatrix,
+    AssemblyMatrixView const & localMatrix,
     arrayView1d< real64 > const & localRhs )
   {
     internal::kernelLaunchSelectorEnergySwitch( numPhases, numComps, enableEnergyBalance, [&] ( auto NP, auto NC, auto E )
@@ -664,7 +665,7 @@ public:
                          PermeabilityAccessors const & permeabilityAccessors,
                          real64 const & dt,
                          real64 const & transMultExp,
-                         CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                         AssemblyMatrixView const & localMatrix,
                          arrayView1d< real64 > const & localRhs )
     : m_rankOffset( rankOffset ),
     m_dt( dt * secondsToDaysMult ),
@@ -720,7 +721,7 @@ protected:
   // Residual and jacobian
 
   /// View on the local CRS matrix
-  CRSMatrixView< real64, globalIndex const > const m_localMatrix;
+  AssemblyMatrixView const m_localMatrix;
   /// View on the local RHS
   arrayView1d< real64 > const m_localRhs;
 };
@@ -799,7 +800,7 @@ public:
                      PermeabilityAccessors const & permeabilityAccessors,
                      real64 const & dt,
                      real64 const & transMultExp,
-                     CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                     AssemblyMatrixView const & localMatrix,
                      arrayView1d< real64 > const & localRhs )
     : FluxComputeKernelBase( rankOffset,
                              dofNumberAccessor,
@@ -1205,7 +1206,7 @@ public:
                    ElementRegionManager const & elemManager,
                    STENCILWRAPPER const & stencilWrapper,
                    real64 const & dt,
-                   CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                   AssemblyMatrixView const & localMatrix,
                    arrayView1d< real64 > const & localRhs )
   {
     internal::kernelLaunchSelectorEnergySwitch( numPhases, numComps, enableEnergyBalance, [&] ( auto NP, auto NC, auto E )

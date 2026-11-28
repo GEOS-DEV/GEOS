@@ -32,6 +32,7 @@ set( common_headers
      format/LogPart.hpp
      format/Format.hpp
      format/StringUtilities.hpp
+     AssemblyMatrixView.hpp
      BufferAllocator.hpp
      DataLayouts.hpp
      DataTypes.hpp

@@ -20,6 +20,7 @@
 #ifndef GEOS_PHYSICSSOLVERS_CONTACT_KERNELS_SOLIDMECHANICSPRESSURECONTRIBUTIONKERNELS_HPP_
 #define GEOS_PHYSICSSOLVERS_CONTACT_KERNELS_SOLIDMECHANICSPRESSURECONTRIBUTIONKERNELS_HPP_
 
+#include "common/AssemblyMatrixView.hpp"
 #include "SolidMechanicsConformingContactKernelsBase.hpp"
 #include "physicsSolvers/fluidFlow/FlowSolverBaseFields.hpp" // needed to register pressure(_n)
 
@@ -81,7 +82,7 @@ public:
                                 arrayView1d< globalIndex const > const uDofNumber,
                                 arrayView1d< globalIndex const > const bDofNumber,
                                 globalIndex const rankOffset,
-                                CRSMatrixView< real64, globalIndex const > const inputMatrix,
+                                AssemblyMatrixView const inputMatrix,
                                 arrayView1d< real64 > const inputRhs,
                                 real64 const inputDt,
                                 arrayView1d< localIndex const > const & faceElementList ):
@@ -243,7 +244,7 @@ using AssemblePressureContributionFactory =
                                          arrayView1d< globalIndex const > const,
                                          arrayView1d< globalIndex const > const,
                                          globalIndex const,
-                                         CRSMatrixView< real64, globalIndex const > const,
+                                         AssemblyMatrixView const,
                                          arrayView1d< real64 > const,
                                          real64 const,
                                          arrayView1d< localIndex const > const >;

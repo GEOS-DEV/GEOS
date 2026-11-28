@@ -110,6 +110,8 @@ public:
 
   using MatrixBase::createWithLocalSize;
   using MatrixBase::createWithGlobalSize;
+  // The rvalue CRS overload is inherited and still copies: PETSc cannot
+  // adopt a single global-index CRS buffer.
   using MatrixBase::create;
   using MatrixBase::closed;
   using MatrixBase::assembled;

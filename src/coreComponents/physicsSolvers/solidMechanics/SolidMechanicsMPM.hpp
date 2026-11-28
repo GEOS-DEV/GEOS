@@ -20,6 +20,7 @@
 #ifndef GEOS_PHYSICSSOLVERS_SOLIDMECHANICS_MPM_HPP_
 #define GEOS_PHYSICSSOLVERS_SOLIDMECHANICS_MPM_HPP_
 
+#include "common/AssemblyMatrixView.hpp"
 #include "common/format/EnumStrings.hpp"
 #include "common/TimingMacros.hpp"
 #include "kernels/SolidMechanicsLagrangianFEMKernels.hpp"
@@ -78,7 +79,7 @@ public:
 
 
   SolidMechanicsMPM( SolidMechanicsMPM const & ) = delete;
-  SolidMechanicsMPM( SolidMechanicsMPM && ) = default;
+  SolidMechanicsMPM( SolidMechanicsMPM && ) = delete;
 
   SolidMechanicsMPM & operator=( SolidMechanicsMPM const & ) = delete;
   SolidMechanicsMPM & operator=( SolidMechanicsMPM && ) = delete;
@@ -143,7 +144,7 @@ public:
             typename ... PARAMS >
   void assemblyLaunch( DomainPartition & domain,
                        DofManager const & dofManager,
-                       CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                       AssemblyMatrixView const & localMatrix,
                        arrayView1d< real64 > const & localRhs,
                        PARAMS && ... params );
 

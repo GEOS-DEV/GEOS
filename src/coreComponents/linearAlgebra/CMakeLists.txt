@@ -25,6 +25,7 @@ Contains:
 # Specify all headers
 #
 set( linearAlgebra_headers
+     AssemblyMatrix.hpp
      DofManager.hpp
      DofManagerHelpers.hpp
      common/LinearOperator.hpp

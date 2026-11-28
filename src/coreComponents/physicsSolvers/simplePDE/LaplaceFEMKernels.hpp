@@ -23,6 +23,7 @@
 
 #define GEOS_DISPATCH_VEM /// enables VEM in FiniteElementDispatch
 
+#include "common/AssemblyMatrixView.hpp"
 #include "finiteElement/kernelInterface/ImplicitKernelBase.hpp"
 
 namespace geos
@@ -97,7 +98,7 @@ public:
                     CONSTITUTIVE_TYPE & inputConstitutiveType,
                     arrayView1d< globalIndex const > const inputDofNumber,
                     globalIndex const rankOffset,
-                    CRSMatrixView< real64, globalIndex const > const inputMatrix,
+                    AssemblyMatrixView const inputMatrix,
                     arrayView1d< real64 > const inputRhs,
                     real64 const inputDt,
                     string const fieldName ):
@@ -253,7 +254,7 @@ protected:
 using LaplaceFEMKernelFactory = finiteElement::KernelFactory< LaplaceFEMKernel,
                                                               arrayView1d< globalIndex const > const,
                                                               globalIndex const,
-                                                              CRSMatrixView< real64, globalIndex const > const,
+                                                              AssemblyMatrixView const,
                                                               arrayView1d< real64 > const,
                                                               real64 const,
                                                               string const >;

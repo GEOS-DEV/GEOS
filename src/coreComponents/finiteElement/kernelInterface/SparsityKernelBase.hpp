@@ -13,6 +13,7 @@
  * ------------------------------------------------------------------------------------------------------------
  */
 
+#include "common/AssemblyMatrixView.hpp"
 #include "ImplicitKernelBase.hpp"
 
 /**
@@ -99,7 +100,7 @@ public:
           inputConstitutiveType,
           inputDofNumber,
           rankOffset,
-          CRSMatrixView< real64, globalIndex const >(),
+          AssemblyMatrixView(),
           arrayView1d< real64 >(),
           inputDt ),
     m_sparsity( inputSparsity )

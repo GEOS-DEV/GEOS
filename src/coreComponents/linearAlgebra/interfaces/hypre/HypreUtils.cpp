@@ -38,7 +38,11 @@ namespace hypre
 
 namespace
 {
-array1d< int > s_testingKrylovDofLabels;
+array1d< int > & testingKrylovDofLabels()
+{
+  static array1d< int > labels;
+  return labels;
+}
 }
 
 void fillKrylovDofLabels( HypreMatrix const & mat,
@@ -50,9 +54,10 @@ void fillKrylovDofLabels( HypreMatrix const & mat,
     dofManager->getLocalDofComponentLabels( labels );
     return;
   }
-  if( s_testingKrylovDofLabels.size() == mat.numLocalRows() )
+  array1d< int > & testLabels = testingKrylovDofLabels();
+  if( testLabels.size() == mat.numLocalRows() )
   {
-    labels = s_testingKrylovDofLabels;
+    labels = testLabels;
   }
 }
 
@@ -86,13 +91,14 @@ namespace testing
 
 void setKrylovDofLabels( arrayView1d< int const > const & labels )
 {
-  s_testingKrylovDofLabels.resize( labels.size() );
-  std::copy( labels.begin(), labels.end(), s_testingKrylovDofLabels.begin() );
+  array1d< int > & testLabels = testingKrylovDofLabels();
+  testLabels.resize( labels.size() );
+  std::copy( labels.begin(), labels.end(), testLabels.begin() );
 }
 
 void clearKrylovDofLabels()
 {
-  s_testingKrylovDofLabels.clear();
+  testingKrylovDofLabels().clear();
 }
 
 }

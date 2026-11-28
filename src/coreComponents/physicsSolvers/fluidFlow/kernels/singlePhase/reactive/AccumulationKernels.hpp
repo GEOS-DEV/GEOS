@@ -27,6 +27,7 @@
 #include "constitutive/solid/CoupledSolidBase.hpp"
 #include "physicsSolvers/fluidFlow/kernels/singlePhase/AccumulationKernels.hpp"
 #include "physicsSolvers/fluidFlow/kernels/singlePhase/reactive/KernelLaunchSelectors.hpp"
+#include "common/AssemblyMatrixView.hpp"
 
 namespace geos
 {
@@ -78,7 +79,7 @@ public:
                       constitutive::reactivefluid::ReactiveSinglePhaseFluid< BASE_FLUID_TYPE > const & fluid,
                       constitutive::CoupledSolidBase const & solid,
                       real64 const & dt,
-                      CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                      AssemblyMatrixView const & localMatrix,
                       arrayView1d< real64 > const & localRhs )
     : Base( rankOffset, dofKey, subRegion, localMatrix, localRhs ),
     m_dt( dt ),
@@ -319,7 +320,7 @@ public:
                    SUBREGION_TYPE const & subRegion,
                    constitutive::reactivefluid::ReactiveSinglePhaseFluid< BASE_FLUID_TYPE > const & fluid,
                    constitutive::CoupledSolidBase const & solid,
-                   CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                   AssemblyMatrixView const & localMatrix,
                    arrayView1d< real64 > const & localRhs )
   {
     internal::kernelLaunchSelectorCompSwitch( numSpecies, [&] ( auto NS )

@@ -13,6 +13,7 @@
  * ------------------------------------------------------------------------------------------------------------
  */
 
+#include "common/AssemblyMatrixView.hpp"
 #include "KernelBase.hpp"
 
 /**
@@ -92,7 +93,7 @@ public:
                       CONSTITUTIVE_TYPE & inputConstitutiveType,
                       arrayView1d< globalIndex const > const & inputDofNumber,
                       globalIndex const rankOffset,
-                      CRSMatrixView< real64, globalIndex const > const & inputMatrix,
+                      AssemblyMatrixView const & inputMatrix,
                       arrayView1d< real64 > const & inputRhs,
                       real64 const inputDt ):
     Base( elementSubRegion,
@@ -217,7 +218,7 @@ protected:
   globalIndex const m_dofRankOffset;
 
   /// The global Jacobian matrix.
-  CRSMatrixView< real64, globalIndex const > const m_matrix;
+  AssemblyMatrixView const m_matrix;
 
   /// The global residaul vector.
   arrayView1d< real64 > const m_rhs;

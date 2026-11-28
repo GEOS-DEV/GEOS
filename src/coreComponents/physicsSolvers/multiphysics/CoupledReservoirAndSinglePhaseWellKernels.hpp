@@ -21,6 +21,7 @@
 #define GEOS_PHYSICSSOLVERS_MULTIPHYSICS_COUPLEDRESERVOIRANDSINGLEPHASEWELLKERNELS_HPP
 
 
+#include "common/AssemblyMatrixView.hpp"
 #include "common/DataTypes.hpp"
 #include "common/GEOS_RAJA_Interface.hpp"
 #include "constitutive/fluid/singlefluid/SingleFluidLayouts.hpp"
@@ -82,7 +83,7 @@ public:
                                    ElementRegionManager::ElementViewConst< arrayView1d< globalIndex const > > const resDofNumber,
                                    WellElementSubRegion const & subRegion,
                                    PerforationData const * const perforationData,
-                                   CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                   AssemblyMatrixView const & localMatrix,
                                    arrayView1d< real64 > const & localRhs )
     :
     m_dt( dt ),
@@ -228,7 +229,7 @@ protected:
   arrayView1d< localIndex const > const m_resElementIndex;
 
   // RHS and Jacobian
-  CRSMatrixView< real64, globalIndex const >  m_localMatrix;
+  AssemblyMatrixView m_localMatrix;
   arrayView1d< real64 > const m_localRhs;
 
 };
@@ -262,7 +263,7 @@ public:
                    ElementRegionManager::ElementViewConst< arrayView1d< globalIndex const > > const resDofNumber,
                    WellElementSubRegion const & subRegion,
                    PerforationData const * const perforationData,
-                   CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                   AssemblyMatrixView const & localMatrix,
                    arrayView1d< real64 > const & localRhs
                    )
   {
@@ -331,7 +332,7 @@ public:
                                 ElementRegionManager::ElementViewConst< arrayView1d< globalIndex const > > const resDofNumber,
                                 WellElementSubRegion const & subRegion,
                                 PerforationData const * const perforationData,
-                                CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                AssemblyMatrixView const & localMatrix,
                                 arrayView1d< real64 > const & localRhs )
     : Base( dt,
             rankOffset,
@@ -477,7 +478,7 @@ public:
                    ElementRegionManager::ElementViewConst< arrayView1d< globalIndex const > > const resDofNumber,
                    WellElementSubRegion const & subRegion,
                    PerforationData const * const perforationData,
-                   CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                   AssemblyMatrixView const & localMatrix,
                    arrayView1d< real64 > const & localRhs )
   {
     using kernelType = ThermalSinglePhaseFluxKernel< 1 >;
@@ -511,7 +512,7 @@ public:
                                        string const wellDofKey,
                                        WellElementSubRegion const & subRegion,
                                        PerforationData const * const perforationData,
-                                       CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                       AssemblyMatrixView const & localMatrix,
                                        arrayView1d< real64 > const & localRhs )
     :
     m_dt( dt ),
@@ -583,7 +584,7 @@ protected:
   arrayView3d< real64 const > const m_dPerfRate;
   arrayView1d< localIndex const > const m_perfWellElemIndex;
   arrayView1d< globalIndex const > const m_wellElemDofNumber;
-  CRSMatrixView< real64, globalIndex const > m_localMatrix;
+  AssemblyMatrixView m_localMatrix;
   arrayView1d< real64 > const m_localRhs;
 };
 
@@ -597,7 +598,7 @@ public:
                    string const wellDofKey,
                    WellElementSubRegion const & subRegion,
                    PerforationData const * const perforationData,
-                   CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                   AssemblyMatrixView const & localMatrix,
                    arrayView1d< real64 > const & localRhs )
   {
     using kernelType = IsothermalSinglePhaseWellFluxKernel< 0 >;
@@ -628,7 +629,7 @@ public:
                                     string const wellDofKey,
                                     WellElementSubRegion const & subRegion,
                                     PerforationData const * const perforationData,
-                                    CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                    AssemblyMatrixView const & localMatrix,
                                     arrayView1d< real64 > const & localRhs )
     : Base( dt,
             rankOffset,
@@ -706,7 +707,7 @@ public:
                    string const wellDofKey,
                    WellElementSubRegion const & subRegion,
                    PerforationData const * const perforationData,
-                   CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                   AssemblyMatrixView const & localMatrix,
                    arrayView1d< real64 > const & localRhs )
   {
     using kernelType = ThermalSinglePhaseWellFluxKernel;

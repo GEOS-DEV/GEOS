@@ -20,6 +20,7 @@
 #ifndef GEOS_PHYSICSSOLVERS_SIMPLEPDE_PHASEFIELDPRESSURIZEDDAMAGEKERNELS_HPP_
 #define GEOS_PHYSICSSOLVERS_SIMPLEPDE_PHASEFIELDPRESSURIZEDDAMAGEKERNELS_HPP_
 
+#include "common/AssemblyMatrixView.hpp"
 #include "physicsSolvers/simplePDE/PhaseFieldDamageFEMKernels.hpp"
 #include "physicsSolvers/fluidFlow/FlowSolverBaseFields.hpp"
 #include "physicsSolvers/solidMechanics/SolidMechanicsFields.hpp"
@@ -76,7 +77,7 @@ public:
                                      CONSTITUTIVE_TYPE & inputConstitutiveType,
                                      arrayView1d< globalIndex const > const inputDofNumber,
                                      globalIndex const rankOffset,
-                                     CRSMatrixView< real64, globalIndex const > const inputMatrix,
+                                     AssemblyMatrixView const inputMatrix,
                                      arrayView1d< real64 > const inputRhs,
                                      real64 const inputDt,
                                      real64 const inputViscousRegularizationCoeff ):
@@ -210,7 +211,7 @@ protected:
 using PhaseFieldPressurizedDamageKernelFactory = finiteElement::KernelFactory< PhaseFieldPressurizedDamageKernel,
                                                                                arrayView1d< globalIndex const > const,
                                                                                globalIndex,
-                                                                               CRSMatrixView< real64, globalIndex const > const,
+                                                                               AssemblyMatrixView const,
                                                                                arrayView1d< real64 > const,
                                                                                real64 const,
                                                                                real64 const >;

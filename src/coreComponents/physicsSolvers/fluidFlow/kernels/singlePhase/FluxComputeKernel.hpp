@@ -21,6 +21,7 @@
 #define GEOS_PHYSICSSOLVERS_FLUIDFLOW_SINGLEPHASE_FLUXCOMPUTEKERNEL_HPP
 
 #include "physicsSolvers/fluidFlow/kernels/singlePhase/FluxComputeKernelBase.hpp"
+#include "common/AssemblyMatrixView.hpp"
 
 
 namespace geos
@@ -74,7 +75,7 @@ public:
                      SinglePhaseFluidAccessors const & singlePhaseFluidAccessors,
                      PermeabilityAccessors const & permeabilityAccessors,
                      real64 const & dt,
-                     CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                     AssemblyMatrixView const & localMatrix,
                      arrayView1d< real64 > const & localRhs )
     : FluxComputeKernelBase( rankOffset,
                              dofNumberAccessor,
@@ -354,7 +355,7 @@ public:
                    ElementRegionManager const & elemManager,
                    STENCILWRAPPER const & stencilWrapper,
                    real64 const & dt,
-                   CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                   AssemblyMatrixView const & localMatrix,
                    arrayView1d< real64 > const & localRhs )
   {
     integer constexpr NUM_EQN = 1;

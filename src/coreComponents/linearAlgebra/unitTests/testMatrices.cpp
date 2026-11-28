@@ -21,6 +21,8 @@
 
 #include <gtest/gtest.h>
 
+#include <utility>
+
 #ifdef GEOS_USE_HYPRE
 #include <_hypre_parcsr_mv.h>
 
@@ -252,6 +254,83 @@ TYPED_TEST_P( MatrixTest, MatrixMatrixOperations )
   EXPECT_DOUBLE_EQ( b, 64.0 );
 }
 
+TYPED_TEST_P( MatrixTest, ConsumingLocalMatrix )
+{
+  using Matrix = typename TypeParam::ParallelMatrix;
+
+  int const mpiSize = MpiWrapper::commSize( MPI_COMM_GEOS );
+  int const mpiRank = MpiWrapper::commRank( MPI_COMM_GEOS );
+  localIndex constexpr localRows = 2;
+  globalIndex const globalCols = localRows * mpiSize;
+  globalIndex const rankOffset = localRows * mpiRank;
+
+  // Insert global column indices so multi-rank runs place the anti-diagonal
+  // entries in Hypre's OFFD block. Physics assembly uses the same numbering.
+  CRSMatrix< real64, globalIndex > localMatrix( localRows, globalCols, 2 );
+  CRSMatrixView< real64, globalIndex > localMatrixView = localMatrix.toView();
+  for( localIndex row = 0; row < localRows; ++row )
+  {
+    globalIndex const globalRow = rankOffset + row;
+    localMatrixView.insertNonZero( row, globalRow, 1.0 );
+    localMatrixView.insertNonZero( row, globalCols - globalRow - 1, -1.0 );
+  }
+
+  Matrix fromView;
+  fromView.create( localMatrix.toViewConst(), localRows, MPI_COMM_GEOS );
+
+  Matrix matrix;
+  matrix.create( std::move( localMatrix ), localRows, MPI_COMM_GEOS );
+
+  EXPECT_TRUE( fromView.ready() );
+  EXPECT_TRUE( matrix.ready() );
+  EXPECT_EQ( matrix.numGlobalRows(), globalCols );
+  EXPECT_EQ( matrix.numGlobalCols(), globalCols );
+  EXPECT_EQ( matrix.numLocalRows(), localRows );
+  EXPECT_EQ( matrix.numLocalNonzeros(), 2 * localRows );
+  EXPECT_EQ( fromView.numLocalNonzeros(), matrix.numLocalNonzeros() );
+  EXPECT_DOUBLE_EQ( fromView.normFrobenius(), matrix.normFrobenius() );
+  EXPECT_EQ( localMatrix.numRows(), 0 );
+  EXPECT_EQ( localMatrix.numColumns(), 0 );
+
+  // Read rows through extract(): getRowCopy() is host-only and cannot be used on device builds.
+  auto const checkCopiedRows = [&]( Matrix const & mat )
+  {
+    CRSMatrix< real64, globalIndex > extracted = mat.extract();
+    extracted.move( hostMemorySpace );
+
+    for( localIndex row = 0; row < localRows; ++row )
+    {
+      globalIndex const globalRow = rankOffset + row;
+      globalIndex const antiCol = globalCols - globalRow - 1;
+      EXPECT_EQ( extracted.numNonZeros( row ), 2 );
+
+      auto const cols = extracted.getColumns( row );
+      auto const vals = extracted.getEntries( row );
+
+      bool foundDiag = false;
+      bool foundAnti = false;
+      for( localIndex k = 0; k < cols.size(); ++k )
+      {
+        if( cols[k] == globalRow )
+        {
+          EXPECT_DOUBLE_EQ( vals[k], 1.0 );
+          foundDiag = true;
+        }
+        else if( cols[k] == antiCol )
+        {
+          EXPECT_DOUBLE_EQ( vals[k], -1.0 );
+          foundAnti = true;
+        }
+      }
+      EXPECT_TRUE( foundDiag );
+      EXPECT_TRUE( foundAnti );
+    }
+  };
+
+  checkCopiedRows( fromView );
+  checkCopiedRows( matrix );
+}
+
 TYPED_TEST_P( MatrixTest, RectangularMatrixOperations )
 {
   using Matrix = typename TypeParam::ParallelMatrix;
@@ -291,6 +370,7 @@ TYPED_TEST_P( MatrixTest, RectangularMatrixOperations )
 
 REGISTER_TYPED_TEST_SUITE_P( MatrixTest,
                              MatrixMatrixOperations,
+                             ConsumingLocalMatrix,
                              RectangularMatrixOperations );
 
 #ifdef GEOS_USE_TRILINOS

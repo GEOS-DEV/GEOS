@@ -26,6 +26,7 @@
 
 #include "dataRepository/RestartFlags.hpp"
 #include "linearAlgebra/interfaces/InterfaceTypes.hpp"
+#include "linearAlgebra/AssemblyMatrix.hpp"
 #include "linearAlgebra/utilities/LinearSolverResult.hpp"
 #include "linearAlgebra/DofManager.hpp"
 #include "mesh/DomainPartition.hpp"
@@ -73,9 +74,9 @@ public:
                              Group * const parent );
 
   /**
-   * @brief Move constructor for WellNewtonSolver
+   * @brief Solver groups keep stable backend addresses for borrowed assembly views.
    */
-  WellNewtonSolver( WellNewtonSolver && ) = default;
+  WellNewtonSolver( WellNewtonSolver && ) = delete;
 
   /**
    * @brief Destructor for WellNewtonSolver
@@ -168,15 +169,15 @@ public:
 
   /**
    * @brief Getter for local matrix
-   * @return a reference to linear system matrix of this solver
+   * @return the owner of mutable assembly access to this solver matrix
    */
-  CRSMatrix< real64, globalIndex > & getLocalMatrix() { return m_localMatrix; }
+  AssemblyMatrix & getLocalMatrix() { return m_localMatrix; }
 
   /**
    * @brief Getter for local matrix
-   * @return a reference to linear system matrix of this solver
+   * @return an owning CRS snapshot; this operation allocates and synchronizes
    */
-  CRSMatrixView< real64 const, globalIndex const > getLocalMatrix() const { return m_localMatrix.toViewConst(); }
+  CRSMatrix< real64, globalIndex > getLocalMatrix() const { return m_localMatrix.exportCRS(); }
 
 
   template< typename T >
@@ -230,7 +231,7 @@ public:
   virtual void
   setSparsityPattern( DomainPartition & domain,
                       DofManager & dofManager,
-                      CRSMatrix< real64, globalIndex > & localMatrix,
+                      AssemblyMatrix & localMatrix,
                       SparsityPattern< globalIndex > & pattern );
 
   /**
@@ -565,7 +566,7 @@ protected:
   integer m_usePhysicsScaling;
 
   /// Local system matrix and rhs
-  CRSMatrix< real64, globalIndex > m_localMatrix;
+  AssemblyMatrix m_localMatrix;
 
   /// Custom linear solver for the "native" solver type
   std::unique_ptr< LinearSolverBase< LAInterface > > m_linearSolver;
@@ -658,11 +659,13 @@ void WellNewtonSolver::setupSystem( T & well, DomainPartition & domain,
                             DofManager::Connector::Node );
 
   m_dofManager.reorderByRank();
+  m_localMatrix.bind( m_matrix, m_dofManager.numLocalDofs(), MPI_COMM_GEOS );
   if( setSparsity )
   {
     SparsityPattern< globalIndex > pattern;
     setSparsityPattern( domain, m_dofManager, m_localMatrix, pattern );
-    m_localMatrix.assimilate< parallelDevicePolicy<> >( std::move( pattern ) );
+    // The stand-alone well system is small, so it keeps the CRS fallback.
+    m_localMatrix.assimilate< parallelDevicePolicy<> >( std::move( pattern ), false );
   }
   m_localMatrix.setName( this->getName() + "/matrix" );
 
@@ -740,8 +743,9 @@ bool WellNewtonSolver::solveNonlinearSystem( T & well, real64 const & time_n,
 // Make a copy of LA objects and ship off to the callback
         array1d< real64 > localRhsCopy( m_rhs.localSize() );
         localRhsCopy.setValues< parallelDevicePolicy<> >( m_rhs.values() );
-        m_assemblyCallback( m_localMatrix, std::move( localRhsCopy ) );
+        m_assemblyCallback( m_localMatrix.exportCRS(), std::move( localRhsCopy ) );
       }
+      m_localMatrix.closeNativeAssembly();
     }
 
     // well.outputSingleWellDebug( time_n, stepDt, 0, newtonIter, 0,
@@ -793,9 +797,8 @@ bool WellNewtonSolver::solveNonlinearSystem( T & well, real64 const & time_n,
       {
         Timer timer_setup( m_timers.get_inserted( "linear solver create" ) );
 
-// Compose parallel LA matrix/rhs out of local LA matrix/rhs
-//
-        m_matrix.create( m_localMatrix.toViewConst(), m_dofManager.numLocalDofs(), MPI_COMM_GEOS );
+        // Finalize native assembly, or copy the CRS fallback for this backend.
+        m_localMatrix.finishAssembly();
       }
 
 // Output the linear system matrix/rhs for debugging purposes

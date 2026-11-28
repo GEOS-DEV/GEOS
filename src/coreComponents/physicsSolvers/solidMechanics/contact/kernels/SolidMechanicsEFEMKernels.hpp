@@ -21,6 +21,7 @@
 #ifndef GEOS_PHYSICSSOLVERS_CONTACT_KERNELS_SOLIDMECHANICSEFEMKERNELS_HPP_
 #define GEOS_PHYSICSSOLVERS_CONTACT_KERNELS_SOLIDMECHANICSEFEMKERNELS_HPP_
 
+#include "common/AssemblyMatrixView.hpp"
 #include "SolidMechanicsEFEMKernelsBase.hpp"
 
 namespace geos
@@ -100,7 +101,7 @@ public:
         arrayView1d< globalIndex const > const uDofNumber,
         arrayView1d< globalIndex const > const wDofNumber,
         globalIndex const rankOffset,
-        CRSMatrixView< real64, globalIndex const > const inputMatrix,
+        AssemblyMatrixView const inputMatrix,
         arrayView1d< real64 > const inputRhs,
         real64 const inputDt,
         real64 const (&inputGravityVector)[3] ):
@@ -279,7 +280,7 @@ using EFEMFactory = finiteElement::KernelFactory< EFEM,
                                                   arrayView1d< globalIndex const > const,
                                                   arrayView1d< globalIndex const > const,
                                                   globalIndex const,
-                                                  CRSMatrixView< real64, globalIndex const > const,
+                                                  AssemblyMatrixView const,
                                                   arrayView1d< real64 > const,
                                                   real64 const,
                                                   real64 const (&) [3] >;

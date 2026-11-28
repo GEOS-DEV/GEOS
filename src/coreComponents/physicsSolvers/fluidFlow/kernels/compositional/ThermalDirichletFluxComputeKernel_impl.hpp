@@ -22,6 +22,7 @@
 
 #include "ThermalDirichletFluxComputeKernel.hpp"
 #include "physicsSolvers/fluidFlow/kernels/compositional/DirichletFluxComputeKernel_impl.hpp"
+#include "common/AssemblyMatrixView.hpp"
 
 namespace geos
 {
@@ -44,7 +45,7 @@ DirichletFluxComputeKernel( integer const numPhases,
                             PermeabilityAccessors const & permeabilityAccessors,
                             ThermalConductivityAccessors const & thermalConductivityAccessors,
                             real64 const dt,
-                            CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                            AssemblyMatrixView const & localMatrix,
                             arrayView1d< real64 > const & localRhs,
                             BitFlags< isothermalCompositionalMultiphaseFVMKernels::KernelFlags > kernelFlags )
   : Base( numPhases,

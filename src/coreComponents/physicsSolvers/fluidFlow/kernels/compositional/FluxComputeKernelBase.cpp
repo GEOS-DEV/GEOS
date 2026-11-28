@@ -18,6 +18,7 @@
  */
 
 #include "physicsSolvers/fluidFlow/kernels/compositional/FluxComputeKernelBase.hpp"
+#include "common/AssemblyMatrixView.hpp"
 
 #include "mesh/utilities/MeshMapUtilities.hpp"
 
@@ -36,7 +37,7 @@ FluxComputeKernelBase::FluxComputeKernelBase( integer const numPhases,
                                               CompFlowAccessors const & compFlowAccessors,
                                               MultiFluidAccessors const & multiFluidAccessors,
                                               real64 const dt,
-                                              CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                              AssemblyMatrixView const & localMatrix,
                                               arrayView1d< real64 > const & localRhs,
                                               BitFlags< KernelFlags > kernelFlags )
   : m_numPhases( numPhases ),

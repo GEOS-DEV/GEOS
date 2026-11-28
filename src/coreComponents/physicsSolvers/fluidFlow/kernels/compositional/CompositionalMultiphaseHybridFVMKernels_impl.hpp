@@ -18,6 +18,7 @@
  */
 
 #include "CompositionalMultiphaseHybridFVMKernels.hpp"
+#include "common/AssemblyMatrixView.hpp"
 
 #include "finiteVolume/mimeticInnerProducts/MimeticInnerProductBase.hpp"
 #include "finiteVolume/mimeticInnerProducts/TPFAInnerProduct.hpp"
@@ -639,7 +640,7 @@ AssemblerKernelHelper::
                           real64 const (&dOneSidedVolFlux_dFacePres)[ NF ][ NF ],
                           real64 const (&dOneSidedVolFlux_dCompDens)[ NF ][ NC ],
                           real64 const & dt,
-                          CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                          AssemblyMatrixView const & localMatrix,
                           arrayView1d< real64 > const & localRhs )
 {
   using namespace compositionalMultiphaseUtilities;
@@ -1020,7 +1021,7 @@ AssemblerKernelHelper::
                            real64 const (&dOneSidedVolFlux_dPres)[ NF ],
                            real64 const (&dOneSidedVolFlux_dFacePres)[ NF ][ NF ],
                            real64 const (&dOneSidedVolFlux_dCompDens)[ NF ][ NC ],
-                           CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                           AssemblyMatrixView const & localMatrix,
                            arrayView1d< real64 > const & localRhs )
 {
   integer constexpr NDOF = NC+1;
@@ -1128,7 +1129,7 @@ AssemblerKernel::
            real64 const & dt,
            arraySlice2d< real64 const > const & transMatrix,
            arraySlice2d< real64 const > const & transMatrixGrav,
-           CRSMatrixView< real64, globalIndex const > const & localMatrix,
+           AssemblyMatrixView const & localMatrix,
            arrayView1d< real64 > const & localRhs )
 {
   // one sided flux
@@ -1259,7 +1260,7 @@ FluxKernel::
           real64 const lengthTolerance,
           real64 const dt,
           integer const useTotalMassEquation,
-          CRSMatrixView< real64, globalIndex const > const & localMatrix,
+          AssemblyMatrixView const & localMatrix,
           arrayView1d< real64 > const & localRhs )
 {
   // get the cell-centered DOF numbers and ghost rank for the assembly
@@ -1389,7 +1390,7 @@ DirichletFluxKernel::
           CompFlowAccessors const & compFlowAccessors,
           MultiFluidAccessors const & multiFluidAccessors,
           ElementViewConst< arrayView1d< globalIndex const > > const & elemDofNumber,
-          CRSMatrixView< real64, globalIndex const > const & localMatrix,
+          AssemblyMatrixView const & localMatrix,
           arrayView1d< real64 > const & localRhs )
 {
   GEOS_UNUSED_VAR( faceTemp );

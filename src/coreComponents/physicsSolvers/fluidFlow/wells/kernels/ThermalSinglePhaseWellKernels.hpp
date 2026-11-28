@@ -29,6 +29,7 @@
 #include "physicsSolvers/fluidFlow/StencilAccessors.hpp"
 #include "physicsSolvers/fluidFlow/wells/WellControls.hpp"
 #include "physicsSolvers/PhysicsSolverBaseKernels.hpp"
+#include "common/AssemblyMatrixView.hpp"
 
 namespace geos
 {
@@ -81,7 +82,7 @@ public:
                               string const dofKey,
                               WellElementSubRegion const & subRegion,
                               constitutive::SingleFluidBase const & fluid,
-                              CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                              AssemblyMatrixView const & localMatrix,
                               arrayView1d< real64 > const & localRhs )
     :    Base( rankOffset, dofKey, subRegion, fluid, localMatrix, localRhs ),
     m_isProducer( isProducer ),
@@ -210,7 +211,7 @@ public:
                    string const dofKey,
                    WellElementSubRegion const & subRegion,
                    constitutive::SingleFluidBase const & fluid,
-                   CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                   AssemblyMatrixView const & localMatrix,
                    arrayView1d< real64 > const & localRhs )
   {
     integer constexpr isThermal = 1;
@@ -277,7 +278,7 @@ public:
                            WellControls const & wellControls,
                            WellElementSubRegion const & subRegion,
                            constitutive::SingleFluidBase const & fluid,
-                           CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                           AssemblyMatrixView const & localMatrix,
                            arrayView1d< real64 > const & localRhs )
     : Base( dt
             , rankOffset
@@ -473,7 +474,7 @@ public:
     WellControls const & wellControls,
     WellElementSubRegion const & subRegion,
     constitutive::SingleFluidBase const & fluid,
-    CRSMatrixView< real64, globalIndex const > const & localMatrix,
+    AssemblyMatrixView const & localMatrix,
     arrayView1d< real64 > const & localRhs )
   {
     integer constexpr isThermal=1;

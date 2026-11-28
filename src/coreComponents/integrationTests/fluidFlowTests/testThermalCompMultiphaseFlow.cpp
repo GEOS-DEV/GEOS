@@ -206,7 +206,7 @@ void testNumericalJacobian( CompositionalMultiphaseFVM & solver,
                             real64 const relTol,
                             LAMBDA assembleFunction )
 {
-  CRSMatrix< real64, globalIndex > const & jacobian = solver.getLocalMatrix();
+  AssemblyMatrix & jacobian = solver.getLocalMatrix();
   array1d< real64 > residual( jacobian.numRows() );
 
   // assemble the analytical residual
@@ -222,9 +222,11 @@ void testNumericalJacobian( CompositionalMultiphaseFVM & solver,
   array1d< real64 > residualOrig( residual );
 
   // create the numerical jacobian
-  jacobian.move( hostMemorySpace );
-  CRSMatrix< real64, globalIndex > jacobianFD( jacobian );
+  jacobian.finishAssembly();
+  CRSMatrix< real64, globalIndex > jacobianFD = jacobian.exportCRS();
+  jacobianFD.move( hostMemorySpace );
   jacobianFD.zero();
+  jacobian.beginAssembly();
 
   // fill jacobian FD
   fillCellCenteredNumericalJacobian( solver,
@@ -244,7 +246,9 @@ void testNumericalJacobian( CompositionalMultiphaseFVM & solver,
   jacobian.zero();
   assembleFunction( jacobian.toViewConstSizes(), residual.toView() );
 
-  compareLocalMatrices( jacobian.toViewConst(), jacobianFD.toViewConst(), relTol, 1e-6 );
+  jacobian.finishAssembly();
+  CRSMatrix< real64, globalIndex > const jacobianSnapshot = jacobian.exportCRS();
+  compareLocalMatrices( jacobianSnapshot.toViewConst(), jacobianFD.toViewConst(), relTol, 1e-6 );
 }
 
 class ThermalCompositionalMultiphaseFlowTest : public ::testing::Test
@@ -325,7 +329,7 @@ TEST_F( ThermalCompositionalMultiphaseFlowTest, jacobianNumericalCheck_flux )
   DomainPartition & domain = state.getProblemManager().getDomainPartition();
 
   testNumericalJacobian( *solver, domain, perturb, tol,
-                         [&] ( CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                         [&] ( AssemblyMatrixView const & localMatrix,
                                arrayView1d< real64 > const & localRhs )
   {
     solver->assembleFluxTerms( dt, domain, solver->getDofManager(), localMatrix, localRhs );
@@ -341,7 +345,7 @@ TEST_F( ThermalCompositionalMultiphaseFlowTest, jacobianNumericalCheck_accumulat
   DomainPartition & domain = state.getProblemManager().getDomainPartition();
 
   testNumericalJacobian( *solver, domain, perturb, tol,
-                         [&] ( CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                         [&] ( AssemblyMatrixView const & localMatrix,
                                arrayView1d< real64 > const & localRhs )
   {
     solver->assembleAccumulationAndVolumeBalanceTerms( domain, solver->getDofManager(), localMatrix, localRhs );

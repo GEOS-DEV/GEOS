@@ -43,6 +43,7 @@
 #include "physicsSolvers/fluidFlow/CompositionalMultiphaseUtilities.hpp"
 #include "physicsSolvers/fluidFlow/StencilAccessors.hpp"
 #include "physicsSolvers/fluidFlow/kernels/immiscibleMultiphase/KernelLaunchSelectors.hpp"
+#include "common/AssemblyMatrixView.hpp"
 
 namespace geos
 {
@@ -120,7 +121,7 @@ public:
                          CapPressureAccessors const & capPressureAccessors,
                          PermeabilityAccessors const & permeabilityAccessors,
                          real64 const & dt,
-                         CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                         AssemblyMatrixView const & localMatrix,
                          arrayView1d< real64 > const & localRhs,
                          integer const hasCapPressure,
                          integer const useTotalMassEquation,
@@ -190,7 +191,7 @@ protected:
   // Residual and jacobian
 
   /// View on the local CRS matrix
-  CRSMatrixView< real64, globalIndex const > const m_localMatrix;
+  AssemblyMatrixView const m_localMatrix;
   /// View on the local RHS
   arrayView1d< real64 > const m_localRhs;
 
@@ -253,7 +254,7 @@ public:
                      CapPressureAccessors const & capPressureAccessors,
                      PermeabilityAccessors const & permeabilityAccessors,
                      real64 const & dt,
-                     CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                     AssemblyMatrixView const & localMatrix,
                      arrayView1d< real64 > const & localRhs,
                      integer const hasCapPressure,
                      integer const useTotalMassEquation,
@@ -766,7 +767,7 @@ public:
                    ElementRegionManager const & elemManager,
                    STENCILWRAPPER const & stencilWrapper,
                    real64 const & dt,
-                   CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                   AssemblyMatrixView const & localMatrix,
                    arrayView1d< real64 > const & localRhs )
   {
     integer constexpr NUM_EQN = 2;
@@ -845,7 +846,7 @@ public:
                       ElementSubRegionBase const & subRegion,
                       constitutive::TwoPhaseImmiscibleFluid const & fluid,
                       constitutive::CoupledSolidBase const & solid,
-                      CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                      AssemblyMatrixView const & localMatrix,
                       arrayView1d< real64 > const & localRhs,
                       BitFlags< KernelFlags > const kernelFlags )
     : m_numPhases( numPhases ),
@@ -1046,7 +1047,7 @@ protected:
   arrayView2d< real64 const, immiscibleFlow::USD_PHASE > m_phaseMass_n;
 
   /// View on the local CRS matrix
-  CRSMatrixView< real64, globalIndex const > const m_localMatrix;
+  AssemblyMatrixView const m_localMatrix;
   /// View on the local RHS
   arrayView1d< real64 > const m_localRhs;
 
@@ -1082,7 +1083,7 @@ public:
                    ElementSubRegionBase const & subRegion,
                    constitutive::TwoPhaseImmiscibleFluid const & fluid,
                    constitutive::CoupledSolidBase const & solid,
-                   CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                   AssemblyMatrixView const & localMatrix,
                    arrayView1d< real64 > const & localRhs )
   {
 

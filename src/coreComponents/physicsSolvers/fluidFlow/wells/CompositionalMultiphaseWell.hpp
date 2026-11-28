@@ -24,6 +24,7 @@
 #include "constitutive/fluid/multifluid/Layouts.hpp"
 #include "constitutive/relativePermeability/Layouts.hpp"
 #include "mesh/MeshLevel.hpp"
+#include "common/AssemblyMatrixView.hpp"
 
 #include "physicsSolvers/fluidFlow/CompositionalMultiphaseBase.hpp"
 
@@ -112,7 +113,7 @@ public:
                                               real64 const & dt,
                                               WellElementSubRegion & subRegion,
                                               DofManager const & dofManager,
-                                              CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                              AssemblyMatrixView const & localMatrix,
                                               arrayView1d< real64 > const & localRhs ) override;
   /**
    * @copydoc WellControls::assembleWellPressureRelations()
@@ -121,7 +122,7 @@ public:
                                               real64 const & dt,
                                               WellElementSubRegion const & subRegion,
                                               DofManager const & dofManager,
-                                              CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                              AssemblyMatrixView const & localMatrix,
                                               arrayView1d< real64 > const & localRhs ) override;
 
   /**
@@ -131,7 +132,7 @@ public:
                                             real64 const & dt,
                                             WellElementSubRegion const & subRegion,
                                             DofManager const & dofManager,
-                                            CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                            AssemblyMatrixView const & localMatrix,
                                             arrayView1d< real64 > const & localRhs ) override;
   /**
    * @copydoc WellControls::computeWellPerforationRates()
@@ -148,7 +149,7 @@ public:
                                       real64 const & dt,
                                       WellElementSubRegion const & subRegion,
                                       DofManager const & dofManager,
-                                      CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                      AssemblyMatrixView const & localMatrix,
                                       arrayView1d< real64 > const & localRhs ) override;
   /**@}*/
   /**
@@ -231,7 +232,7 @@ public:
                                             WellElementSubRegion & subRegion,
                                             DofManager const & dofManager,
                                             arrayView1d< real64 > const & localRhs,
-                                            CRSMatrixView< real64, globalIndex const > const & localMatrix ) override;
+                                            AssemblyMatrixView const & localMatrix ) override;
 
 
   virtual void resetStateToBeginningOfStep( DomainPartition & domain,

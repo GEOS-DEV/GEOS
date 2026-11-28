@@ -312,7 +312,7 @@ void testNumericalJacobian( SinglePhaseReservoirAndWells<> & solver,
   WellManager & wellSolver = *solver.wellSolver();
   SinglePhaseFVM< SinglePhaseBase > & flowSolver = dynamicCast< SinglePhaseFVM< SinglePhaseBase > & >( *solver.reservoirSolver() );
 
-  CRSMatrix< real64, globalIndex > const & jacobian = solver.getLocalMatrix();
+  AssemblyMatrix & jacobian = solver.getLocalMatrix();
   array1d< real64 > residual( jacobian.numRows() );
   DofManager const & dofManager = solver.getDofManager();
 
@@ -329,8 +329,9 @@ void testNumericalJacobian( SinglePhaseReservoirAndWells<> & solver,
   array1d< real64 > residualOrig( residual );
 
   // create the numerical jacobian
-  jacobian.move( hostMemorySpace );
-  CRSMatrix< real64, globalIndex > jacobianFD( jacobian );
+  jacobian.finishAssembly();
+  CRSMatrix< real64, globalIndex > jacobianFD = jacobian.exportCRS();
+  jacobianFD.move( hostMemorySpace );
   jacobianFD.zero();
 
   string const & resDofKey  = dofManager.getKey( wellSolver.resElementDofName() );
@@ -572,8 +573,10 @@ void testNumericalJacobian( SinglePhaseReservoirAndWells<> & solver,
   jacobian.zero();
   assembleFunction( jacobian.toViewConstSizes(), residual.toView() );
 
-  compareLocalMatrices( jacobian.toViewConst(), jacobianFD.toViewConst(), relTol );
-  //printCompareLocalMatrices( jacobian.toViewConst(), jacobianFD.toViewConst(), testName );
+  jacobian.finishAssembly();
+  CRSMatrix< real64, globalIndex > const jacobianSnapshot = jacobian.exportCRS();
+  compareLocalMatrices( jacobianSnapshot.toViewConst(), jacobianFD.toViewConst(), relTol );
+  //printCompareLocalMatrices( jacobianSnapshot.toViewConst(), jacobianFD.toViewConst(), testName );
 }
 
 
@@ -627,7 +630,7 @@ protected:
     DomainPartition & domain = state.getProblemManager().getDomainPartition();
 
     testNumericalJacobian( *solver, domain, perturb, tol, true, __func__,
-                           [&] ( CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                           [&] ( AssemblyMatrixView const & localMatrix,
                                  arrayView1d< real64 > const & localRhs )
     {
       solver->wellSolver()->assembleSystem( TIME, DT, domain, solver->getDofManager(), localMatrix, localRhs );
@@ -642,7 +645,7 @@ protected:
 
     DomainPartition & domain = state.getProblemManager().getDomainPartition();
     testNumericalJacobian( *solver, domain, perturb, tol, false, __func__,
-                           [&] ( CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                           [&] ( AssemblyMatrixView const & localMatrix,
                                  arrayView1d< real64 > const & localRhs )
     {
       WellManager & wellSolver = *solver->wellSolver();
@@ -672,7 +675,7 @@ protected:
     DomainPartition & domain = state.getProblemManager().getDomainPartition();
 
     testNumericalJacobian( *solver, domain, perturb, tol, false, __func__,
-                           [&] ( CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                           [&] ( AssemblyMatrixView const & localMatrix,
                                  arrayView1d< real64 > const & localRhs )
     {
       WellManager & wellSolver = *solver->wellSolver();
@@ -703,7 +706,7 @@ protected:
     DomainPartition & domain = state.getProblemManager().getDomainPartition();
 
     testNumericalJacobian( *solver, domain, perturb, tol, true, __func__,
-                           [&] ( CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                           [&] ( AssemblyMatrixView const & localMatrix,
                                  arrayView1d< real64 > const & localRhs )
     {
       WellManager & wellSolver = *solver->wellSolver();
@@ -776,7 +779,7 @@ TEST_F( SinglePhaseReservoirSolverInternalWellTest, jacobianNumericalCheck_Flux 
 
   DomainPartition & domain = state.getProblemManager().getDomainPartition();
   testNumericalJacobian( *solver, domain, perturb, tol, false, __func__,
-                         [&] ( CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                         [&] ( AssemblyMatrixView const & localMatrix,
                                arrayView1d< real64 > const & localRhs )
   {
 

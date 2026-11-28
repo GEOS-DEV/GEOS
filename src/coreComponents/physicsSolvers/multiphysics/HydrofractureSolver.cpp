@@ -18,6 +18,8 @@
  */
 
 #include "HydrofractureSolver.hpp"
+#include "common/AssemblyMatrixView.hpp"
+#include "linearAlgebra/AssemblyMatrix.hpp"
 
 #include "constitutive/contact/HydraulicApertureRelationSelector.hpp"
 #include "constitutive/fluid/singlefluid/SingleFluidBase.hpp"
@@ -492,7 +494,7 @@ void HydrofractureSolver< POROMECHANICS_SOLVER >::setupCoupling( DomainPartition
 template< typename POROMECHANICS_SOLVER >
 void HydrofractureSolver< POROMECHANICS_SOLVER >::setSparsityPattern( DomainPartition & domain,
                                                                       DofManager & dofManager,
-                                                                      CRSMatrix< real64, globalIndex > & GEOS_UNUSED_PARAM( localMatrix ),
+                                                                      AssemblyMatrix & GEOS_UNUSED_PARAM( localMatrix ),
                                                                       SparsityPattern< globalIndex > & pattern )
 {
   SparsityPattern< globalIndex > patternOriginal;
@@ -657,7 +659,7 @@ void HydrofractureSolver< POROMECHANICS_SOLVER >::assembleSystem( real64 const t
                                                                   real64 const dt,
                                                                   DomainPartition & domain,
                                                                   DofManager const & dofManager,
-                                                                  CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                                                  AssemblyMatrixView const & localMatrix,
                                                                   arrayView1d< real64 > const & localRhs )
 {
   GEOS_MARK_FUNCTION;
@@ -738,7 +740,7 @@ assembleFluidLeakSource( real64 const time,
                          real64 const dt,
                          DomainPartition & domain,
                          DofManager const & dofManager,
-                         CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                         AssemblyMatrixView const & localMatrix,
                          arrayView1d< real64 > const & localRhs ) const
 {
   GEOS_MARK_FUNCTION;
@@ -809,7 +811,7 @@ assembleFluidLeakSource( real64 const time,
 template< typename POROMECHANICS_SOLVER >
 void HydrofractureSolver< POROMECHANICS_SOLVER >::
 assembleForceResidualDerivativeWrtPressure( DomainPartition & domain,
-                                            CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                            AssemblyMatrixView const & localMatrix,
                                             arrayView1d< real64 > const & localRhs )
 {
   GEOS_MARK_FUNCTION;
@@ -912,7 +914,7 @@ assembleForceResidualDerivativeWrtPressure( DomainPartition & domain,
 template< typename POROMECHANICS_SOLVER >
 void HydrofractureSolver< POROMECHANICS_SOLVER >::
 assembleFluidMassResidualDerivativeWrtDisplacement( DomainPartition const & domain,
-                                                    CRSMatrixView< real64, globalIndex const > const & localMatrix )
+                                                    AssemblyMatrixView const & localMatrix )
 {
   GEOS_MARK_FUNCTION;
 

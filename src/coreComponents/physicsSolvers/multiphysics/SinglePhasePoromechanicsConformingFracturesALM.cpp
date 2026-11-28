@@ -18,6 +18,8 @@
  */
 
 #include "SinglePhasePoromechanicsConformingFracturesALM.hpp"
+#include "common/AssemblyMatrixView.hpp"
+#include "linearAlgebra/AssemblyMatrix.hpp"
 
 #include "constitutive/fluid/singlefluid/SingleFluidBase.hpp"
 #include "constitutive/solid/CoupledSolidBase.hpp"
@@ -66,7 +68,7 @@ void SinglePhasePoromechanicsConformingFracturesALM< FLOW_SOLVER >::setupCouplin
 template< typename FLOW_SOLVER >
 void SinglePhasePoromechanicsConformingFracturesALM< FLOW_SOLVER >::setSparsityPattern( DomainPartition & domain,
                                                                                         DofManager & dofManager,
-                                                                                        CRSMatrix< real64, globalIndex > & localMatrix,
+                                                                                        AssemblyMatrix & localMatrix,
                                                                                         SparsityPattern< globalIndex > & pattern )
 {
   GEOS_MARK_FUNCTION;
@@ -149,7 +151,7 @@ void SinglePhasePoromechanicsConformingFracturesALM< FLOW_SOLVER >::assembleSyst
                                                                                     real64 const dt,
                                                                                     DomainPartition & domain,
                                                                                     DofManager const & dofManager,
-                                                                                    CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                                                                    AssemblyMatrixView const & localMatrix,
                                                                                     arrayView1d< real64 > const & localRhs )
 {
   GEOS_MARK_FUNCTION;
@@ -203,7 +205,7 @@ void SinglePhasePoromechanicsConformingFracturesALM< FLOW_SOLVER >::assembleElem
                                                                                                        real64 const dt,
                                                                                                        DomainPartition & domain,
                                                                                                        DofManager const & dofManager,
-                                                                                                       CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                                                                                       AssemblyMatrixView const & localMatrix,
                                                                                                        arrayView1d< real64 > const & localRhs )
 {
   GEOS_MARK_FUNCTION;
@@ -232,7 +234,7 @@ void SinglePhasePoromechanicsConformingFracturesALM< FLOW_SOLVER >::assembleCoup
                                                                                            real64 const dt,
                                                                                            DomainPartition const & domain,
                                                                                            DofManager const & dofManager,
-                                                                                           CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                                                                           AssemblyMatrixView const & localMatrix,
                                                                                            arrayView1d< real64 > const & localRhs )
 {
   GEOS_MARK_FUNCTION;
@@ -785,7 +787,7 @@ assembleForceResidualDerivativeWrtPressure( string const & meshName,
                                             MeshLevel const & mesh,
                                             string_array const & regionNames,
                                             DofManager const & dofManager,
-                                            CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                            AssemblyMatrixView const & localMatrix,
                                             arrayView1d< real64 > const & localRhs )
 {
   GEOS_MARK_FUNCTION;
@@ -849,7 +851,7 @@ assembleFluidMassResidualDerivativeWrtDisplacement( string const & meshName,
                                                     MeshLevel const & mesh,
                                                     string_array const & regionNames,
                                                     DofManager const & dofManager,
-                                                    CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                                    AssemblyMatrixView const & localMatrix,
                                                     arrayView1d< real64 > const & localRhs )
 {
   GEOS_MARK_FUNCTION;
@@ -1273,7 +1275,7 @@ void SinglePhasePoromechanicsConformingFracturesALM< FLOW_SOLVER >::
 assembleMatrixPressureBubbleContribution( real64 const dt,
                                           DomainPartition & domain,
                                           DofManager const & dofManager,
-                                          CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                          AssemblyMatrixView const & localMatrix,
                                           arrayView1d< real64 > const & localRhs )
 {
   GEOS_MARK_FUNCTION;

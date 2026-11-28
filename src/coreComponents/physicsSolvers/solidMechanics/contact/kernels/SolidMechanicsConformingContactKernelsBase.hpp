@@ -20,6 +20,7 @@
 #ifndef GEOS_PHYSICSSOLVERS_CONTACT_KERNELS_SOLIDMECHANICSCONFORMINGCONTACTKERNELSBASE_HPP_
 #define GEOS_PHYSICSSOLVERS_CONTACT_KERNELS_SOLIDMECHANICSCONFORMINGCONTACTKERNELSBASE_HPP_
 
+#include "common/AssemblyMatrixView.hpp"
 #include "finiteElement/kernelInterface/InterfaceKernelBase.hpp"
 #include "SolidMechanicsConformingContactKernelsHelper.hpp"
 #include "codingUtilities/Utilities.hpp"
@@ -84,7 +85,7 @@ public:
                                 arrayView1d< globalIndex const > const uDofNumber,
                                 arrayView1d< globalIndex const > const bDofNumber,
                                 globalIndex const rankOffset,
-                                CRSMatrixView< real64, globalIndex const > const inputMatrix,
+                                AssemblyMatrixView const inputMatrix,
                                 arrayView1d< real64 > const inputRhs,
                                 real64 const inputDt,
                                 arrayView1d< localIndex const > const & faceElementList ):

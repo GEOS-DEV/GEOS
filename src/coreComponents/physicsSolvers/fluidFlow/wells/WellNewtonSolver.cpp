@@ -235,7 +235,7 @@ void WellNewtonSolver::setupDofs( DomainPartition const & GEOS_UNUSED_PARAM( dom
 
 void WellNewtonSolver::setSparsityPattern( DomainPartition & GEOS_UNUSED_PARAM( domain ),
                                            DofManager & dofManager,
-                                           CRSMatrix< real64, globalIndex > & GEOS_UNUSED_PARAM( localMatrix ),
+                                           AssemblyMatrix & GEOS_UNUSED_PARAM( localMatrix ),
                                            SparsityPattern< globalIndex > & pattern )
 {
   dofManager.setSparsityPattern( pattern );

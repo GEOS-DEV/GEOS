@@ -20,6 +20,7 @@
 #define GEOS_DISPATCH_VEM /// enables VEM in FiniteElementDispatch
 
 #include "MultiphasePoromechanics.hpp"
+#include "common/AssemblyMatrixView.hpp"
 
 #include "constitutive/fluid/multifluid/MultiFluidBase.hpp"
 #include "physicsSolvers/fluidFlow/CompositionalMultiphaseHybridFVM.hpp"
@@ -54,7 +55,7 @@ void MultiphasePoromechanics< CompositionalMultiphaseReservoirAndWells<>, SolidM
                                                                                                                          real64 const dt,
                                                                                                                          DomainPartition & domain,
                                                                                                                          DofManager const & dofManager,
-                                                                                                                         CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                                                                                                         AssemblyMatrixView const & localMatrix,
                                                                                                                          arrayView1d< real64 > const & localRhs )
 {
   GEOS_MARK_FUNCTION;
@@ -71,7 +72,7 @@ void MultiphasePoromechanics< FLOW_SOLVER, MECHANICS_SOLVER >::assembleElementBa
                                                                                           real64 const dt,
                                                                                           DomainPartition & domain,
                                                                                           DofManager const & dofManager,
-                                                                                          CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                                                                          AssemblyMatrixView const & localMatrix,
                                                                                           arrayView1d< real64 > const & localRhs )
 {
   GEOS_UNUSED_VAR( time_n );

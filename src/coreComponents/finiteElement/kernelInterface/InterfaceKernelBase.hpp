@@ -20,6 +20,7 @@
 #ifndef GEOS_FINITEELEMENT_INTERFACEKERNELBASE_HPP_
 #define GEOS_FINITEELEMENT_INTERFACEKERNELBASE_HPP_
 
+#include "common/AssemblyMatrixView.hpp"
 #include "ImplicitKernelBase.hpp"
 
 /**
@@ -87,7 +88,7 @@ public:
                        CONSTITUTIVE_TYPE & inputConstitutiveType,
                        arrayView1d< globalIndex const > const inputDofNumber,
                        globalIndex const rankOffset,
-                       CRSMatrixView< real64, globalIndex const > const inputMatrix,
+                       AssemblyMatrixView const inputMatrix,
                        arrayView1d< real64 > const inputRhs,
                        real64 const inputDt ):
     Base( nodeManager,

@@ -44,7 +44,7 @@ public:
 
   AcousticWaveEquationSEM() = delete;
   AcousticWaveEquationSEM( AcousticWaveEquationSEM const & ) = delete;
-  AcousticWaveEquationSEM( AcousticWaveEquationSEM && ) = default;
+  AcousticWaveEquationSEM( AcousticWaveEquationSEM && ) = delete;
 
   AcousticWaveEquationSEM & operator=( AcousticWaveEquationSEM const & ) = delete;
   AcousticWaveEquationSEM & operator=( AcousticWaveEquationSEM && ) = delete;
