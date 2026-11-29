@@ -63,22 +63,6 @@ static void initialize( MPI_Comm const & comm,
   GEOS_LAI_CHECK_ERROR( HYPRE_IJMatrixInitialize( ij_matrix ) );
 }
 
-template< typename T >
-static void copyHostArrayToHypre( T * const destination,
-                                  std::vector< T > const & source,
-                                  HYPRE_MemoryLocation const memoryLocation )
-{
-  if( !source.empty() )
-  {
-    hypre_TMemcpy( destination,
-                   source.data(),
-                   T,
-                   source.size(),
-                   memoryLocation,
-                   HYPRE_MEMORY_HOST );
-  }
-}
-
 #if GEOS_USE_HYPRE_DEVICE == GEOS_USE_HYPRE_CUDA || GEOS_USE_HYPRE_DEVICE == GEOS_USE_HYPRE_HIP
 static void forceHypreComputeStreamSync()
 {
@@ -285,115 +269,129 @@ void HypreMatrix::createFromSparsity( SparsityPattern< globalIndex > && pattern,
   HYPRE_BigInt rowStarts[2] = { firstRow, firstRow + localRows };
   HYPRE_BigInt columnStarts[2] = { firstColumn, firstColumn + localColumns };
 
-  // SparsityPattern insertion maintains sorted, unique columns in every row. Read the
-  // pattern on the host to construct exact DIAG/OFFD sizes and index arrays. HYPRE
-  // allocates coefficient arrays directly in its configured memory space below.
-  pattern.move( hostMemorySpace, false );
+  // SparsityPattern insertion maintains sorted, unique columns in every row. Build the exact
+  // DIAG/OFFD structure with kernels in the HYPRE memory space, so that on GPU builds the
+  // pattern is moved to the device once and no host pass over the matrix entries is needed.
+  // HYPRE allocates the coefficient arrays directly in its configured memory space below.
+  GEOS_MARK_BEGIN( createFromSparsityStructure );
+  globalIndex const patternNonZeros = pattern.numNonZeros();
+  pattern.move( hypre::memorySpace, false );
   auto const patternView = pattern.toViewConst();
-
-  size_t const nnz = LvArray::integerConversion< size_t >( pattern.numNonZeros() );
-  std::vector< HYPRE_BigInt > offdMap;
   HYPRE_BigInt const endColumn = firstColumn + localColumns;
-  size_t localOffdEntries = 0;
-  for( localIndex row = 0; row < localRows; ++row )
+
+  // Per-row DIAG/OFFD sizes (the last entry stays zero so that a scan yields the totals).
+  array1d< HYPRE_Int > diagOffsets;
+  array1d< HYPRE_Int > offdOffsets;
+  diagOffsets.resizeWithoutInitializationOrDestruction( hypre::memorySpace, localRows + 1 );
+  offdOffsets.resizeWithoutInitializationOrDestruction( hypre::memorySpace, localRows + 1 );
+  auto const diagOffsetsView = diagOffsets.toView();
+  auto const offdOffsetsView = offdOffsets.toView();
+
+  RAJA::ReduceSum< ReducePolicy< hypre::execPolicy >, HYPRE_BigInt > nonemptyRowsSum( 0 );
+  RAJA::ReduceSum< ReducePolicy< hypre::execPolicy >, HYPRE_BigInt > diagTotal( 0 );
+  RAJA::ReduceSum< ReducePolicy< hypre::execPolicy >, HYPRE_BigInt > offdTotal( 0 );
+  RAJA::ReduceSum< ReducePolicy< hypre::execPolicy >, HYPRE_BigInt > invalidSum( 0 );
+  forAll< hypre::execPolicy >( localRows + 1,
+                               [=] GEOS_HYPRE_DEVICE ( localIndex const row )
   {
+    if( row == localRows )
+    {
+      diagOffsetsView[row] = 0;
+      offdOffsetsView[row] = 0;
+      return;
+    }
     auto const columns = patternView.getColumns( row );
-    globalIndex const * const rowColumns = columns.dataIfContiguous();
     localIndex const rowSize = columns.size();
+    localIndex lo = 0;
+    localIndex hi = rowSize;
+    while( lo < hi )  // first column >= firstColumn
+    {
+      localIndex const mid = lo + ( hi - lo ) / 2;
+      if( columns[mid] < firstColumn ) lo = mid + 1; else hi = mid;
+    }
+    localIndex const diagBegin = lo;
+    hi = rowSize;
+    while( lo < hi )  // first column >= endColumn
+    {
+      localIndex const mid = lo + ( hi - lo ) / 2;
+      if( columns[mid] < endColumn ) lo = mid + 1; else hi = mid;
+    }
+    localIndex const diagCount = lo - diagBegin;
+    diagOffsetsView[row] = LvArray::integerConversion< HYPRE_Int >( diagCount );
+    offdOffsetsView[row] = LvArray::integerConversion< HYPRE_Int >( rowSize - diagCount );
+    nonemptyRowsSum += ( rowSize > 0 ) ? 1 : 0;
+    diagTotal += diagCount;
+    offdTotal += rowSize - diagCount;
+
+    // Sorted, unique and in-range columns are required by the structure built below.
+    HYPRE_BigInt bad = 0;
     for( localIndex j = 0; j < rowSize; ++j )
     {
-      globalIndex const column = rowColumns[j];
-      GEOS_LAI_ASSERT_GE( column, 0 );
-      GEOS_LAI_ASSERT_GT( globalColumns, column );
-      if( j > 0 )
-      {
-        GEOS_LAI_ASSERT_GT( column, rowColumns[j - 1] );
-      }
-      if( column < firstColumn || column >= endColumn )
-      {
-        ++localOffdEntries;
-      }
+      globalIndex const column = columns[j];
+      bad += ( column < 0 || column >= globalColumns || ( j > 0 && column <= columns[j - 1] ) ) ? 1 : 0;
     }
-  }
-  offdMap.reserve( localOffdEntries );
-  for( localIndex row = 0; row < localRows; ++row )
+    invalidSum += bad;
+  } );
+  GEOS_ERROR_IF( invalidSum.get() != 0, "createFromSparsity: the sparsity pattern is not sorted, unique and in range" );
+  HYPRE_BigInt const globalNonemptyRows = MpiWrapper::sum( nonemptyRowsSum.get(), comm );
+
+  RAJA::exclusive_scan_inplace< hypre::execPolicy >( RAJA::make_span( diagOffsets.data(), localRows + 1 ) );
+  RAJA::exclusive_scan_inplace< hypre::execPolicy >( RAJA::make_span( offdOffsets.data(), localRows + 1 ) );
+  HYPRE_Int const numDiagNonzeros = LvArray::integerConversion< HYPRE_Int >( diagTotal.get() );
+  HYPRE_Int const numOffdNonzeros = LvArray::integerConversion< HYPRE_Int >( offdTotal.get() );
+  GEOS_LAI_ASSERT_EQ( static_cast< globalIndex >( diagTotal.get() + offdTotal.get() ), patternNonZeros );
+
+  // Sorted list of the distinct off-process columns (the column map of the OFFD block).
+  array1d< HYPRE_BigInt > offdMapDevice;
+  HYPRE_Int numOffdColumns = 0;
+  if( numOffdNonzeros > 0 )
   {
-    auto const columns = patternView.getColumns( row );
-    globalIndex const * const rowColumns = columns.dataIfContiguous();
-    for( localIndex j = 0; j < columns.size(); ++j )
+    array1d< HYPRE_BigInt > offdGlobal;
+    offdGlobal.resizeWithoutInitializationOrDestruction( hypre::memorySpace, numOffdNonzeros );
+    auto const offdGlobalView = offdGlobal.toView();
+    forAll< hypre::execPolicy >( localRows,
+                                 [=] GEOS_HYPRE_DEVICE ( localIndex const row )
     {
-      globalIndex const column = rowColumns[j];
-      if( column < firstColumn || column >= endColumn )
+      auto const columns = patternView.getColumns( row );
+      localIndex const rowSize = columns.size();
+      HYPRE_Int out = offdOffsetsView[row];
+      for( localIndex j = 0; j < rowSize; ++j )
       {
-        offdMap.push_back( LvArray::integerConversion< HYPRE_BigInt >( column ) );
-      }
-    }
-  }
-  std::sort( offdMap.begin(), offdMap.end() );
-  offdMap.erase( std::unique( offdMap.begin(), offdMap.end() ), offdMap.end() );
-
-  std::vector< HYPRE_Int > diagOffsets( static_cast< size_t >( localRows ) + 1 );
-  std::vector< HYPRE_Int > offdOffsets( static_cast< size_t >( localRows ) + 1 );
-  std::vector< HYPRE_Int > diagColumns;
-  std::vector< HYPRE_Int > offdColumns;
-  GEOS_LAI_ASSERT_GE( nnz, localOffdEntries );
-  diagColumns.reserve( nnz - localOffdEntries );
-  offdColumns.reserve( localOffdEntries );
-
-  for( localIndex row = 0; row < localRows; ++row )
-  {
-    diagOffsets[row] = LvArray::integerConversion< HYPRE_Int >( diagColumns.size() );
-    offdOffsets[row] = LvArray::integerConversion< HYPRE_Int >( offdColumns.size() );
-
-    auto const columns = patternView.getColumns( row );
-    globalIndex const * const rowColumns = columns.dataIfContiguous();
-    localIndex const rowSize = columns.size();
-    HYPRE_BigInt const globalRow = firstRow + row;
-    bool const rowDiagonalIsLocal = globalRow >= firstColumn && globalRow < endColumn;
-    if( rowDiagonalIsLocal && rowSize > 0 )
-    {
-      globalIndex const localDiagonal = LvArray::integerConversion< globalIndex >( globalRow );
-      globalIndex const * const diagonal = std::lower_bound( rowColumns, rowColumns + rowSize, localDiagonal );
-      if( diagonal != rowColumns + rowSize && *diagonal == localDiagonal )
-      {
-        diagColumns.push_back( LvArray::integerConversion< HYPRE_Int >( globalRow - firstColumn ) );
-      }
-    }
-
-    for( localIndex j = 0; j < rowSize; ++j )
-    {
-      globalIndex const column = rowColumns[j];
-      if( column >= firstColumn && column < endColumn )
-      {
-        if( !rowDiagonalIsLocal || column != globalRow )
+        globalIndex const column = columns[j];
+        if( column < firstColumn || column >= endColumn )
         {
-          diagColumns.push_back( LvArray::integerConversion< HYPRE_Int >( column - firstColumn ) );
+          offdGlobalView[out++] = LvArray::integerConversion< HYPRE_BigInt >( column );
         }
       }
-      else
+    } );
+    RAJA::stable_sort< hypre::execPolicy >( RAJA::make_span( offdGlobal.data(), numOffdNonzeros ) );
+
+    array1d< HYPRE_Int > position;
+    position.resizeWithoutInitializationOrDestruction( hypre::memorySpace, numOffdNonzeros );
+    auto const positionView = position.toView();
+    RAJA::ReduceSum< ReducePolicy< hypre::execPolicy >, HYPRE_Int > uniqueSum( 0 );
+    forAll< hypre::execPolicy >( numOffdNonzeros,
+                                 [=] GEOS_HYPRE_DEVICE ( localIndex const i )
+    {
+      HYPRE_Int const isFirst = ( i == 0 || offdGlobalView[i] != offdGlobalView[i - 1] ) ? 1 : 0;
+      positionView[i] = isFirst;
+      uniqueSum += isFirst;
+    } );
+    numOffdColumns = uniqueSum.get();
+    RAJA::exclusive_scan_inplace< hypre::execPolicy >( RAJA::make_span( position.data(), numOffdNonzeros ) );
+
+    offdMapDevice.resizeWithoutInitializationOrDestruction( hypre::memorySpace, numOffdColumns );
+    auto const offdMapView = offdMapDevice.toView();
+    forAll< hypre::execPolicy >( numOffdNonzeros,
+                                 [=] GEOS_HYPRE_DEVICE ( localIndex const i )
+    {
+      if( i == 0 || offdGlobalView[i] != offdGlobalView[i - 1] )
       {
-        HYPRE_BigInt const globalOffdColumn = LvArray::integerConversion< HYPRE_BigInt >( column );
-        auto const offd = std::lower_bound( offdMap.begin(), offdMap.end(), globalOffdColumn );
-        GEOS_LAI_ASSERT( offd != offdMap.end() && *offd == globalOffdColumn );
-        offdColumns.push_back( LvArray::integerConversion< HYPRE_Int >( offd - offdMap.begin() ) );
+        offdMapView[positionView[i]] = offdGlobalView[i];
       }
-    }
-
-    diagOffsets[row + 1] = LvArray::integerConversion< HYPRE_Int >( diagColumns.size() );
-    offdOffsets[row + 1] = LvArray::integerConversion< HYPRE_Int >( offdColumns.size() );
+    } );
   }
 
-  HYPRE_BigInt localNonemptyRows = 0;
-  for( localIndex row = 0; row < localRows; ++row )
-  {
-    localNonemptyRows += diagOffsets[row + 1] != diagOffsets[row] ||
-                         offdOffsets[row + 1] != offdOffsets[row];
-  }
-  HYPRE_BigInt const globalNonemptyRows = MpiWrapper::sum( localNonemptyRows, comm );
-
-  HYPRE_Int const numOffdColumns = LvArray::integerConversion< HYPRE_Int >( offdMap.size() );
-  HYPRE_Int const numDiagNonzeros = LvArray::integerConversion< HYPRE_Int >( diagColumns.size() );
-  HYPRE_Int const numOffdNonzeros = LvArray::integerConversion< HYPRE_Int >( offdColumns.size() );
   // All users of the old storage have completed. Retire it before allocating
   // coefficients for the new topology, rather than overlapping both value arrays.
   reset();
@@ -410,14 +408,76 @@ void HypreMatrix::createFromSparsity( SparsityPattern< globalIndex > && pattern,
 
   hypre_CSRMatrix * const diag = hypre_ParCSRMatrixDiag( nativeMatrix );
   hypre_CSRMatrix * const offd = hypre_ParCSRMatrixOffd( nativeMatrix );
-  copyHostArrayToHypre( hypre_CSRMatrixI( diag ), diagOffsets, hypre::memoryLocation );
-  copyHostArrayToHypre( hypre_CSRMatrixJ( diag ), diagColumns, hypre::memoryLocation );
-  copyHostArrayToHypre( hypre_CSRMatrixI( offd ), offdOffsets, hypre::memoryLocation );
-  copyHostArrayToHypre( hypre_CSRMatrixJ( offd ), offdColumns, hypre::memoryLocation );
-  if( !offdMap.empty() )
+  HYPRE_Int * const diagI = hypre_CSRMatrixI( diag );
+  HYPRE_Int * const diagJ = hypre_CSRMatrixJ( diag );
+  HYPRE_Int * const offdI = hypre_CSRMatrixI( offd );
+  HYPRE_Int * const offdJ = hypre_CSRMatrixJ( offd );
+  auto const offdMapConstView = offdMapDevice.toViewConst();
+  forAll< hypre::execPolicy >( localRows + 1,
+                               [=] GEOS_HYPRE_DEVICE ( localIndex const row )
   {
-    std::copy( offdMap.begin(), offdMap.end(), hypre_ParCSRMatrixColMapOffd( nativeMatrix ) );
+    diagI[row] = diagOffsetsView[row];
+    offdI[row] = offdOffsetsView[row];
+    if( row == localRows )
+    {
+      return;
+    }
+
+    auto const columns = patternView.getColumns( row );
+    localIndex const rowSize = columns.size();
+    HYPRE_BigInt const globalRow = firstRow + row;
+    HYPRE_Int diagOut = diagOffsetsView[row];
+    HYPRE_Int offdOut = offdOffsetsView[row];
+
+    // HYPRE keeps the diagonal entry first in each row of a square DIAG block.
+    bool const rowDiagonalIsLocal = globalRow >= firstColumn && globalRow < endColumn;
+    localIndex diagonalPosition = -1;
+    if( rowDiagonalIsLocal )
+    {
+      localIndex lo = 0;
+      localIndex hi = rowSize;
+      while( lo < hi )
+      {
+        localIndex const mid = lo + ( hi - lo ) / 2;
+        if( columns[mid] < globalRow ) lo = mid + 1; else hi = mid;
+      }
+      if( lo < rowSize && columns[lo] == globalRow )
+      {
+        diagonalPosition = lo;
+        diagJ[diagOut++] = LvArray::integerConversion< HYPRE_Int >( globalRow - firstColumn );
+      }
+    }
+
+    for( localIndex j = 0; j < rowSize; ++j )
+    {
+      globalIndex const column = columns[j];
+      if( column >= firstColumn && column < endColumn )
+      {
+        if( j != diagonalPosition )
+        {
+          diagJ[diagOut++] = LvArray::integerConversion< HYPRE_Int >( column - firstColumn );
+        }
+      }
+      else
+      {
+        localIndex lo = 0;
+        localIndex hi = numOffdColumns;
+        while( lo < hi )
+        {
+          localIndex const mid = lo + ( hi - lo ) / 2;
+          if( offdMapConstView[mid] < column ) lo = mid + 1; else hi = mid;
+        }
+        offdJ[offdOut++] = LvArray::integerConversion< HYPRE_Int >( lo );
+      }
+    }
+  } );
+  if( numOffdColumns > 0 )
+  {
+    offdMapDevice.move( hostMemorySpace, false );
+    std::copy( offdMapDevice.begin(), offdMapDevice.end(), hypre_ParCSRMatrixColMapOffd( nativeMatrix ) );
   }
+  parallelDeviceSync();
+  GEOS_MARK_END( createFromSparsityStructure );
 
 #if GEOS_USE_HYPRE_DEVICE == GEOS_USE_HYPRE_CUDA || GEOS_USE_HYPRE_DEVICE == GEOS_USE_HYPRE_HIP
   copyOffdColumnMapToDevice( nativeMatrix );
