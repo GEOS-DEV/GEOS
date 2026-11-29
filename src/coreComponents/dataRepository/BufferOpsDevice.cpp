@@ -13,6 +13,7 @@
  * ------------------------------------------------------------------------------------------------------------
  */
 
+#include <cstdlib>
 #include "BufferOpsDevice.hpp"
 
 namespace geos
@@ -20,6 +21,26 @@ namespace geos
 
 namespace bufferOps
 {
+
+namespace
+{
+
+/**
+ * @brief Whether the pack and unpack kernels of the ghost exchange run on the default stream.
+ * @details Each kernel of a neighbor and a field used to run on its own stream, concurrently with
+ *          the kernels of the other neighbors and fields, which write into the same field arrays.
+ *          On a large problem this ended, at random, in an illegal memory access in the unpack kernel,
+ *          or in wrong ghost values, and the failure disappears when the kernels are launched in order.
+ *          The kernels are short; the default is to run them in order. Set GEOS_ASYNC_GHOST_KERNELS
+ *          to get back the asynchronous launches.
+ */
+bool ghostKernelsAreSynchronous()
+{
+  static bool const synchronous = std::getenv( "GEOS_ASYNC_GHOST_KERNELS" ) == nullptr;
+  return synchronous;
+}
+
+}
 
 template< bool DO_PACKING, typename T >
 GEOS_HOST_DEVICE
@@ -167,16 +188,31 @@ PackDataByIndexDevice ( buffer_unit_type * & buffer,
   if( DO_PACKING )
   {
     T * devBuffer = reinterpret_cast< T * >( buffer );
-    parallelDeviceStream stream;
-    events.emplace_back( forAll< parallelDevicePolicy< > >( stream, numIndices, [=] GEOS_DEVICE ( localIndex const ii )
+    if( ghostKernelsAreSynchronous() )
     {
-      T * threadBuffer = &devBuffer[ ii * sliceSize ];
-      LvArray::forValuesInSlice( var[ indices[ ii ] ], [&] GEOS_DEVICE ( T const & value )
+      forAll< parallelDevicePolicy< > >( numIndices, [=] GEOS_DEVICE ( localIndex const ii )
       {
-        *threadBuffer = value;
-        ++threadBuffer;
+        T * threadBuffer = &devBuffer[ ii * sliceSize ];
+        LvArray::forValuesInSlice( var[ indices[ ii ] ], [&] GEOS_DEVICE ( T const & value )
+        {
+          *threadBuffer = value;
+          ++threadBuffer;
+        } );
       } );
-    } ) );
+    }
+    else
+    {
+      parallelDeviceStream stream;
+      events.emplace_back( forAll< parallelDevicePolicy< > >( stream, numIndices, [=] GEOS_DEVICE ( localIndex const ii )
+      {
+        T * threadBuffer = &devBuffer[ ii * sliceSize ];
+        LvArray::forValuesInSlice( var[ indices[ ii ] ], [&] GEOS_DEVICE ( T const & value )
+        {
+          *threadBuffer = value;
+          ++threadBuffer;
+        } );
+      } ) );
+    }
 
     buffer += packedSize;
   }
@@ -221,7 +257,27 @@ UnpackDataByIndexDevice ( buffer_unit_type const * & buffer,
   localIndex unpackSize = numIndices * sliceSize * sizeof( T );
   T const * devBuffer = reinterpret_cast< T const * >( buffer );
   parallelDeviceStream stream;
-  if( op == MPI_SUM )
+  if( ghostKernelsAreSynchronous() && ( op == MPI_SUM || op == MPI_REPLACE ) )
+  {
+    bool const accumulate = ( op == MPI_SUM );
+    forAll< parallelDevicePolicy<> >( numIndices, [=] GEOS_DEVICE ( localIndex const ii )
+    {
+      T const * threadBuffer = &devBuffer[ ii * sliceSize ];
+      LvArray::forValuesInSlice( var[ indices[ ii ] ], [&threadBuffer, accumulate] GEOS_DEVICE ( T & value )
+      {
+        if( accumulate )
+        {
+          value += *threadBuffer;
+        }
+        else
+        {
+          value = *threadBuffer;
+        }
+        ++threadBuffer;
+      } );
+    } );
+  }
+  else if( op == MPI_SUM )
   {
     events.emplace_back( forAll< parallelDeviceAsyncPolicy<> >( stream, numIndices, [=] GEOS_DEVICE ( localIndex const ii )
     {
