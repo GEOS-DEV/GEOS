@@ -38,20 +38,6 @@ public:
 
   using Base = PoromechanicsSolver< FLOW_SOLVER, MECHANICS_SOLVER >;
 
-  /// Builds the pattern from the DofManager couplings, on the device. Only this exact class opts in:
-  /// a derived solver may add entries of its own.
-  virtual bool setSparsityPatternOnDevice( DomainPartition & GEOS_UNUSED_PARAM( domain ),
-                                           DofManager & dofManager,
-                                           AssemblyMatrix & GEOS_UNUSED_PARAM( localMatrix ),
-                                           DeviceSparsityPattern & pattern,
-                                           typename Base::ExtraSparsityEntries const & extra = {} ) override
-  {
-    if( typeid( *this ) != typeid( SinglePhasePoromechanics< FLOW_SOLVER, MECHANICS_SOLVER > ) )
-    {
-      return false;
-    }
-    return dofManager.setSparsityPatternDevice( pattern, extra.count, extra.fill );
-  }
   using Base::m_solvers;
   using Base::m_dofManager;
   using Base::m_localMatrix;
@@ -61,6 +47,22 @@ public:
   using Base::m_stabilizationRegionNames;
   using Base::m_stabilizationMultiplier;
   using Base::updateBulkDensity;
+
+  /// Builds the pattern from the DofManager couplings, on the device. Only this exact class opts in:
+  /// a derived solver may add entries of its own.
+  virtual bool setSparsityPatternOnDevice( DomainPartition & domain,
+                                           DofManager & dofManager,
+                                           AssemblyMatrix & GEOS_UNUSED_PARAM( localMatrix ),
+                                           DeviceSparsityPattern & pattern,
+                                           typename Base::ExtraSparsityEntries const & extra = {} ) override
+  {
+    if( typeid( *this ) != typeid( SinglePhasePoromechanics< FLOW_SOLVER, MECHANICS_SOLVER > ) )
+    {
+      return false;
+    }
+    typename Base::ExtraSparsityEntries const all = this->deviceSparsityExtras( domain, dofManager, extra );
+    return dofManager.setSparsityPatternDevice( pattern, all.count, all.fill );
+  }
 
   /**
    * @brief main constructor for SinglePhasePoromechanics objects

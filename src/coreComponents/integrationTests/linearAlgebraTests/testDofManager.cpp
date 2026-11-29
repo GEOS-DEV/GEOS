@@ -32,6 +32,7 @@
 #include "gtest/gtest.h"
 
 #include <memory>
+#include <set>
 #include <utility>
 
 using namespace geos;
@@ -539,8 +540,13 @@ protected:
   using Base::dofManager;
   using Base::addFields;
 
+  /// @param expectOnDevice 1 if the device builder must handle all the couplings, 0 if it must decline, -1 if either is fine
   void test( stdVector< FieldDesc > fields,
-             stdMap< std::pair< string, string >, CouplingDesc > couplings = {} );
+             stdMap< std::pair< string, string >, CouplingDesc > couplings = {},
+             int const expectOnDevice = -1 );
+
+  /// Add extra entries to the device pattern and compare with the device pattern without them.
+  void compareExtrasOnDevice();
 
   /// Whether the last call of test() built the pattern with the device builder
   bool m_builtOnDevice = false;
@@ -586,7 +592,8 @@ void DofManagerSparsityTest< LAI >::compareWithDevicePattern()
 
 template< typename LAI >
 void DofManagerSparsityTest< LAI >::test( stdVector< FieldDesc > fields,
-                                          stdMap< std::pair< string, string >, CouplingDesc > couplings )
+                                          stdMap< std::pair< string, string >, CouplingDesc > couplings,
+                                          int const expectOnDevice )
 {
   addFields( fields, couplings );
 
@@ -676,6 +683,57 @@ void DofManagerSparsityTest< LAI >::test( stdVector< FieldDesc > fields,
   compareMatrices( pattern, patternExpected, 0.0, 0.0 );
 
   compareWithDevicePattern();
+  if( expectOnDevice >= 0 )
+  {
+    EXPECT_EQ( m_builtOnDevice, expectOnDevice == 1 );
+  }
+}
+
+template< typename LAI >
+void DofManagerSparsityTest< LAI >::compareExtrasOnDevice()
+{
+  // Each row gets one extra column: the dof after its own, wrapping around.
+  globalIndex const numGlobalDofs = dofManager.numGlobalDofs();
+  globalIndex const rankOffset = dofManager.rankOffset();
+  auto const extraColumn = [=]( localIndex const row ) { return ( rankOffset + row + 1 ) % numGlobalDofs; };
+
+  DeviceSparsityPattern plain;
+  ASSERT_TRUE( dofManager.setSparsityPatternDevice( plain ) );
+  DeviceSparsityPattern extended;
+  ASSERT_TRUE( dofManager.setSparsityPatternDevice(
+                 extended,
+                 [&]( arrayView1d< localIndex > const & rowLengths )
+  {
+    for( localIndex row = 0; row < rowLengths.size(); ++row )
+    {
+      rowLengths[row] += 1;
+    }
+  },
+                 [&]( SparsityPatternView< globalIndex > const & pattern )
+  {
+    for( localIndex row = 0; row < pattern.numRows(); ++row )
+    {
+      globalIndex const column = extraColumn( row );
+      pattern.insertNonZeros( row, &column, &column + 1 );
+    }
+  } ) );
+
+  plain.offsets.move( hostMemorySpace, false );
+  plain.columns.move( hostMemorySpace, false );
+  extended.offsets.move( hostMemorySpace, false );
+  extended.columns.move( hostMemorySpace, false );
+  ASSERT_EQ( extended.numRows(), plain.numRows() );
+  for( localIndex row = 0; row < plain.numRows(); ++row )
+  {
+    std::set< globalIndex > expected( plain.columns.begin() + plain.offsets[row], plain.columns.begin() + plain.offsets[row + 1] );
+    expected.insert( extraColumn( row ) );
+    ASSERT_EQ( extended.offsets[row + 1] - extended.offsets[row], LvArray::integerConversion< localIndex >( expected.size() ) ) << "row " << row;
+    localIndex position = extended.offsets[row];
+    for( globalIndex const column : expected )
+    {
+      ASSERT_EQ( extended.columns[position++], column ) << "row " << row;
+    }
+  }
 }
 
 /**
@@ -721,7 +779,7 @@ TYPED_TEST_P( DofManagerSparsityTest, FEM_Full )
       DofManager::Connector::Elem,
       3, makeSparsityFEM,
       { {"mesh", "Level0", {} } } }
-  } );
+  }, {}, 1 );
 }
 
 /**
@@ -737,6 +795,35 @@ TYPED_TEST_P( DofManagerSparsityTest, FEM_Device )
       { {"mesh", "Level0", {} } } }
   } );
   EXPECT_TRUE( TestFixture::m_builtOnDevice );
+}
+
+/**
+ * @brief A field with 16 components needs more entries in a row than the device buffer holds. The builder declines.
+ */
+TYPED_TEST_P( DofManagerSparsityTest, FEM_RowTooLong_Declined )
+{
+  TestFixture::test( {
+    { "displacement",
+      FieldLocation::Node,
+      DofManager::Connector::Elem,
+      16, makeSparsityFEM,
+      { {"mesh", "Level0", {} } } }
+  }, {}, 0 );
+}
+
+/**
+ * @brief Extra entries of the caller are merged into the device pattern.
+ */
+TYPED_TEST_P( DofManagerSparsityTest, FEM_ExtraEntries )
+{
+  TestFixture::test( {
+    { "displacement",
+      FieldLocation::Node,
+      DofManager::Connector::Elem,
+      3, makeSparsityFEM,
+      { {"mesh", "Level0", {} } } }
+  }, {}, 1 );
+  TestFixture::compareExtrasOnDevice();
 }
 
 /**
@@ -781,7 +868,7 @@ TYPED_TEST_P( DofManagerSparsityTest, FEM_Partial )
       3, makeSparsityFEM,
       { {"mesh", "Level0", { "region1", "region3", "region4" } } }
     }
-  } );
+  }, {}, 1 );
 }
 
 /**
@@ -912,6 +999,8 @@ REGISTER_TYPED_TEST_SUITE_P( DofManagerSparsityTest,
                              TPFA_Partial,
                              FEM_Full,
                              FEM_Device,
+                             FEM_RowTooLong_Declined,
+                             FEM_ExtraEntries,
                              FEM_TPFA_Device,
                              FEM_Partial,
                              Mass_Full,

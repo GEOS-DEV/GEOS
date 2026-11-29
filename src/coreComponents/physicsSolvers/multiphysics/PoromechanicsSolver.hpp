@@ -261,6 +261,48 @@ public:
     this->setupCoupling( domain, dofManager );
   }
 
+  /// The flow solver builds the pattern. A reservoir solver with wells adds the entries of the cell-well couplings.
+  virtual void setSparsityPattern( DomainPartition & domain,
+                                   DofManager & dofManager,
+                                   AssemblyMatrix & localMatrix,
+                                   SparsityPattern< globalIndex > & pattern ) override
+  {
+    flowSolver()->setSparsityPattern( domain, dofManager, localMatrix, pattern );
+  }
+
+  /// The entries that the flow solver adds, followed by the entries of the caller.
+  typename Base::ExtraSparsityEntries
+  deviceSparsityExtras( DomainPartition & domain,
+                        DofManager & dofManager,
+                        typename Base::ExtraSparsityEntries const & extra ) const
+  {
+    typename Base::ExtraSparsityEntries const own = flowSolver()->extraSparsityEntries( domain, dofManager );
+    typename Base::ExtraSparsityEntries all;
+    all.count = [own, extra]( arrayView1d< localIndex > const & rowLengths )
+    {
+      if( extra.count )
+      {
+        extra.count( rowLengths );
+      }
+      if( own.count )
+      {
+        own.count( rowLengths );
+      }
+    };
+    all.fill = [own, extra]( SparsityPatternView< globalIndex > const & view )
+    {
+      if( extra.fill )
+      {
+        extra.fill( view );
+      }
+      if( own.fill )
+      {
+        own.fill( view );
+      }
+    };
+    return all;
+  }
+
   virtual void setupCoupling( DomainPartition const & GEOS_UNUSED_PARAM( domain ),
                               DofManager & dofManager ) const override
   {

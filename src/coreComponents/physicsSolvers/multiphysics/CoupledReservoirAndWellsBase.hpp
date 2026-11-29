@@ -160,6 +160,23 @@ public:
     }
   }
 
+  /// The couplings between the reservoir cells and the wells.
+  virtual typename Base::ExtraSparsityEntries
+  extraSparsityEntries( DomainPartition & domain,
+                        DofManager & dofManager ) override
+  {
+    typename Base::ExtraSparsityEntries wells;
+    wells.count = [&domain, &dofManager, this]( arrayView1d< localIndex > const & rowLengths )
+    {
+      addCouplingNumNonzeros( domain, dofManager, rowLengths );
+    };
+    wells.fill = [&domain, &dofManager, this]( SparsityPatternView< globalIndex > const & view )
+    {
+      addCouplingSparsityPattern( domain, dofManager, view );
+    };
+    return wells;
+  }
+
   /// The reservoir solver builds its pattern on the device, and the well couplings are merged in.
   virtual bool setSparsityPatternOnDevice( DomainPartition & domain,
                                            DofManager & dofManager,
@@ -167,17 +184,26 @@ public:
                                            DeviceSparsityPattern & pattern,
                                            typename Base::ExtraSparsityEntries const & extra = {} ) override
   {
-    GEOS_UNUSED_VAR( extra );
-    typename Base::ExtraSparsityEntries wells;
-    wells.count = [&]( arrayView1d< localIndex > const & rowLengths )
+    // The extra entries of the caller, if any, come first. The well couplings come last.
+    typename Base::ExtraSparsityEntries const wells = extraSparsityEntries( domain, dofManager );
+    typename Base::ExtraSparsityEntries all;
+    all.count = [&extra, &wells]( arrayView1d< localIndex > const & rowLengths )
     {
-      addCouplingNumNonzeros( domain, dofManager, rowLengths );
+      if( extra.count )
+      {
+        extra.count( rowLengths );
+      }
+      wells.count( rowLengths );
     };
-    wells.fill = [&]( SparsityPatternView< globalIndex > const & view )
+    all.fill = [&extra, &wells]( SparsityPatternView< globalIndex > const & view )
     {
-      addCouplingSparsityPattern( domain, dofManager, view );
+      if( extra.fill )
+      {
+        extra.fill( view );
+      }
+      wells.fill( view );
     };
-    return reservoirSolver()->setSparsityPatternOnDevice( domain, dofManager, localMatrix, pattern, wells );
+    return reservoirSolver()->setSparsityPatternOnDevice( domain, dofManager, localMatrix, pattern, all );
   }
 
   /**@}*/

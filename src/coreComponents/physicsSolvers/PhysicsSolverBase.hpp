@@ -458,13 +458,30 @@ public:
                               DeviceSparsityPattern & pattern,
                               ExtraSparsityEntries const & extra = {} );
 
+  /**
+   * @brief Entries that this solver adds to the pattern of the DofManager couplings, on its own.
+   * @param domain the domain containing the mesh and fields
+   * @param dofManager degree-of-freedom manager associated with the linear system
+   * @return the count and fill functions; both are empty if the solver adds nothing
+   * @details A reservoir solver with wells adds the couplings between the cells and the wells.
+   */
+  virtual ExtraSparsityEntries
+  extraSparsityEntries( DomainPartition & domain,
+                        DofManager & dofManager );
+
   /// @return false if the environment variable GEOS_DEVICE_SPARSITY is 0, off or false
   static bool deviceSparsityEnabled();
 
   /// @return true if the environment variable GEOS_CHECK_DEVICE_SPARSITY is 1
   static bool deviceSparsityCheckEnabled();
 
-  /// Debugging aid: stop unless the device pattern is identical to the host pattern.
+  /**
+   * @brief Debugging aid: stop unless the device pattern is identical to the host pattern.
+   * @param domain the domain containing the mesh and fields
+   * @param dofManager degree-of-freedom manager associated with the linear system
+   * @param localMatrix the system matrix
+   * @param devicePattern the device pattern to check
+   */
   void checkDeviceSparsityPattern( DomainPartition & domain,
                                    DofManager & dofManager,
                                    AssemblyMatrix & localMatrix,

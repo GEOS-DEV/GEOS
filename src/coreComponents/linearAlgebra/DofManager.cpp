@@ -35,7 +35,7 @@
 
 #include "DofManagerHelpers.hpp"
 
-#include <cstdlib>
+#include <limits>
 #include <numeric>
 #include <functional>
 
@@ -1369,6 +1369,7 @@ void buildIncidenceOnDevice( MeshLevel const & mesh,
   GEOS_MARK_FUNCTION;
   ElementRegionManager const & elemManager = mesh.getElemManager();
   localIndex const numComps = LvArray::integerConversion< localIndex >( comps.size() );
+  GEOS_ERROR_IF_GT( numComps, maxDeviceSparsityComponents );
   integer maskComps[maxDeviceSparsityComponents] = {};
   for( localIndex k = 0; k < numComps; ++k )
   {
@@ -1454,10 +1455,10 @@ void buildTransposeOnDevice( DeviceSparsityBlock & block,
   block.transposeOffsets.resizeWithoutInitializationOrDestruction( parallelDeviceMemorySpace, numRows + 1 );
   block.transposeOffsets.setValues< parallelDevicePolicy<> >( 0 );
   arrayView1d< localIndex > const counts = block.transposeOffsets.toView();
-  RAJA::ReduceSum< ReducePolicy< parallelDevicePolicy<> >, localIndex > total( 0 );
+  RAJA::ReduceSum< ReducePolicy< parallelDevicePolicy<> >, globalIndex > total( 0 );
   forAll< parallelDevicePolicy<> >( numConnectors, [=] GEOS_HOST_DEVICE ( localIndex const c )
   {
-    localIndex local = 0;
+    globalIndex local = 0;
     for( localIndex i = rowOffsets[c]; i < rowOffsets[c + 1]; ++i )
     {
       globalIndex const row = rowDofs[i] - rankOffset;
@@ -1469,6 +1470,8 @@ void buildTransposeOnDevice( DeviceSparsityBlock & block,
     }
     total += local;
   } );
+  GEOS_ERROR_IF( total.get() > std::numeric_limits< localIndex >::max(),
+                 "DofManager: too many entries for the incidence of one block of the sparsity pattern" );
   RAJA::exclusive_scan_inplace< parallelDevicePolicy<> >( RAJA::make_span( block.transposeOffsets.data(), numRows + 1 ) );
 
   array1d< localIndex > cursor;
@@ -1480,7 +1483,7 @@ void buildTransposeOnDevice( DeviceSparsityBlock & block,
     cursorView[r] = offsets[r];
   } );
 
-  block.transposeConnectors.resizeWithoutInitializationOrDestruction( parallelDeviceMemorySpace, total.get() );
+  block.transposeConnectors.resizeWithoutInitializationOrDestruction( parallelDeviceMemorySpace, LvArray::integerConversion< localIndex >( total.get() ) );
   arrayView1d< localIndex > const connectors = block.transposeConnectors.toView();
   forAll< parallelDevicePolicy<> >( numConnectors, [=] GEOS_HOST_DEVICE ( localIndex const c )
   {
@@ -1520,7 +1523,12 @@ localIndex gatherSparsityRow( localIndex const row,
         {
           if( n == deviceSparsityRowCapacity )
           {
-            return -1;
+            // Many raw entries repeat (a node meets several elements). Remove the repeats before giving up.
+            n = LvArray::sortedArrayManipulation::makeSortedUnique( buffer, buffer + n );
+            if( n == deviceSparsityRowCapacity )
+            {
+              return -1;
+            }
           }
           buffer[n++] = dof;
         }
@@ -1701,62 +1709,68 @@ bool DofManager::setSparsityPatternDevice( DeviceSparsityPattern & devicePattern
   }
 
   // Step 4. Gather, sort and merge the columns of every row, twice: first to size the rows, then to fill them.
-  GEOS_MARK_SCOPE( sparsityRowsOnDevice );
-  int const numBlocks = LvArray::integerConversion< int >( blocks.size() );
-  DeviceSparsityBlockView blockViews[maxDeviceSparsityBlocks];
-  for( int b = 0; b < numBlocks; ++b )
   {
-    blockViews[b] = DeviceSparsityBlockView{ blocks[b].colOffsets.toViewConst(),
-                                             blocks[b].colDofs.toViewConst(),
-                                             blocks[b].transposeOffsets.toViewConst(),
-                                             blocks[b].transposeConnectors.toViewConst() };
-  }
-  side.move( parallelDeviceMemorySpace, false );
-  auto const sideView = side.toViewConst();
-
-  array1d< localIndex > offsets;
-  offsets.resizeWithoutInitializationOrDestruction( parallelDeviceMemorySpace, numLocalRows + 1 );
-  arrayView1d< localIndex > const offsetsView = offsets.toView();
-  RAJA::ReduceSum< ReducePolicy< parallelDevicePolicy<> >, localIndex > overflow( 0 );
-  RAJA::ReduceSum< ReducePolicy< parallelDevicePolicy<> >, localIndex > total( 0 );
-  forAll< parallelDevicePolicy<> >( numLocalRows + 1, [=] GEOS_HOST_DEVICE ( localIndex const row )
-  {
-    if( row == numLocalRows )
+    GEOS_MARK_SCOPE( sparsityRowsOnDevice );
+    int const numBlocks = LvArray::integerConversion< int >( blocks.size() );
+    DeviceSparsityBlockView blockViews[maxDeviceSparsityBlocks];
+    for( int b = 0; b < numBlocks; ++b )
     {
-      offsetsView[row] = 0;
-      return;
+      blockViews[b] = DeviceSparsityBlockView{ blocks[b].colOffsets.toViewConst(),
+                                               blocks[b].colDofs.toViewConst(),
+                                               blocks[b].transposeOffsets.toViewConst(),
+                                               blocks[b].transposeConnectors.toViewConst() };
     }
-    globalIndex buffer[deviceSparsityRowCapacity];
-    localIndex const numGathered = gatherSparsityRow( row, blockViews, numBlocks, buffer );
-    if( numGathered < 0 )
+    side.move( parallelDeviceMemorySpace, false );
+    auto const sideView = side.toViewConst();
+
+    array1d< localIndex > offsets;
+    offsets.resizeWithoutInitializationOrDestruction( parallelDeviceMemorySpace, numLocalRows + 1 );
+    arrayView1d< localIndex > const offsetsView = offsets.toView();
+    RAJA::ReduceSum< ReducePolicy< parallelDevicePolicy<> >, localIndex > overflow( 0 );
+    RAJA::ReduceSum< ReducePolicy< parallelDevicePolicy<> >, globalIndex > total( 0 );
+    forAll< parallelDevicePolicy<> >( numLocalRows + 1, [=] GEOS_HOST_DEVICE ( localIndex const row )
     {
-      overflow += 1;
-      offsetsView[row] = 0;
-      return;
+      if( row == numLocalRows )
+      {
+        offsetsView[row] = 0;
+        return;
+      }
+      globalIndex buffer[deviceSparsityRowCapacity];
+      localIndex const numGathered = gatherSparsityRow( row, blockViews, numBlocks, buffer );
+      if( numGathered < 0 )
+      {
+        overflow += 1;
+        offsetsView[row] = 0;
+        return;
+      }
+      localIndex const size = mergeSparsityRow( buffer, numGathered, sideView.getColumns( row ), nullptr );
+      offsetsView[row] = size;
+      total += size;
+    } );
+    if( overflow.get() > 0 )
+    {
+      GEOS_LOG_RANK( GEOS_FMT( "DofManager: {} rows need more than {} entries. The host builds the sparsity pattern.",
+                               overflow.get(), deviceSparsityRowCapacity ) );
+      return false;
     }
-    localIndex const size = mergeSparsityRow( buffer, numGathered, sideView.getColumns( row ), nullptr );
-    offsetsView[row] = size;
-    total += size;
-  } );
-  if( overflow.get() > 0 )
-  {
-    return false;
+    GEOS_ERROR_IF( total.get() > std::numeric_limits< localIndex >::max(),
+                   "DofManager: too many entries in the sparsity pattern of this rank for a 32-bit local index" );
+    RAJA::exclusive_scan_inplace< parallelDevicePolicy<> >( RAJA::make_span( offsets.data(), numLocalRows + 1 ) );
+
+    array1d< globalIndex > columns;
+    columns.resizeWithoutInitializationOrDestruction( parallelDeviceMemorySpace, LvArray::integerConversion< localIndex >( total.get() ) );
+    arrayView1d< globalIndex > const columnsView = columns.toView();
+    forAll< parallelDevicePolicy<> >( numLocalRows, [=] GEOS_HOST_DEVICE ( localIndex const row )
+    {
+      globalIndex buffer[deviceSparsityRowCapacity];
+      localIndex const numGathered = gatherSparsityRow( row, blockViews, numBlocks, buffer );
+      mergeSparsityRow( buffer, numGathered, sideView.getColumns( row ), columnsView.data() + offsetsView[row] );
+    } );
+
+    devicePattern.offsets = std::move( offsets );
+    devicePattern.columns = std::move( columns );
+    devicePattern.numColumns = numGlobalDofs();
   }
-  RAJA::exclusive_scan_inplace< parallelDevicePolicy<> >( RAJA::make_span( offsets.data(), numLocalRows + 1 ) );
-
-  array1d< globalIndex > columns;
-  columns.resizeWithoutInitializationOrDestruction( parallelDeviceMemorySpace, total.get() );
-  arrayView1d< globalIndex > const columnsView = columns.toView();
-  forAll< parallelDevicePolicy<> >( numLocalRows, [=] GEOS_HOST_DEVICE ( localIndex const row )
-  {
-    globalIndex buffer[deviceSparsityRowCapacity];
-    localIndex const numGathered = gatherSparsityRow( row, blockViews, numBlocks, buffer );
-    mergeSparsityRow( buffer, numGathered, sideView.getColumns( row ), columnsView.data() + offsetsView[row] );
-  } );
-
-  devicePattern.offsets = std::move( offsets );
-  devicePattern.columns = std::move( columns );
-  devicePattern.numColumns = numGlobalDofs();
   return true;
 }
 

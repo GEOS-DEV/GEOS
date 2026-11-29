@@ -1338,6 +1338,13 @@ bool PhysicsSolverBase::setSparsityPatternOnDevice( DomainPartition & GEOS_UNUSE
   return false;
 }
 
+PhysicsSolverBase::ExtraSparsityEntries
+PhysicsSolverBase::extraSparsityEntries( DomainPartition & GEOS_UNUSED_PARAM( domain ),
+                                         DofManager & GEOS_UNUSED_PARAM( dofManager ) )
+{
+  return {};
+}
+
 bool PhysicsSolverBase::deviceSparsityEnabled()
 {
   // GEOS_DEVICE_SPARSITY=0 builds every sparsity pattern with the host code. Read on every call so that tests can toggle it.
