@@ -30,11 +30,16 @@ namespace
 
 /**
  * @brief Whether the pack and unpack kernels of the ghost exchange run asynchronously, each on its own stream.
- * @details By default the kernels run in order, on the default stream. With one stream for each kernel,
- *          runs on a large problem ended at random in a GPU memory fault in the unpack kernel, or gave
- *          wrong ghost values. The failure did not appear when the kernels ran in order, with
- *          CUDA_LAUNCH_BLOCKING=1, or under compute-sanitizer. The cause is not known. The kernels are short.
- *          Set GEOS_ASYNC_GHOST_KERNELS to a value other than 0, off or false to get the asynchronous launches back.
+ * @details By default the kernels run in order, on the default stream. Do not change this without a reason.
+ *          A kernel captures ArrayViews. When RAJA copies the kernel lambda, CHAI moves each captured array to the device
+ *          and queues the host-to-device copy on the default stream of camp. It does not wait for the copy. The index lists of
+ *          the ghost exchange are copied this way the first time the exchange runs on the device. A kernel on another
+ *          stream can start before that copy ends, and then it reads an index list that is not there yet. The result is
+ *          an illegal memory access in the unpack kernel, or wrong ghost values. A kernel on the default stream is queued
+ *          behind the copy, so it is safe. Measured on a large problem with the default stream held busy by a long kernel:
+ *          the old launches failed every time, and launches on the default stream never failed. One shared stream, or a
+ *          host wait for each kernel, did not help.
+ *          Set GEOS_ASYNC_GHOST_KERNELS to a value other than 0, off or false to get the old launches back. This is unsafe.
  */
 bool ghostKernelsAreAsynchronous()
 {

@@ -133,7 +133,9 @@ Environment variables:
 * ``GEOS_CHECK_DEVICE_SPARSITY=1`` builds the host pattern as well, requires it to equal the device
   pattern, and logs the result. Use it to check a new input.
 * ``GEOS_ASYNC_GHOST_KERNELS=1`` runs the pack and unpack kernels of the ghost exchange on streams of
-  their own. By default they run in order, on the default stream.
+  their own. By default they run in order, on the default stream. Do not use it: CHAI copies the index
+  lists to the device on the default stream without waiting, so a kernel on another stream can run before
+  the copy ends. This gives memory faults or wrong ghost values.
 
 Diagnostics and compatibility
 =============================
