@@ -80,7 +80,7 @@ SparsityPattern< globalIndex > makeSmallPattern( globalIndex const numGlobalRows
     globalIndex const globalRow = rankOffset + row;
     // A vector rather than a fixed-size array: GCC 13 reports -Werror=array-bounds for
     // std::sort over a short, variable-length range of a local array.
-    std::vector< globalIndex > columns{ globalRow };
+    stdVector< globalIndex > columns{ globalRow };
 
     if( expanded )
     {
@@ -1048,24 +1048,24 @@ struct SplitFixture
   static constexpr globalIndex firstColumn = 10;
   static constexpr globalIndex numGlobalColumns = 40;
 
-  std::vector< std::int32_t > diagOffsets{ 0 };
-  std::vector< std::int32_t > diagColumns;
-  std::vector< std::int32_t > offdOffsets{ 0 };
-  std::vector< std::int32_t > offdColumns;
-  std::vector< globalIndex > offdMap{ 2, 5, 7, 30, 33, 38 };
-  std::vector< std::vector< globalIndex > > rowPatterns;
+  stdVector< std::int32_t > diagOffsets{ 0 };
+  stdVector< std::int32_t > diagColumns;
+  stdVector< std::int32_t > offdOffsets{ 0 };
+  stdVector< std::int32_t > offdColumns;
+  stdVector< globalIndex > offdMap{ 2, 5, 7, 30, 33, 38 };
+  stdVector< stdVector< globalIndex > > rowPatterns;
 
   SplitFixture()
   {
     // Local DIAG columns per row. Row 3 has no diagonal entry, row 5 only has the diagonal.
-    std::vector< std::vector< std::int32_t > > const diag = {
+    stdVector< stdVector< std::int32_t > > const diag = {
       { 0, 1, 2, 3 }, { 0, 1, 2, 4 }, { 1, 2, 3, 4, 5 }, { 0, 1, 2, 4, 5 }, { 1, 3, 4 }, { 5 } };
     // OFFD map indices per row, ascending.
-    std::vector< std::vector< std::int32_t > > const offd = {
+    stdVector< stdVector< std::int32_t > > const offd = {
       { 0, 3 }, { 1, 2, 4 }, { }, { 0, 1, 2, 3, 4, 5 }, { 5 }, { 0, 5 } };
     for( localIndex row = 0; row < numRows; ++row )
     {
-      std::vector< globalIndex > pattern;
+      stdVector< globalIndex > pattern;
       bool const hasDiagonal = std::find( diag[row].begin(), diag[row].end(), row ) != diag[row].end();
       if( hasDiagonal )
       {
@@ -1091,8 +1091,8 @@ struct SplitFixture
     }
   }
 
-  AssemblyMatrixView view( std::vector< real64 > & diagValues,
-                           std::vector< real64 > & offdValues,
+  AssemblyMatrixView view( stdVector< real64 > & diagValues,
+                           stdVector< real64 > & offdValues,
                            bool const sortedRows ) const
   {
     diagValues.assign( diagColumns.size(), 0.0 );
@@ -1112,13 +1112,13 @@ struct SplitFixture
 TEST( AssemblyMatrix, SplitLookupHintsMatchScan )
 {
   SplitFixture const fixture;
-  std::vector< real64 > sortedDiag, sortedOffd, scanDiag, scanOffd;
+  stdVector< real64 > sortedDiag, sortedOffd, scanDiag, scanOffd;
   AssemblyMatrixView const sortedView = fixture.view( sortedDiag, sortedOffd, true );
   AssemblyMatrixView const scanView = fixture.view( scanDiag, scanOffd, false );
 
-  auto const apply = [&]( localIndex const row, std::vector< globalIndex > const & columns, real64 const scale )
+  auto const apply = [&]( localIndex const row, stdVector< globalIndex > const & columns, real64 const scale )
   {
-    std::vector< real64 > values( columns.size() );
+    stdVector< real64 > values( columns.size() );
     for( size_t i = 0; i < values.size(); ++i )
     {
       values[i] = scale * static_cast< real64 >( i + 1 );
@@ -1132,18 +1132,18 @@ TEST( AssemblyMatrix, SplitLookupHintsMatchScan )
   std::mt19937 generator( 12345 );
   for( localIndex row = 0; row < SplitFixture::numRows; ++row )
   {
-    std::vector< globalIndex > const & pattern = fixture.rowPatterns[row];
+    stdVector< globalIndex > const & pattern = fixture.rowPatterns[row];
 
     // Ascending, descending, and the stored (diagonal-first) order.
-    std::vector< globalIndex > ascending = pattern;
+    stdVector< globalIndex > ascending = pattern;
     std::sort( ascending.begin(), ascending.end() );
-    std::vector< globalIndex > descending( ascending.rbegin(), ascending.rend() );
+    stdVector< globalIndex > descending( ascending.rbegin(), ascending.rend() );
     apply( row, ascending, 1.0 );
     apply( row, descending, 2.0 );
     apply( row, pattern, 3.0 );
 
     // A column repeated back to back and again after other columns, and a single column.
-    std::vector< globalIndex > repeated;
+    stdVector< globalIndex > repeated;
     for( globalIndex const c: pattern )
     {
       repeated.push_back( c );
@@ -1159,7 +1159,7 @@ TEST( AssemblyMatrix, SplitLookupHintsMatchScan )
     {
       std::uniform_int_distribution< size_t > length( 1, 2 * pattern.size() );
       std::uniform_int_distribution< size_t > pick( 0, pattern.size() - 1 );
-      std::vector< globalIndex > columns( length( generator ) );
+      stdVector< globalIndex > columns( length( generator ) );
       for( globalIndex & c: columns )
       {
         c = pattern[pick( generator )];
@@ -1752,6 +1752,137 @@ TEST( AssemblyMatrix, CopyingBackendFallbackOwnerIsolation )
   expectSameRows( secondBackendView, secondOwnerView );
   EXPECT_DOUBLE_EQ( getEntry( secondBackendView, 0, rankOffset ), 8.0 );
 }
+
+
+namespace
+{
+
+/// A device pattern with the same rows as a host pattern.
+DeviceSparsityPattern makeDevicePattern( SparsityPattern< globalIndex > const & pattern )
+{
+  DeviceSparsityPattern device;
+  device.numColumns = pattern.numColumns();
+  device.offsets.resize( pattern.numRows() + 1 );
+  device.columns.resize( pattern.numNonZeros() );
+  localIndex position = 0;
+  for( localIndex row = 0; row < pattern.numRows(); ++row )
+  {
+    device.offsets[row] = position;
+    arraySlice1d< globalIndex const > const columns = pattern.getColumns( row );
+    for( localIndex j = 0; j < columns.size(); ++j )
+    {
+      device.columns[position++] = columns[j];
+    }
+  }
+  device.offsets[pattern.numRows()] = position;
+  device.offsets.move( parallelDeviceMemorySpace, false );
+  device.columns.move( parallelDeviceMemorySpace, false );
+  return device;
+}
+
+}
+
+#ifdef GEOS_USE_HYPRE
+TEST( AssemblyMatrix, DevicePatternGivesTheHostPatternMatrix )
+{
+  if constexpr ( !HypreMatrix::supportsDirectAssembly )
+  {
+    GTEST_SKIP() << "This test needs native HYPRE assembly storage.";
+  }
+  if( !HypreMatrix::nativeAssemblyEnabled() )
+  {
+    GTEST_SKIP() << "Native HYPRE assembly is switched off (GEOS_HYPRE_DIRECT_ASSEMBLY=0).";
+  }
+
+  using Matrix = HypreInterface::ParallelMatrix;
+  using Owner = AssemblyMatrixT< Matrix >;
+
+  int const rank = MpiWrapper::commRank( MPI_COMM_GEOS );
+  int const ranks = MpiWrapper::commSize( MPI_COMM_GEOS );
+  globalIndex const globalRows = localRows * ranks;
+  globalIndex const rankOffset = localRows * rank;
+
+  for( bool const expanded : { false, true } )
+  {
+    // The same pattern goes in through the host and through the device overload.
+    Matrix hostBackend;
+    Owner hostOwner;
+    hostOwner.bind( hostBackend, localRows, MPI_COMM_GEOS );
+    hostOwner.template assimilate< geos::parallelDevicePolicy<> >( makeSmallPattern( globalRows, rankOffset, expanded ) );
+
+    Matrix deviceBackend;
+    Owner deviceOwner;
+    deviceOwner.bind( deviceBackend, localRows, MPI_COMM_GEOS );
+    DeviceSparsityPattern devicePattern = makeDevicePattern( makeSmallPattern( globalRows, rankOffset, expanded ) );
+    ASSERT_TRUE( deviceOwner.assimilate( std::move( devicePattern ) ) );
+    EXPECT_TRUE( deviceOwner.usesNativeStorage() );
+    EXPECT_EQ( devicePattern.offsets.size(), 0 );
+
+    for( Owner * owner : { &hostOwner, &deviceOwner } )
+    {
+      owner->move( parallelDeviceMemorySpace, false );
+      owner->zero();
+      AssemblyMatrixView view = owner->toView();
+      view.move( parallelDeviceMemorySpace, false );
+      assembleConcurrently( view, rankOffset, contributionsPerRow, 1.0, -0.25 );
+      owner->finishAssembly();
+    }
+
+    CRSMatrix< real64, globalIndex > const fromHost = hostOwner.exportCRS();
+    CRSMatrix< real64, globalIndex > const fromDevice = deviceOwner.exportCRS();
+    ASSERT_EQ( fromDevice.numRows(), fromHost.numRows() );
+    for( localIndex row = 0; row < fromHost.numRows(); ++row )
+    {
+      ASSERT_EQ( fromDevice.numNonZeros( row ), fromHost.numNonZeros( row ) ) << "row " << row;
+      for( localIndex k = 0; k < fromHost.numNonZeros( row ); ++k )
+      {
+        EXPECT_EQ( fromDevice.getColumns( row )[k], fromHost.getColumns( row )[k] );
+        EXPECT_DOUBLE_EQ( fromDevice.getEntries( row )[k], fromHost.getEntries( row )[k] );
+      }
+    }
+  }
+}
+
+TEST( AssemblyMatrix, DevicePatternIsRefusedWithoutNativeStorage )
+{
+  if constexpr ( !HypreMatrix::supportsDirectAssembly )
+  {
+    GTEST_SKIP() << "The configured HYPRE does not support direct ParCSR assembly.";
+  }
+
+  using Matrix = HypreInterface::ParallelMatrix;
+  using Owner = AssemblyMatrixT< Matrix >;
+
+  int const rank = MpiWrapper::commRank( MPI_COMM_GEOS );
+  int const ranks = MpiWrapper::commSize( MPI_COMM_GEOS );
+  globalIndex const globalRows = localRows * ranks;
+  globalIndex const rankOffset = localRows * rank;
+
+  char const * const previous = std::getenv( "GEOS_HYPRE_DIRECT_ASSEMBLY" );
+  std::string const saved = previous != nullptr ? previous : "";
+  setenv( "GEOS_HYPRE_DIRECT_ASSEMBLY", "0", 1 );
+
+  Matrix backend;
+  Owner owner;
+  owner.bind( backend, localRows, MPI_COMM_GEOS );
+  DeviceSparsityPattern devicePattern = makeDevicePattern( makeSmallPattern( globalRows, rankOffset, true ) );
+  localIndex const rows = devicePattern.numRows();
+  bool const accepted = owner.assimilate( std::move( devicePattern ) );
+
+  if( saved.empty() )
+  {
+    unsetenv( "GEOS_HYPRE_DIRECT_ASSEMBLY" );
+  }
+  else
+  {
+    setenv( "GEOS_HYPRE_DIRECT_ASSEMBLY", saved.c_str(), 1 );
+  }
+
+  // The owner refuses the pattern and leaves it to the caller, who then builds a host pattern.
+  EXPECT_FALSE( accepted );
+  EXPECT_EQ( devicePattern.numRows(), rows );
+}
+#endif
 
 int main( int argc, char * * argv )
 {

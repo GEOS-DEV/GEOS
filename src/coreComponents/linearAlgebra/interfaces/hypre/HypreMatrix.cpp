@@ -37,7 +37,6 @@
 #include <iomanip>
 #include <numeric>
 #include <algorithm>
-#include <vector>
 
 namespace geos
 {
@@ -248,7 +247,7 @@ namespace hypreDirectAssembly
  * @param patternColumns sorted unique global columns of every row (HYPRE memory space)
  * @param patternNonZeros total number of entries
  * @param retireOldStorage called once the structure is known, just before HYPRE allocates the new coefficients
- * @return the new matrix, with initialized structure arrays and uninitialized coefficients
+ * @return the new matrix, with initialized structure arrays and zeroed coefficients
  */
 HYPRE_ParCSRMatrix buildDirectParCSR( localIndex const * const patternOffsets,
                                       globalIndex const * const patternColumns,
@@ -307,14 +306,28 @@ HYPRE_ParCSRMatrix buildDirectParCSR( localIndex const * const patternOffsets,
     while( lo < hi )  // first column >= firstColumn
     {
       localIndex const mid = lo + ( hi - lo ) / 2;
-      if( columns[mid] < firstColumn ) lo = mid + 1; else hi = mid;
+      if( columns[mid] < firstColumn )
+      {
+        lo = mid + 1;
+      }
+      else
+      {
+        hi = mid;
+      }
     }
     localIndex const diagBegin = lo;
     hi = rowSize;
     while( lo < hi )  // first column >= endColumn
     {
       localIndex const mid = lo + ( hi - lo ) / 2;
-      if( columns[mid] < endColumn ) lo = mid + 1; else hi = mid;
+      if( columns[mid] < endColumn )
+      {
+        lo = mid + 1;
+      }
+      else
+      {
+        hi = mid;
+      }
     }
     localIndex const diagCount = lo - diagBegin;
     diagOffsetsView[row] = LvArray::integerConversion< HYPRE_Int >( diagCount );
@@ -441,7 +454,14 @@ HYPRE_ParCSRMatrix buildDirectParCSR( localIndex const * const patternOffsets,
       while( lo < hi )
       {
         localIndex const mid = lo + ( hi - lo ) / 2;
-        if( columns[mid] < globalRow ) lo = mid + 1; else hi = mid;
+        if( columns[mid] < globalRow )
+        {
+          lo = mid + 1;
+        }
+        else
+        {
+          hi = mid;
+        }
       }
       if( lo < rowSize && columns[lo] == globalRow )
       {
@@ -467,7 +487,14 @@ HYPRE_ParCSRMatrix buildDirectParCSR( localIndex const * const patternOffsets,
         while( lo < hi )
         {
           localIndex const mid = lo + ( hi - lo ) / 2;
-          if( offdMapConstView[mid] < column ) lo = mid + 1; else hi = mid;
+          if( offdMapConstView[mid] < column )
+          {
+            lo = mid + 1;
+          }
+          else
+          {
+            hi = mid;
+          }
         }
         offdJ[offdOut++] = LvArray::integerConversion< HYPRE_Int >( lo );
       }

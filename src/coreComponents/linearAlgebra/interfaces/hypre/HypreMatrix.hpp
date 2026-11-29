@@ -188,6 +188,9 @@ public:
 
   /**
    * @brief Construct an assembled ParCSR matrix directly from a fixed sparsity pattern.
+   * @param pattern the sparsity pattern, consumed
+   * @param localColumns number of local columns
+   * @param comm MPI communicator
    * @details Only structural index arrays are staged on the host; coefficient arrays are
    *          allocated once by HYPRE and remain the matrix's native DIAG/OFFD values.
    */
@@ -197,6 +200,9 @@ public:
 
   /**
    * @brief Construct an assembled ParCSR matrix from a sparsity pattern that was built on the device.
+   * @param pattern the device sparsity pattern, consumed
+   * @param localColumns number of local columns
+   * @param comm MPI communicator
    * @details The structure is built with device kernels directly in HYPRE storage; nothing is staged on the host.
    */
   void createFromSparsity( DeviceSparsityPattern && pattern,
@@ -204,6 +210,7 @@ public:
                            MPI_Comm const & comm );
 
   /// @brief Borrow the native DIAG/OFFD arrays as a fixed-pattern assembly view.
+  /// @return the assembly view
   AssemblyMatrixView assemblyView() const;
 
   /// @brief Begin direct value assembly without reopening or reinitializing the IJ matrix.
@@ -213,6 +220,7 @@ public:
   void endAssembly();
 
   /// @brief Copy the current matrix values and structure to an owning CRS matrix.
+  /// @return the copy
   CRSMatrix< real64, globalIndex > exportLocalMatrix();
 
   /**

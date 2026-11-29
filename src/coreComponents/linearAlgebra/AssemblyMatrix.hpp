@@ -48,6 +48,9 @@ public:
 
   /**
    * @brief Bind to a backend matrix.
+   * @param matrix the backend matrix
+   * @param localColumns number of local columns
+   * @param comm MPI communicator
    * @details Rebinding to the same backend keeps its assembled storage. Binding to a
    *          different backend drops native ownership state, so the new backend must
    *          be assimilated again before any view or assembly call.
@@ -83,6 +86,7 @@ public:
 
   /**
    * @brief Assimilate the final sparsity pattern into native or fallback storage.
+   * @tparam POLICY execution policy of the fallback assimilation
    * @param pattern sparsity pattern, consumed
    * @param deviceSafe whether every loop that writes this matrix uses a device policy. A matrix
    *        with host-policy writers stays on the CRS fallback in builds with a device.
@@ -133,6 +137,7 @@ public:
     return false;
   }
 
+  /// @return a view of the matrix, over native storage or over the fallback CRS matrix
   AssemblyMatrixView toView() const
   {
     if constexpr ( assemblyMatrixDetail::HasNativeAssembly< MATRIX >::value )
@@ -145,13 +150,24 @@ public:
     return m_fallback.toViewConstSizes();
   }
 
+  /// @return a view with mutable values and a fixed pattern
   AssemblyMatrixView toViewConstSizes() const { return toView(); }
+  /// @return a view with const values
   ConstAssemblyMatrixView toViewConst() const { return toView().toViewConst(); }
+  /// @return the same view as toView()
   operator AssemblyMatrixView() const { return toView(); }
 
+  /// @return the number of local rows
   localIndex numRows() const { return toView().numRows(); }
+  /// @return the global number of columns
   globalIndex numColumns() const { return toView().numColumns(); }
+  /**
+   * @brief Number of entries of a row.
+   * @param row local row index
+   * @return the number of entries of the row
+   */
   localIndex numNonZeros( localIndex const row ) const { return toView().numNonZeros( row ); }
+  /// @return the total number of entries of the local rows
   localIndex numNonZeros() const
   {
     if constexpr ( assemblyMatrixDetail::HasNativeAssembly< MATRIX >::value )
@@ -163,7 +179,17 @@ public:
     }
     return m_fallback.numNonZeros();
   }
+  /**
+   * @brief Columns of a row.
+   * @param row local row index
+   * @return an adapter over the global columns of the row
+   */
   auto getColumns( localIndex const row ) const { return toView().getColumns( row ); }
+  /**
+   * @brief Values of a row.
+   * @param row local row index
+   * @return an adapter over the values of the row
+   */
   auto getEntries( localIndex const row ) const { return toView().getEntries( row ); }
 
   /** @brief Reopen native storage without clearing unchanged rows. */
@@ -178,6 +204,7 @@ public:
     }
   }
 
+  /// Set every stored value to zero. Native storage is reopened first.
   void zero()
   {
     beginAssembly();
@@ -204,6 +231,11 @@ public:
     toView().template setValues< POLICY >( value );
   }
 
+  /**
+   * @brief Move the matrix data to a memory space.
+   * @param space target memory space
+   * @param touch whether the data is marked as modified in that space
+   */
   void move( LvArray::MemorySpace const space, bool const touch = true ) const
   {
     if constexpr ( assemblyMatrixDetail::HasNativeAssembly< MATRIX >::value )
@@ -217,7 +249,12 @@ public:
     m_fallback.move( space, touch );
   }
 
+  /**
+   * @brief Name the fallback matrix, for diagnostics.
+   * @param name the name
+   */
   void setName( string const & name ) { m_fallback.setName( name ); }
+  /// @return true if the matrix is assembled into native backend storage
   bool usesNativeStorage() const { return m_native; }
 
   /**
@@ -226,6 +263,7 @@ public:
    *          that keeps pointers to the backend matrix (a preconditioner setup) stays valid only then.
    */
   bool backendKeptInPlace() const { return m_native || m_refreshedInPlace; }
+  /// @return the bytes of the fallback value array; zero for native storage
   size_t fallbackValueBytes() const
   {
     return m_native ? 0 : static_cast< size_t >( m_fallback.nonZeroCapacity() ) * sizeof( real64 );
@@ -261,6 +299,10 @@ public:
     }
   }
 
+  /**
+   * @brief Copy the matrix into a CRS matrix on the host, for diagnostics and callbacks.
+   * @return the copy
+   */
   CRSMatrix< real64, globalIndex > exportCRS() const
   {
     if constexpr ( assemblyMatrixDetail::HasNativeAssembly< MATRIX >::value )

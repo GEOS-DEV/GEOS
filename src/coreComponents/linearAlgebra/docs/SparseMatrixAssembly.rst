@@ -105,6 +105,36 @@ entries through the row adapters. ``addToRow`` and
 ``addToRowBinarySearchUnsorted`` retain the caller's atomic policy, including
 concurrent device contributions to an existing entry.
 
+Sparsity pattern on the device
+==============================
+
+With native storage, ``PhysicsSolverBase::setupSystem()`` first asks the solver to build the
+sparsity pattern on the compute device (``setSparsityPatternOnDevice()``). The result is a
+``DeviceSparsityPattern``: sorted, unique columns for every row, in device memory.
+``AssemblyMatrix::assimilate()`` hands it to ``HypreMatrix::createFromSparsity()``, which builds the
+DIAG/OFFD structure with device kernels directly in HYPRE storage. No host copy of the pattern exists.
+
+``DofManager::setSparsityPatternDevice()`` builds the couplings through elements between node and
+element fields on the device. It builds the incidence of elements and dofs, its transpose, and then,
+for every row, gathers, sorts and merges the columns. All other couplings (flow stencils, wells,
+user-provided entries) go into a small host pattern that the device merges row by row. If a row has
+more entries than the device buffer holds (384), the function returns ``false`` and logs it. The host
+builder is then used.
+
+A solver opts in only when its ``setSparsityPattern()`` builds exactly the pattern of the DofManager
+couplings plus entries it can supply through ``extraSparsityEntries()``. The opt-in checks the exact
+class of the solver, so that derived solvers (contact, embedded fractures) keep the host path. The
+solvers that opt in are Lagrangian solid mechanics without contact, single-phase and multiphase
+poromechanics, and reservoir solvers with wells.
+
+Environment variables:
+
+* ``GEOS_DEVICE_SPARSITY=0`` (also ``off`` or ``false``) builds all patterns on the host.
+* ``GEOS_CHECK_DEVICE_SPARSITY=1`` builds the host pattern as well, requires it to equal the device
+  pattern, and logs the result. Use it to check a new input.
+* ``GEOS_ASYNC_GHOST_KERNELS=1`` runs the pack and unpack kernels of the ghost exchange on streams of
+  their own. By default they run in order, on the default stream.
+
 Diagnostics and compatibility
 =============================
 

@@ -55,6 +55,17 @@ class AssemblyMatrixRowValues
 public:
   GEOS_HOST_DEVICE constexpr AssemblyMatrixRowValues() = default;
 
+  /**
+   * @brief Build a row of values.
+   * @param contiguousValues first value of a contiguous CRS row
+   * @param diagValues DIAG values of a split row
+   * @param offdValues OFFD values of a split row
+   * @param diagBegin offset of the row in the DIAG arrays
+   * @param offdBegin offset of the row in the OFFD arrays
+   * @param diagSize number of DIAG entries of the row
+   * @param offdSize number of OFFD entries of the row
+   * @param split whether the row is split into DIAG and OFFD parts
+   */
   GEOS_HOST_DEVICE constexpr AssemblyMatrixRowValues( T * const contiguousValues,
                                                       T * const diagValues,
                                                       T * const offdValues,
@@ -73,8 +84,14 @@ public:
     m_split( split )
   {}
 
+  /// @return the number of entries of the row
   GEOS_HOST_DEVICE constexpr localIndex size() const { return m_diagSize + m_offdSize; }
 
+  /**
+   * @brief Access one value of the row.
+   * @param i position in the row, DIAG entries first
+   * @return a reference to the value
+   */
   GEOS_HOST_DEVICE constexpr T & operator[]( localIndex const i ) const
   {
     if( !m_split )
@@ -106,6 +123,19 @@ class AssemblyMatrixRowColumns
 public:
   GEOS_HOST_DEVICE constexpr AssemblyMatrixRowColumns() = default;
 
+  /**
+   * @brief Build a row of columns.
+   * @param contiguousColumns first global column of a contiguous CRS row
+   * @param diagColumns local DIAG column numbers of a split row
+   * @param offdColumns OFFD indices into @p offdMap of a split row
+   * @param offdMap global columns indexed by the OFFD indices
+   * @param firstLocalColumn global number of the first local column
+   * @param diagBegin offset of the row in the DIAG arrays
+   * @param offdBegin offset of the row in the OFFD arrays
+   * @param diagSize number of DIAG entries of the row
+   * @param offdSize number of OFFD entries of the row
+   * @param split whether the row is split into DIAG and OFFD parts
+   */
   GEOS_HOST_DEVICE constexpr AssemblyMatrixRowColumns( globalIndex const * contiguousColumns,
                                                        std::int32_t const * diagColumns,
                                                        std::int32_t const * offdColumns,
@@ -130,6 +160,11 @@ public:
 
   GEOS_HOST_DEVICE constexpr localIndex size() const { return m_diagSize + m_offdSize; }
 
+  /**
+   * @brief Access one column of the row.
+   * @param i position in the row, DIAG entries first
+   * @return the global column index
+   */
   GEOS_HOST_DEVICE constexpr globalIndex operator[]( localIndex const i ) const
   {
     if( !m_split )
@@ -166,12 +201,17 @@ template< bool CONST_VALUES >
 class AssemblyMatrixViewT
 {
 public:
+  /// Type of the values: const if the view has const values
   using ValueType = std::conditional_t< CONST_VALUES, real64 const, real64 >;
+  /// View type with const values
   using ConstView = AssemblyMatrixViewT< true >;
 
   GEOS_HOST_DEVICE constexpr AssemblyMatrixViewT() = default;
 
-  /// Construct a mutable-value view from a CRS matrix view with const column storage.
+  /**
+   * @brief Construct a mutable-value view from a CRS matrix view with const column storage.
+   * @param matrix the CRS matrix view
+   */
   template< bool ENABLE = !CONST_VALUES, std::enable_if_t< ENABLE, int > = 0 >
   AssemblyMatrixViewT( CRSMatrixView< real64, globalIndex const > const & matrix ):
     m_crsView( matrix.toViewConstSizes() ),
@@ -179,7 +219,10 @@ public:
     m_numColumns( matrix.numColumns() )
   {}
 
-  /// Construct a mutable-value view from the usual mutable-column CRS view.
+  /**
+   * @brief Construct a mutable-value view from the usual mutable-column CRS view.
+   * @param matrix the CRS matrix view
+   */
   template< bool ENABLE = !CONST_VALUES, std::enable_if_t< ENABLE, int > = 0 >
   AssemblyMatrixViewT( CRSMatrixView< real64, globalIndex > const & matrix ):
     m_crsView( matrix.toViewConstSizes() ),
@@ -187,7 +230,10 @@ public:
     m_numColumns( matrix.numColumns() )
   {}
 
-  /// Construct a mutable-value view from a CRS matrix owner.
+  /**
+   * @brief Construct a mutable-value view from a CRS matrix owner.
+   * @param matrix the CRS matrix
+   */
   template< bool ENABLE = !CONST_VALUES, std::enable_if_t< ENABLE, int > = 0 >
   AssemblyMatrixViewT( CRSMatrix< real64, globalIndex > & matrix ):
     m_crsView( matrix.toViewConstSizes() ),
@@ -218,6 +264,7 @@ public:
    * The row offsets and column numbers use the backend's 32-bit integer type. By default,
    * lookup scans each row because HYPRE does not generally promise sorted row entries.
    * Set @p sortedRows only for structures created with the stated ordering guarantees.
+   * @return the view
    */
   static AssemblyMatrixViewT fromSplitCSR( localIndex const rowCount,
                                            globalIndex const globalColumnCount,
@@ -272,10 +319,18 @@ public:
     }
   }
 
+  /// @return true if the view reads native split DIAG/OFFD storage, false for CRS storage
   GEOS_HOST_DEVICE constexpr bool isSplitCSR() const { return m_isSplit; }
+  /// @return the number of local rows
   GEOS_HOST_DEVICE constexpr localIndex numRows() const { return m_numRows; }
+  /// @return the global number of columns
   GEOS_HOST_DEVICE constexpr globalIndex numColumns() const { return m_numColumns; }
 
+  /**
+   * @brief Number of entries of a row.
+   * @param row local row index
+   * @return the number of entries of the row
+   */
   GEOS_HOST_DEVICE localIndex numNonZeros( localIndex const row ) const
   {
     assertValidRow( row );
@@ -287,6 +342,7 @@ public:
                                       m_offdOffsets[row + 1] - m_offdOffsets[row] );
   }
 
+  /// @return the total number of entries of the local rows
   GEOS_HOST_DEVICE localIndex numNonZeros() const
   {
     if( !m_isSplit )
@@ -297,6 +353,11 @@ public:
            static_cast< localIndex >( m_offdOffsets[m_numRows] );
   }
 
+  /**
+   * @brief Columns of a row.
+   * @param row local row index
+   * @return an adapter over the global column indices of the row
+   */
   GEOS_HOST_DEVICE AssemblyMatrixRowColumns getColumns( localIndex const row ) const
   {
     assertValidRow( row );
@@ -313,6 +374,11 @@ public:
                                      diagSize, offdSize, true );
   }
 
+  /**
+   * @brief Values of a row.
+   * @param row local row index
+   * @return an adapter over the values of the row, in the order of getColumns()
+   */
   GEOS_HOST_DEVICE AssemblyMatrixRowValues< ValueType > getEntries( localIndex const row ) const
   {
     assertValidRow( row );
@@ -331,6 +397,12 @@ public:
                                                  diagSize, offdSize, true );
   }
 
+  /**
+   * @brief One entry of the matrix.
+   * @param row local row index
+   * @param column global column index
+   * @return a reference to the value; the call stops with an error if the entry is not in the pattern
+   */
   GEOS_HOST_DEVICE ValueType & value( localIndex const row, globalIndex const column ) const
   {
     assertValidRow( row );
@@ -349,6 +421,14 @@ public:
   }
 
   template< typename AtomicPolicy, bool ENABLE = !CONST_VALUES, std::enable_if_t< ENABLE, int > = 0 >
+  /**
+   * @brief Add values to entries of a row, with atomic additions.
+   * @tparam AtomicPolicy atomic policy of the additions
+   * @param row local row index
+   * @param columns global columns of the entries
+   * @param values values to add
+   * @param count number of entries
+   */
   GEOS_HOST_DEVICE void addToRow( localIndex const row,
                                   globalIndex const * const columns,
                                   real64 const * const values,
@@ -375,6 +455,14 @@ public:
   }
 
   template< typename AtomicPolicy, bool ENABLE = !CONST_VALUES, std::enable_if_t< ENABLE, int > = 0 >
+  /**
+   * @brief Add values to entries of a row, with atomic additions, for sorted columns.
+   * @tparam AtomicPolicy atomic policy of the additions
+   * @param row local row index
+   * @param columns global columns of the entries
+   * @param values values to add
+   * @param count number of entries
+   */
   GEOS_HOST_DEVICE void addToRowBinarySearch( localIndex const row,
                                               globalIndex const * const columns,
                                               real64 const * const values,
@@ -389,6 +477,14 @@ public:
   }
 
   template< typename AtomicPolicy, bool ENABLE = !CONST_VALUES, std::enable_if_t< ENABLE, int > = 0 >
+  /**
+   * @brief Add values to entries of a row, with atomic additions, for columns in any order.
+   * @tparam AtomicPolicy atomic policy of the additions
+   * @param row local row index
+   * @param columns global columns of the entries
+   * @param values values to add
+   * @param count number of entries
+   */
   GEOS_HOST_DEVICE void addToRowBinarySearchUnsorted( localIndex const row,
                                                       globalIndex const * const columns,
                                                       real64 const * const values,
@@ -403,6 +499,11 @@ public:
   }
 
   template< typename POLICY >
+  /**
+   * @brief Set every stored value.
+   * @tparam POLICY execution policy of the loop
+   * @param valueToSet the value
+   */
   void setValues( real64 const valueToSet ) const
   {
     static_assert( !CONST_VALUES, "Cannot modify a const assembly view." );
@@ -419,6 +520,7 @@ public:
   }
 
   template< bool ENABLE = !CONST_VALUES, std::enable_if_t< ENABLE, int > = 0 >
+  /// Set every stored value to zero
   void zero() const
   {
     if( !m_isSplit )
@@ -432,10 +534,15 @@ public:
   }
 
   template< typename POLICY, bool ENABLE = !CONST_VALUES, std::enable_if_t< ENABLE, int > = 0 >
+  /// Set every stored value to zero, with the loop policy @p POLICY
   void zero() const
   { setValues< POLICY >( 0.0 ); }
 
   template< bool ENABLE = !CONST_VALUES, std::enable_if_t< ENABLE, int > = 0 >
+  /**
+   * @brief Set the values of a row to zero.
+   * @param row local row index
+   */
   GEOS_HOST_DEVICE void clearRow( localIndex const row ) const
   {
     AssemblyMatrixRowValues< real64 > const entries = getEntries( row );
@@ -445,6 +552,11 @@ public:
     }
   }
 
+  /**
+   * @brief Move the data to a memory space.
+   * @param space target memory space
+   * @param touch whether the data is marked as modified in that space
+   */
   void move( LvArray::MemorySpace const space, bool const touch = true ) const
   {
     if( !m_isSplit )
@@ -464,6 +576,7 @@ public:
    * @brief Copy the represented matrix into an owning CRS matrix.
    * @details This allocates temporary storage and is intended for diagnostics, output,
    *          and compatibility callbacks. Ordinary assembly does not call this method.
+   * @return a copy of the matrix in an owning CRS matrix
    */
   CRSMatrix< real64, globalIndex > exportCRS() const
   {
