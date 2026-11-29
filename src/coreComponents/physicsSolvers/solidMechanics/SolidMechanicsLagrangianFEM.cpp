@@ -20,6 +20,7 @@
 #define GEOS_DISPATCH_VEM /// enables VEM in FiniteElementDispatch
 
 #include "SolidMechanicsLagrangianFEM.hpp"
+#include <typeinfo>
 #include "common/AssemblyMatrixView.hpp"
 #include "linearAlgebra/AssemblyMatrix.hpp"
 #include "kernels/ImplicitSmallStrainNewmark.hpp"
@@ -1111,6 +1112,21 @@ void SolidMechanicsLagrangianFEM::setSparsityPattern( DomainPartition & domain,
   } );
 
   pattern.compress();
+}
+
+bool SolidMechanicsLagrangianFEM::setSparsityPatternOnDevice( DomainPartition & GEOS_UNUSED_PARAM( domain ),
+                                                              DofManager & dofManager,
+                                                              AssemblyMatrix & GEOS_UNUSED_PARAM( localMatrix ),
+                                                              DeviceSparsityPattern & pattern,
+                                                              ExtraSparsityEntries const & extra )
+{
+  // The derived solvers (contact, embedded fractures) add entries of their own.
+  if( typeid( *this ) != typeid( SolidMechanicsLagrangianFEM ) )
+  {
+    return false;
+  }
+  // The element-based pattern of the displacement field is the one of the kernels of setSparsityPattern().
+  return dofManager.setSparsityPatternDevice( pattern, extra.count, extra.fill );
 }
 
 void SolidMechanicsLagrangianFEM::computeRigidBodyModes( DomainPartition & domain ) const

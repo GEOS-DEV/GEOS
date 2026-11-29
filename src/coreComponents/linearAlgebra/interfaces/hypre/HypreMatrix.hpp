@@ -22,6 +22,7 @@
 
 #include "common/DataTypes.hpp"
 #include "common/AssemblyMatrixView.hpp"
+#include "linearAlgebra/DeviceSparsityPattern.hpp"
 #include "linearAlgebra/interfaces/hypre/HypreVector.hpp"
 #include "linearAlgebra/interfaces/hypre/HypreExport.hpp"
 #include "linearAlgebra/common/LinearOperator.hpp"
@@ -191,6 +192,14 @@ public:
    *          allocated once by HYPRE and remain the matrix's native DIAG/OFFD values.
    */
   void createFromSparsity( SparsityPattern< globalIndex > && pattern,
+                           localIndex const localColumns,
+                           MPI_Comm const & comm );
+
+  /**
+   * @brief Construct an assembled ParCSR matrix from a sparsity pattern that was built on the device.
+   * @details The structure is built with device kernels directly in HYPRE storage; nothing is staged on the host.
+   */
+  void createFromSparsity( DeviceSparsityPattern && pattern,
                            localIndex const localColumns,
                            MPI_Comm const & comm );
 
@@ -533,6 +542,12 @@ private:
    * @brief Perform a matrix matrix product with Parallel Matrix
    */
   void parCSRtoIJ( HYPRE_ParCSRMatrix const & parCSRMatrix );
+
+  /// Wait for all work that may still use the storage that createFromSparsity() replaces.
+  void retirePendingWork();
+
+  /// Finish and adopt a ParCSR matrix whose structure was built by createFromSparsity().
+  void adoptDirectParCSR( HYPRE_ParCSRMatrix const nativeMatrix );
 
   /**
    * Owning pointer to the underlying HYPRE_IJMatrix.

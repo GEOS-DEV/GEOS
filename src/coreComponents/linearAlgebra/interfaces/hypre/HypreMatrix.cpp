@@ -32,6 +32,7 @@
 #include "_hypre_parcsr_mv.h"
 
 #include <cstdlib>
+#include <functional>
 #include <cstring>
 #include <iomanip>
 #include <numeric>
@@ -238,28 +239,29 @@ void HypreMatrix::create( CRSMatrixView< real64 const, globalIndex const > const
   close();
 }
 
-void HypreMatrix::createFromSparsity( SparsityPattern< globalIndex > && pattern,
-                                      localIndex const localColumns,
-                                      MPI_Comm const & comm )
+namespace hypreDirectAssembly
 {
-  GEOS_MARK_FUNCTION;
-  GEOS_LAI_ASSERT( closed() );
-  GEOS_LAI_ASSERT( supportsDirectAssembly );
-  GEOS_LAI_ASSERT_GE( localColumns, 0 );
 
-  // The old IJ handle owns native storage and may still be referenced by pending
-  // solver work. Retire that work before parCSRtoIJ() eventually destroys it.
-  parallelDeviceSync();
-#if GEOS_USE_HYPRE_DEVICE == GEOS_USE_HYPRE_CUDA || GEOS_USE_HYPRE_DEVICE == GEOS_USE_HYPRE_HIP
-  forceHypreComputeStreamSync();
-  GEOS_HYPRE_CHECK_DEVICE_ERRORS( "before replacing the direct ParCSR matrix" );
-#endif
-
-  localIndex const localRows = pattern.numRows();
+/**
+ * @brief Build the structure of a ParCSR matrix from a compressed sparsity pattern with kernels in the HYPRE memory space.
+ * @param patternOffsets row offsets of the pattern (HYPRE memory space, length localRows + 1)
+ * @param patternColumns sorted unique global columns of every row (HYPRE memory space)
+ * @param patternNonZeros total number of entries
+ * @param retireOldStorage called once the structure is known, just before HYPRE allocates the new coefficients
+ * @return the new matrix, with initialized structure arrays and uninitialized coefficients
+ */
+HYPRE_ParCSRMatrix buildDirectParCSR( localIndex const * const patternOffsets,
+                                      globalIndex const * const patternColumns,
+                                      globalIndex const patternNonZeros,
+                                      localIndex const localRows,
+                                      globalIndex const globalColumns,
+                                      localIndex const localColumns,
+                                      MPI_Comm const & comm,
+                                      std::function< void() > const & retireOldStorage )
+{
   // HYPRE stores the local dimensions and CSR offsets in HYPRE_Int.
   LvArray::integerConversion< HYPRE_Int >( localRows );
   LvArray::integerConversion< HYPRE_Int >( localColumns );
-  globalIndex const globalColumns = pattern.numColumns();
   globalIndex const globalRows = MpiWrapper::sum( static_cast< globalIndex >( localRows ), comm );
   globalIndex const globalColumnCount = MpiWrapper::sum( static_cast< globalIndex >( localColumns ), comm );
   GEOS_LAI_ASSERT_EQ( globalColumns, globalColumnCount );
@@ -274,9 +276,6 @@ void HypreMatrix::createFromSparsity( SparsityPattern< globalIndex > && pattern,
   // pattern is moved to the device once and no host pass over the matrix entries is needed.
   // HYPRE allocates the coefficient arrays directly in its configured memory space below.
   GEOS_MARK_BEGIN( createFromSparsityStructure );
-  globalIndex const patternNonZeros = pattern.numNonZeros();
-  pattern.move( hypre::memorySpace, false );
-  auto const patternView = pattern.toViewConst();
   HYPRE_BigInt const endColumn = firstColumn + localColumns;
 
   // Per-row DIAG/OFFD sizes (the last entry stays zero so that a scan yields the totals).
@@ -300,8 +299,9 @@ void HypreMatrix::createFromSparsity( SparsityPattern< globalIndex > && pattern,
       offdOffsetsView[row] = 0;
       return;
     }
-    auto const columns = patternView.getColumns( row );
-    localIndex const rowSize = columns.size();
+    localIndex const rowBegin = patternOffsets[row];
+    localIndex const rowSize = patternOffsets[row + 1] - rowBegin;
+    globalIndex const * const columns = patternColumns + rowBegin;
     localIndex lo = 0;
     localIndex hi = rowSize;
     while( lo < hi )  // first column >= firstColumn
@@ -352,8 +352,9 @@ void HypreMatrix::createFromSparsity( SparsityPattern< globalIndex > && pattern,
     forAll< hypre::execPolicy >( localRows,
                                  [=] GEOS_HYPRE_DEVICE ( localIndex const row )
     {
-      auto const columns = patternView.getColumns( row );
-      localIndex const rowSize = columns.size();
+      localIndex const rowBegin = patternOffsets[row];
+      localIndex const rowSize = patternOffsets[row + 1] - rowBegin;
+      globalIndex const * const columns = patternColumns + rowBegin;
       HYPRE_Int out = offdOffsetsView[row];
       for( localIndex j = 0; j < rowSize; ++j )
       {
@@ -394,7 +395,7 @@ void HypreMatrix::createFromSparsity( SparsityPattern< globalIndex > && pattern,
 
   // All users of the old storage have completed. Retire it before allocating
   // coefficients for the new topology, rather than overlapping both value arrays.
-  reset();
+  retireOldStorage();
   HYPRE_ParCSRMatrix const nativeMatrix = hypre_ParCSRMatrixCreate( comm,
                                                                     globalRows,
                                                                     globalColumns,
@@ -423,8 +424,9 @@ void HypreMatrix::createFromSparsity( SparsityPattern< globalIndex > && pattern,
       return;
     }
 
-    auto const columns = patternView.getColumns( row );
-    localIndex const rowSize = columns.size();
+    localIndex const rowBegin = patternOffsets[row];
+    localIndex const rowSize = patternOffsets[row + 1] - rowBegin;
+    globalIndex const * const columns = patternColumns + rowBegin;
     HYPRE_BigInt const globalRow = firstRow + row;
     HYPRE_Int diagOut = diagOffsetsView[row];
     HYPRE_Int offdOut = offdOffsetsView[row];
@@ -482,9 +484,75 @@ void HypreMatrix::createFromSparsity( SparsityPattern< globalIndex > && pattern,
 #if GEOS_USE_HYPRE_DEVICE == GEOS_USE_HYPRE_CUDA || GEOS_USE_HYPRE_DEVICE == GEOS_USE_HYPRE_HIP
   copyOffdColumnMapToDevice( nativeMatrix );
 #endif
+  hypre_ParCSRMatrixGlobalNumRownnz( nativeMatrix ) = globalNonemptyRows;
+  return nativeMatrix;
+}
+
+} // namespace hypreDirectAssembly
+
+void HypreMatrix::retirePendingWork()
+{
+  // The old IJ handle owns native storage and may still be referenced by pending
+  // solver work. Retire that work before parCSRtoIJ() eventually destroys it.
+  parallelDeviceSync();
+#if GEOS_USE_HYPRE_DEVICE == GEOS_USE_HYPRE_CUDA || GEOS_USE_HYPRE_DEVICE == GEOS_USE_HYPRE_HIP
+  forceHypreComputeStreamSync();
+  GEOS_HYPRE_CHECK_DEVICE_ERRORS( "before replacing the direct ParCSR matrix" );
+#endif
+}
+
+void HypreMatrix::createFromSparsity( SparsityPattern< globalIndex > && pattern,
+                                      localIndex const localColumns,
+                                      MPI_Comm const & comm )
+{
+  GEOS_MARK_FUNCTION;
+  GEOS_LAI_ASSERT( closed() );
+  GEOS_LAI_ASSERT( supportsDirectAssembly );
+  GEOS_LAI_ASSERT_GE( localColumns, 0 );
+  retirePendingWork();
+
+  // The kernels read the compressed rows through raw offsets and columns.
+  pattern.compress();
+  localIndex const localRows = pattern.numRows();
+  globalIndex const globalColumns = pattern.numColumns();
+  globalIndex const patternNonZeros = pattern.numNonZeros();
+  pattern.move( hypre::memorySpace, false );
+  HYPRE_ParCSRMatrix const nativeMatrix =
+    hypreDirectAssembly::buildDirectParCSR( pattern.getOffsets(), pattern.getColumns(), patternNonZeros,
+                                            localRows, globalColumns, localColumns, comm, [this] { reset(); } );
+  adoptDirectParCSR( nativeMatrix );
+  // The native graph is independent of the input pattern. Complete the consuming
+  // handoff now, rather than retaining its index buffers until the caller returns.
+  pattern = SparsityPattern< globalIndex >{};
+}
+
+void HypreMatrix::createFromSparsity( DeviceSparsityPattern && pattern,
+                                      localIndex const localColumns,
+                                      MPI_Comm const & comm )
+{
+  GEOS_MARK_FUNCTION;
+  GEOS_LAI_ASSERT( closed() );
+  GEOS_LAI_ASSERT( supportsDirectAssembly );
+  GEOS_LAI_ASSERT_GE( localColumns, 0 );
+  retirePendingWork();
+
+  localIndex const localRows = pattern.numRows();
+  globalIndex const patternNonZeros = LvArray::integerConversion< globalIndex >( pattern.columns.size() );
+  pattern.offsets.move( hypre::memorySpace, false );
+  pattern.columns.move( hypre::memorySpace, false );
+  HYPRE_ParCSRMatrix const nativeMatrix =
+    hypreDirectAssembly::buildDirectParCSR( pattern.offsets.data(), pattern.columns.data(), patternNonZeros,
+                                            localRows, pattern.numColumns, localColumns, comm, [this] { reset(); } );
+  adoptDirectParCSR( nativeMatrix );
+  pattern = DeviceSparsityPattern{};
+}
+
+void HypreMatrix::adoptDirectParCSR( HYPRE_ParCSRMatrix const nativeMatrix )
+{
+  hypre_CSRMatrix * const diag = hypre_ParCSRMatrixDiag( nativeMatrix );
+  hypre_CSRMatrix * const offd = hypre_ParCSRMatrixOffd( nativeMatrix );
   GEOS_LAI_CHECK_ERROR( hypre_CSRMatrixSetRownnz( diag ) );
   GEOS_LAI_CHECK_ERROR( hypre_CSRMatrixSetRownnz( offd ) );
-  hypre_ParCSRMatrixGlobalNumRownnz( nativeMatrix ) = globalNonemptyRows;
   GEOS_LAI_CHECK_ERROR( hypre_ParCSRMatrixSetNumNonzeros( nativeMatrix ) );
   GEOS_LAI_CHECK_ERROR( hypre_ParCSRMatrixSetDNumNonzeros( nativeMatrix ) );
 
@@ -498,11 +566,9 @@ void HypreMatrix::createFromSparsity( SparsityPattern< globalIndex > && pattern,
   parCSRtoIJ( nativeMatrix );
   // parCSRtoIJ() wraps the preassembled object without converting its row structure.
   // The binary-search layout is valid for equal row/column partition starts.
-  m_nativeAssemblyRowsSorted = firstRow == firstColumn;
-  // The native graph is independent of the input pattern. Complete the consuming
-  // handoff now, rather than retaining its index buffers until the caller returns.
-  pattern = SparsityPattern< globalIndex >{};
+  m_nativeAssemblyRowsSorted = hypre_ParCSRMatrixFirstRowIndex( nativeMatrix ) == hypre_ParCSRMatrixFirstColDiag( nativeMatrix );
 }
+
 
 bool HypreMatrix::nativeAssemblyEnabled( bool const deviceSafe )
 {

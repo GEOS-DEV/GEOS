@@ -27,6 +27,7 @@
 #include "dataRepository/RestartFlags.hpp"
 #include "linearAlgebra/interfaces/InterfaceTypes.hpp"
 #include "linearAlgebra/AssemblyMatrix.hpp"
+#include "linearAlgebra/DeviceSparsityPattern.hpp"
 #include "linearAlgebra/utilities/LinearSolverResult.hpp"
 #include "linearAlgebra/DofManager.hpp"
 #include "mesh/MeshBody.hpp"
@@ -34,6 +35,7 @@
 #include "physicsSolvers/LinearSolverParameters.hpp"
 #include "physicsSolvers/SolverStatistics.hpp"
 
+#include <functional>
 #include <limits>
 
 namespace geos
@@ -428,6 +430,45 @@ public:
                       DofManager & dofManager,
                       AssemblyMatrix & localMatrix,
                       SparsityPattern< globalIndex > & pattern );
+
+  /// Entries that a solver adds to the sparsity pattern that its DofManager couplings define, such as well couplings.
+  struct ExtraSparsityEntries
+  {
+    /// Adds to the row lengths (incremented, not overwritten) the number of extra entries of every row.
+    std::function< void( arrayView1d< localIndex > const & ) > count;
+    /// Inserts the extra entries in a pattern that has room for the entries counted above.
+    std::function< void( SparsityPatternView< globalIndex > const & ) > fill;
+  };
+
+  /**
+   * @brief Build the sparsity pattern of the linear system matrix on the compute device.
+   * @param domain the domain containing the mesh and fields
+   * @param dofManager degree-of-freedom manager associated with the linear system
+   * @param localMatrix the system matrix
+   * @param pattern the device pattern, set only if the function returns true
+   * @param extra entries that the caller adds to the pattern of the DofManager couplings
+   * @return false if this solver does not build its pattern on the device; setSparsityPattern() is used then
+   * @details A solver opts in only when setSparsityPattern() would build exactly the pattern that the
+   *          DofManager couplings define, plus the extra entries. The base implementation does not opt in.
+   */
+  virtual bool
+  setSparsityPatternOnDevice( DomainPartition & domain,
+                              DofManager & dofManager,
+                              AssemblyMatrix & localMatrix,
+                              DeviceSparsityPattern & pattern,
+                              ExtraSparsityEntries const & extra = {} );
+
+  /// @return false if the environment variable GEOS_DEVICE_SPARSITY is 0, off or false
+  static bool deviceSparsityEnabled();
+
+  /// @return true if the environment variable GEOS_CHECK_DEVICE_SPARSITY is 1
+  static bool deviceSparsityCheckEnabled();
+
+  /// Debugging aid: stop unless the device pattern is identical to the host pattern.
+  void checkDeviceSparsityPattern( DomainPartition & domain,
+                                   DofManager & dofManager,
+                                   AssemblyMatrix & localMatrix,
+                                   DeviceSparsityPattern & devicePattern );
 
   /**
    * @brief Create a preconditioner for this solver's linear system.

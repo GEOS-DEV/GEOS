@@ -127,6 +127,13 @@ public:
                       AssemblyMatrix & localMatrix,
                       SparsityPattern< globalIndex > & pattern ) override;
 
+  virtual bool
+  setSparsityPatternOnDevice( DomainPartition & domain,
+                              DofManager & dofManager,
+                              AssemblyMatrix & localMatrix,
+                              DeviceSparsityPattern & pattern,
+                              ExtraSparsityEntries const & extra = {} ) override;
+
   virtual std::unique_ptr< PreconditionerBase< LAInterface > >
   createPreconditioner( DomainPartition & domain ) const override;
 

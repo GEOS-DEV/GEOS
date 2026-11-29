@@ -160,6 +160,26 @@ public:
     }
   }
 
+  /// The reservoir solver builds its pattern on the device, and the well couplings are merged in.
+  virtual bool setSparsityPatternOnDevice( DomainPartition & domain,
+                                           DofManager & dofManager,
+                                           AssemblyMatrix & localMatrix,
+                                           DeviceSparsityPattern & pattern,
+                                           typename Base::ExtraSparsityEntries const & extra = {} ) override
+  {
+    GEOS_UNUSED_VAR( extra );
+    typename Base::ExtraSparsityEntries wells;
+    wells.count = [&]( arrayView1d< localIndex > const & rowLengths )
+    {
+      addCouplingNumNonzeros( domain, dofManager, rowLengths );
+    };
+    wells.fill = [&]( SparsityPatternView< globalIndex > const & view )
+    {
+      addCouplingSparsityPattern( domain, dofManager, view );
+    };
+    return reservoirSolver()->setSparsityPatternOnDevice( domain, dofManager, localMatrix, pattern, wells );
+  }
+
   /**@}*/
 
   /**

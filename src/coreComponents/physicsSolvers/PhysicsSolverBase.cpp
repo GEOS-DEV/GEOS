@@ -37,6 +37,8 @@
 #endif
 
 #include <cmath>
+#include <cstdlib>
+#include <cstring>
 
 namespace geos
 {
@@ -1266,13 +1268,33 @@ void PhysicsSolverBase::setupSystem( DomainPartition & domain,
 
   if( setSparsity )
   {
-    SparsityPattern< globalIndex > pattern;
-    {
-      GEOS_MARK_SCOPE( setSparsityPatternHost );
-      setSparsityPattern( domain, dofManager, localMatrix, pattern );
-    }
     bool const deviceSafe = supportsNativeDeviceAssembly();
+    bool assimilated = false;
+    if( deviceSparsityEnabled() && AssemblyMatrix::nativeStorageEnabled( deviceSafe ) )
     {
+      DeviceSparsityPattern devicePattern;
+      bool built = false;
+      {
+        GEOS_MARK_SCOPE( setSparsityPatternDevice );
+        built = setSparsityPatternOnDevice( domain, dofManager, localMatrix, devicePattern );
+      }
+      if( built )
+      {
+        if( deviceSparsityCheckEnabled() )
+        {
+          checkDeviceSparsityPattern( domain, dofManager, localMatrix, devicePattern );
+        }
+        GEOS_MARK_SCOPE( assimilatePattern );
+        assimilated = localMatrix.assimilate( std::move( devicePattern ), deviceSafe );
+      }
+    }
+    if( !assimilated )
+    {
+      SparsityPattern< globalIndex > pattern;
+      {
+        GEOS_MARK_SCOPE( setSparsityPatternHost );
+        setSparsityPattern( domain, dofManager, localMatrix, pattern );
+      }
       GEOS_MARK_SCOPE( assimilatePattern );
       localMatrix.assimilate< parallelDevicePolicy<> >( std::move( pattern ), deviceSafe );
     }
@@ -1305,6 +1327,64 @@ void PhysicsSolverBase::setupSystem( DomainPartition & domain,
 
   solution.setName( this->getName() + "/solution" );
   solution.create( dofManager.numLocalDofs(), MPI_COMM_GEOS );
+}
+
+bool PhysicsSolverBase::setSparsityPatternOnDevice( DomainPartition & GEOS_UNUSED_PARAM( domain ),
+                                                    DofManager & GEOS_UNUSED_PARAM( dofManager ),
+                                                    AssemblyMatrix & GEOS_UNUSED_PARAM( localMatrix ),
+                                                    DeviceSparsityPattern & GEOS_UNUSED_PARAM( pattern ),
+                                                    ExtraSparsityEntries const & GEOS_UNUSED_PARAM( extra ) )
+{
+  return false;
+}
+
+bool PhysicsSolverBase::deviceSparsityEnabled()
+{
+  // GEOS_DEVICE_SPARSITY=0 builds every sparsity pattern with the host code. Read on every call so that tests can toggle it.
+  char const * const value = std::getenv( "GEOS_DEVICE_SPARSITY" );
+  return !( value != nullptr && ( std::strcmp( value, "0" ) == 0 || std::strcmp( value, "off" ) == 0 ||
+                                  std::strcmp( value, "false" ) == 0 ) );
+}
+
+bool PhysicsSolverBase::deviceSparsityCheckEnabled()
+{
+  char const * const value = std::getenv( "GEOS_CHECK_DEVICE_SPARSITY" );
+  return value != nullptr && std::strcmp( value, "1" ) == 0;
+}
+
+void PhysicsSolverBase::checkDeviceSparsityPattern( DomainPartition & domain,
+                                                    DofManager & dofManager,
+                                                    AssemblyMatrix & localMatrix,
+                                                    DeviceSparsityPattern & devicePattern )
+{
+  // Debugging aid: build the host pattern too and require the two to be identical.
+  SparsityPattern< globalIndex > hostPattern;
+  setSparsityPattern( domain, dofManager, localMatrix, hostPattern );
+  hostPattern.compress();
+  devicePattern.offsets.move( hostMemorySpace, false );
+  devicePattern.columns.move( hostMemorySpace, false );
+  GEOS_ERROR_IF_NE_MSG( hostPattern.numRows(), devicePattern.numRows(),
+                        GEOS_FMT( "{}: the device sparsity pattern has a different number of rows", getName() ) );
+  GEOS_ERROR_IF_NE_MSG( hostPattern.numNonZeros(), LvArray::integerConversion< localIndex >( devicePattern.columns.size() ),
+                        GEOS_FMT( "{}: the device sparsity pattern has a different number of entries", getName() ) );
+  localIndex numDifferentRows = 0;
+  for( localIndex row = 0; row < hostPattern.numRows(); ++row )
+  {
+    arraySlice1d< globalIndex const > const hostColumns = hostPattern.getColumns( row );
+    localIndex const first = devicePattern.offsets[row];
+    localIndex const size = devicePattern.offsets[row + 1] - first;
+    bool same = size == hostColumns.size();
+    for( localIndex j = 0; same && j < size; ++j )
+    {
+      same = hostColumns[j] == devicePattern.columns[first + j];
+    }
+    numDifferentRows += same ? 0 : 1;
+  }
+  GEOS_ERROR_IF_NE_MSG( numDifferentRows, 0,
+                        GEOS_FMT( "{}: the device sparsity pattern differs from the host pattern in some rows", getName() ) );
+  GEOS_LOG_RANK_0( GEOS_FMT( "{}: the device sparsity pattern matches the host pattern", getName() ) );
+  devicePattern.offsets.move( parallelDeviceMemorySpace, false );
+  devicePattern.columns.move( parallelDeviceMemorySpace, false );
 }
 
 void PhysicsSolverBase::setSparsityPattern( DomainPartition & GEOS_UNUSED_PARAM( domain ),

@@ -25,6 +25,8 @@
 #include "physicsSolvers/fluidFlow/CompositionalMultiphaseBase.hpp"
 #include "physicsSolvers/multiphysics/CompositionalMultiphaseReservoirAndWells.hpp"
 
+#include <typeinfo>
+
 namespace geos
 {
 
@@ -34,6 +36,21 @@ class MultiphasePoromechanics : public PoromechanicsSolver< FLOW_SOLVER, MECHANI
 public:
 
   using Base = PoromechanicsSolver< FLOW_SOLVER, MECHANICS_SOLVER >;
+
+  /// Builds the pattern from the DofManager couplings, on the device. Only this exact class opts in:
+  /// a derived solver may add entries of its own.
+  virtual bool setSparsityPatternOnDevice( DomainPartition & GEOS_UNUSED_PARAM( domain ),
+                                           DofManager & dofManager,
+                                           AssemblyMatrix & GEOS_UNUSED_PARAM( localMatrix ),
+                                           DeviceSparsityPattern & pattern,
+                                           typename Base::ExtraSparsityEntries const & extra = {} ) override
+  {
+    if( typeid( *this ) != typeid( MultiphasePoromechanics< FLOW_SOLVER, MECHANICS_SOLVER > ) )
+    {
+      return false;
+    }
+    return dofManager.setSparsityPatternDevice( pattern, extra.count, extra.fill );
+  }
   using Base::m_solvers;
   using Base::m_dofManager;
   using Base::m_localMatrix;

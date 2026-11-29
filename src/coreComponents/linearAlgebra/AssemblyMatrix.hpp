@@ -8,6 +8,7 @@
 #define GEOS_LINEARALGEBRA_ASSEMBLYMATRIX_HPP_
 
 #include "common/AssemblyMatrixView.hpp"
+#include "linearAlgebra/DeviceSparsityPattern.hpp"
 #include "linearAlgebra/interfaces/InterfaceTypes.hpp"
 
 #include <atomic>
@@ -90,11 +91,7 @@ public:
   template< typename POLICY >
   void assimilate( SparsityPattern< globalIndex > && pattern, bool const deviceSafe = true )
   {
-    // Every new pattern gets its own identity, so that value refreshes of the backend
-    // copy of the fallback are never applied across a pattern change.
-    static std::atomic< std::uint64_t > nextPatternId{ 1 };
-    m_patternId = nextPatternId++;
-    m_refreshedInPlace = false;
+    startNewPattern();
     if constexpr ( assemblyMatrixDetail::HasNativeAssembly< MATRIX >::value )
     {
       if( m_matrix != nullptr && nativeStorageEnabled( deviceSafe ) )
@@ -108,6 +105,32 @@ public:
     }
     m_native = false;
     m_fallback.template assimilate< POLICY >( std::move( pattern ) );
+  }
+
+  /**
+   * @brief Assimilate a sparsity pattern that was built on the device into native storage.
+   * @param pattern sparsity pattern, consumed if the call returns true
+   * @param deviceSafe whether every loop that writes this matrix uses a device policy
+   * @return false, with the pattern untouched, if the matrix would not be assembled into
+   *         native backend storage; the caller then builds a host pattern instead.
+   */
+  bool assimilate( DeviceSparsityPattern && pattern, bool const deviceSafe = true )
+  {
+    if constexpr ( assemblyMatrixDetail::HasNativeAssembly< MATRIX >::value )
+    {
+      if( m_matrix != nullptr && nativeStorageEnabled( deviceSafe ) )
+      {
+        startNewPattern();
+        closeNativeAssembly();
+        m_matrix->createFromSparsity( std::move( pattern ), m_localColumns, m_comm );
+        m_native = true;
+        m_fallback = CRSMatrix< real64, globalIndex >{};
+        return true;
+      }
+    }
+    GEOS_UNUSED_VAR( pattern );
+    GEOS_UNUSED_VAR( deviceSafe );
+    return false;
   }
 
   AssemblyMatrixView toView() const
@@ -253,6 +276,15 @@ public:
   }
 
 private:
+  /// Every new pattern gets its own identity, so that value refreshes of the backend
+  /// copy of the fallback are never applied across a pattern change.
+  void startNewPattern()
+  {
+    static std::atomic< std::uint64_t > nextPatternId{ 1 };
+    m_patternId = nextPatternId++;
+    m_refreshedInPlace = false;
+  }
+
   mutable CRSMatrix< real64, globalIndex > m_fallback;
   MATRIX * m_matrix = nullptr;
   localIndex m_localColumns = 0;

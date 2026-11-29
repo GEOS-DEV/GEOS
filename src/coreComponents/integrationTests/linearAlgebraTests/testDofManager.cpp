@@ -541,9 +541,48 @@ protected:
 
   void test( stdVector< FieldDesc > fields,
              stdMap< std::pair< string, string >, CouplingDesc > couplings = {} );
+
+  /// Whether the last call of test() built the pattern with the device builder
+  bool m_builtOnDevice = false;
+
+private:
+
+  /// Require the device pattern to be identical to the host pattern, if the device builder handles the couplings.
+  void compareWithDevicePattern();
 };
 
 TYPED_TEST_SUITE_P( DofManagerSparsityTest );
+
+template< typename LAI >
+void DofManagerSparsityTest< LAI >::compareWithDevicePattern()
+{
+  DeviceSparsityPattern devicePattern;
+  m_builtOnDevice = dofManager.setSparsityPatternDevice( devicePattern );
+  if( !m_builtOnDevice )
+  {
+    return;
+  }
+
+  SparsityPattern< globalIndex > hostPattern;
+  dofManager.setSparsityPattern( hostPattern );
+  hostPattern.compress();
+  devicePattern.offsets.move( hostMemorySpace, false );
+  devicePattern.columns.move( hostMemorySpace, false );
+
+  ASSERT_EQ( devicePattern.numRows(), hostPattern.numRows() );
+  ASSERT_EQ( devicePattern.numColumns, hostPattern.numColumns() );
+  ASSERT_EQ( LvArray::integerConversion< globalIndex >( devicePattern.columns.size() ), hostPattern.numNonZeros() );
+  for( localIndex row = 0; row < hostPattern.numRows(); ++row )
+  {
+    arraySlice1d< globalIndex const > const expected = hostPattern.getColumns( row );
+    localIndex const first = devicePattern.offsets[row];
+    ASSERT_EQ( devicePattern.offsets[row + 1] - first, expected.size() ) << "row " << row;
+    for( localIndex j = 0; j < expected.size(); ++j )
+    {
+      ASSERT_EQ( devicePattern.columns[first + j], expected[j] ) << "row " << row << ", entry " << j;
+    }
+  }
+}
 
 template< typename LAI >
 void DofManagerSparsityTest< LAI >::test( stdVector< FieldDesc > fields,
@@ -635,6 +674,8 @@ void DofManagerSparsityTest< LAI >::test( stdVector< FieldDesc > fields,
   pattern.set( 1.0 );
   patternExpected.set( 1.0 );
   compareMatrices( pattern, patternExpected, 0.0, 0.0 );
+
+  compareWithDevicePattern();
 }
 
 /**
@@ -681,6 +722,50 @@ TYPED_TEST_P( DofManagerSparsityTest, FEM_Full )
       3, makeSparsityFEM,
       { {"mesh", "Level0", {} } } }
   } );
+}
+
+/**
+ * @brief The device builder handles a finite element field and gives the host pattern.
+ */
+TYPED_TEST_P( DofManagerSparsityTest, FEM_Device )
+{
+  TestFixture::test( {
+    { "displacement",
+      FieldLocation::Node,
+      DofManager::Connector::Elem,
+      3, makeSparsityFEM,
+      { {"mesh", "Level0", {} } } }
+  } );
+  EXPECT_TRUE( TestFixture::m_builtOnDevice );
+}
+
+/**
+ * @brief The device builder merges its finite element blocks with the host blocks of a mixed system.
+ */
+TYPED_TEST_P( DofManagerSparsityTest, FEM_TPFA_Device )
+{
+  TestFixture::test( {
+    { "displacement",
+      FieldLocation::Node,
+      DofManager::Connector::Elem,
+      3, makeSparsityFEM,
+      { {"mesh", "Level0", {} } } },
+    { "pressure",
+      FieldLocation::Elem,
+      DofManager::Connector::Face,
+      2, makeSparsityTPFA,
+      { {"mesh", "Level0", {} } } }
+  },
+  {
+    {
+      { "displacement", "pressure" },
+      { DofManager::Connector::Elem,
+        makeSparsityFEM_FVM,
+        true,
+        { {"mesh", "Level0", {} } } }
+    }
+  } );
+  EXPECT_TRUE( TestFixture::m_builtOnDevice );
 }
 
 /**
@@ -826,6 +911,8 @@ REGISTER_TYPED_TEST_SUITE_P( DofManagerSparsityTest,
                              TPFA_Full,
                              TPFA_Partial,
                              FEM_Full,
+                             FEM_Device,
+                             FEM_TPFA_Device,
                              FEM_Partial,
                              Mass_Full,
                              Mass_Partial,
