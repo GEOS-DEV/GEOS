@@ -1257,16 +1257,25 @@ void PhysicsSolverBase::setupSystem( DomainPartition & domain,
 
   dofManager.setDomain( domain );
 
-  setupDofs( domain, dofManager );
-  dofManager.reorderByRank();
+  {
+    GEOS_MARK_SCOPE( setupDofsAndReorder );
+    setupDofs( domain, dofManager );
+    dofManager.reorderByRank();
+  }
   localMatrix.bind( m_matrix, dofManager.numLocalDofs(), MPI_COMM_GEOS );
 
   if( setSparsity )
   {
     SparsityPattern< globalIndex > pattern;
-    setSparsityPattern( domain, dofManager, localMatrix, pattern );
+    {
+      GEOS_MARK_SCOPE( setSparsityPatternHost );
+      setSparsityPattern( domain, dofManager, localMatrix, pattern );
+    }
     bool const deviceSafe = supportsNativeDeviceAssembly();
-    localMatrix.assimilate< parallelDevicePolicy<> >( std::move( pattern ), deviceSafe );
+    {
+      GEOS_MARK_SCOPE( assimilatePattern );
+      localMatrix.assimilate< parallelDevicePolicy<> >( std::move( pattern ), deviceSafe );
+    }
     if( getLogLevel() >= 1 )
     {
       // Which storage the matrix is assembled into, so that a silent fallback is visible.

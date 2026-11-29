@@ -1256,28 +1256,42 @@ void DofManager::setSparsityPattern( SparsityPattern< globalIndex > & pattern ) 
 
   // Step 1. Do a dry run of sparsity construction to get the total number of nonzeros in each row
   array1d< localIndex > rowSizes( numLocalRows );
-  for( integer blockRow = 0; blockRow < numFields; ++blockRow )
   {
-    for( integer blockCol = 0; blockCol < numFields; ++blockCol )
+    GEOS_MARK_SCOPE( dofSparsityCount );
+    for( integer blockRow = 0; blockRow < numFields; ++blockRow )
     {
-      countRowLengthsOneBlock( rowSizes, blockRow, blockCol );
+      for( integer blockCol = 0; blockCol < numFields; ++blockCol )
+      {
+        GEOS_MARK_SCOPE_STR( GEOS_FMT( "count block {}-{}", blockRow, blockCol ).c_str() );
+        countRowLengthsOneBlock( rowSizes, blockRow, blockCol );
+      }
     }
   }
 
   // Step 2. Allocate enough capacity for all nonzero entries in each row
-  pattern.resizeFromRowCapacities< parallelHostPolicy >( numLocalRows, numGlobalDofs(), rowSizes.data() );
+  {
+    GEOS_MARK_SCOPE( dofSparsityResize );
+    pattern.resizeFromRowCapacities< parallelHostPolicy >( numLocalRows, numGlobalDofs(), rowSizes.data() );
+  }
 
   // Step 3. Fill the sparsity block-by-block
-  for( integer blockRow = 0; blockRow < numFields; ++blockRow )
   {
-    for( integer blockCol = 0; blockCol < numFields; ++blockCol )
+    GEOS_MARK_SCOPE( dofSparsityFill );
+    for( integer blockRow = 0; blockRow < numFields; ++blockRow )
     {
-      setSparsityPatternOneBlock( pattern.toView(), blockRow, blockCol );
+      for( integer blockCol = 0; blockCol < numFields; ++blockCol )
+      {
+        GEOS_MARK_SCOPE_STR( GEOS_FMT( "fill block {}-{}", blockRow, blockCol ).c_str() );
+        setSparsityPatternOneBlock( pattern.toView(), blockRow, blockCol );
+      }
     }
   }
 
   // Step 4. Compress to remove unused space between rows
-  pattern.compress();
+  {
+    GEOS_MARK_SCOPE( dofSparsityCompress );
+    pattern.compress();
+  }
 }
 
 namespace

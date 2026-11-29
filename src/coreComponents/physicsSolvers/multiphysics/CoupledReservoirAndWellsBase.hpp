@@ -123,26 +123,41 @@ public:
   {
     // Set the reservoir sparsity pattern without reservoir-well coupling
     SparsityPattern< globalIndex > patternDiag;
-    reservoirSolver()->setSparsityPattern( domain, dofManager, localMatrix, patternDiag );
+    {
+      GEOS_MARK_SCOPE( reservoirSparsity );
+      reservoirSolver()->setSparsityPattern( domain, dofManager, localMatrix, patternDiag );
+    }
 
     // Get the original row lengths (diagonal blocks only)
     array1d< localIndex > rowLengths( patternDiag.numRows());
-    for( localIndex localRow = 0; localRow < patternDiag.numRows(); ++localRow )
     {
-      rowLengths[localRow] = patternDiag.numNonZeros( localRow );
+      GEOS_MARK_SCOPE( wellRowLengths );
+      for( localIndex localRow = 0; localRow < patternDiag.numRows(); ++localRow )
+      {
+        rowLengths[localRow] = patternDiag.numNonZeros( localRow );
+      }
+
+      // Add the number of nonzeros induced by coupling on perforations
+      addCouplingNumNonzeros( domain, dofManager, rowLengths.toView());
     }
 
-    // Add the number of nonzeros induced by coupling on perforations
-    addCouplingNumNonzeros( domain, dofManager, rowLengths.toView());
-
     // Create a new pattern with enough capacity for coupled matrix
-    pattern.resizeFromRowCapacities< parallelHostPolicy >( patternDiag.numRows(), patternDiag.numColumns(), rowLengths.data());
+    {
+      GEOS_MARK_SCOPE( wellPatternResize );
+      pattern.resizeFromRowCapacities< parallelHostPolicy >( patternDiag.numRows(), patternDiag.numColumns(), rowLengths.data());
+    }
 
     // Copy the original nonzeros
-    appendSparsityPattern( pattern, patternDiag );
+    {
+      GEOS_MARK_SCOPE( wellPatternCopy );
+      appendSparsityPattern( pattern, patternDiag );
+    }
 
     // Add the nonzeros from coupling
-    addCouplingSparsityPattern( domain, dofManager, pattern.toView());
+    {
+      GEOS_MARK_SCOPE( wellCouplingPattern );
+      addCouplingSparsityPattern( domain, dofManager, pattern.toView());
+    }
   }
 
   /**@}*/
