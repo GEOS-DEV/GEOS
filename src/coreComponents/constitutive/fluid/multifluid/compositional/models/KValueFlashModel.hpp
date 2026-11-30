@@ -289,12 +289,40 @@ KValueFlashModelUpdate< NUM_PHASE >::compute( ComponentProperties::KernelWrapper
         }
       }
 
+      // Smoothly clamp the vapour fraction to [0,1] and propagate the clamp derivative
+      // into the vapour fraction derivatives using the chain rule.
+      //
+      // The previous hard clamp (min/max) followed by zeroing the derivatives made the
+      // vapour fraction Jacobian discontinuous at phase appearance/disappearance. That
+      // discontinuity makes the Newton iteration oscillate across the phase boundary and
+      // forces repeated time-step cuts. A smooth clamp keeps both the value and its
+      // derivatives continuous, so the modelled output and its analytic derivatives stay
+      // consistent (finite-difference checks still hold).
+      real64 constexpr smoothClampDelta = 1.0e-10;
+      real64 clampDeriv = 1.0;
+      if( vapourFraction < 0.5 )
+      {
+        // smooth max(vapourFraction, 0)
+        real64 const s = LvArray::math::sqrt( vapourFraction * vapourFraction + smoothClampDelta * smoothClampDelta );
+        clampDeriv = 0.5 * ( 1.0 + vapourFraction / s );
+        vapourFraction = 0.5 * ( vapourFraction + s );
+      }
+      else
+      {
+        // smooth min(vapourFraction, 1) = 1 - max(1 - vapourFraction, 0)
+        real64 const oneMinusV = 1.0 - vapourFraction;
+        real64 const s = LvArray::math::sqrt( oneMinusV * oneMinusV + smoothClampDelta * smoothClampDelta );
+        clampDeriv = 0.5 * ( 1.0 + oneMinusV / s );
+        vapourFraction = 1.0 - 0.5 * ( oneMinusV + s );
+      }
+      for( integer idof = 0; idof < numDofs; ++idof )
+      {
+        phaseFraction.derivs( m_vapourIndex, idof ) *= clampDeriv;
+      }
+
+      // Set the single-phase composition explicitly when a phase is (numerically) absent
       if( vapourFraction < MultiFluidConstants::epsilon || 1.0-vapourFraction < MultiFluidConstants::epsilon )
       {
-        vapourFraction = LvArray::math::min( LvArray::math::max( vapourFraction, 0.0 ), 1.0 );
-        phaseFraction.value[m_vapourIndex] = vapourFraction;
-        LvArray::forValuesInSlice( phaseFraction.derivs[m_vapourIndex], setZero );
-
         integer const singlePhaseIndex = vapourFraction < MultiFluidConstants::epsilon ? m_liquidIndex : m_vapourIndex;
         LvArray::forValuesInSlice( phaseCompFraction.derivs[singlePhaseIndex], setZero );
         for( integer ic = 0; ic < m_numComponents; ++ic )
