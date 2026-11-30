@@ -63,7 +63,8 @@ public:
   virtual void computeLinf( localIndex const ei,
                             LinfStackVariables & stack ) const override
   {
-    real64 const massNormalizer = LvArray::math::max( m_minNormalizer, m_mass_n[ei] );
+    // the mass is not guaranteed to be positive (the porosity can be negative), hence the absolute value
+    real64 const massNormalizer = LvArray::math::max( m_minNormalizer, LvArray::math::abs( m_mass_n[ei] ) );
     real64 const valMass = LvArray::math::abs( m_localResidual[stack.localRow] ) / massNormalizer;
     if( valMass > stack.localValue[0] )
     {
@@ -75,7 +76,7 @@ public:
   virtual void computeL2( localIndex const ei,
                           L2StackVariables & stack ) const override
   {
-    real64 const massNormalizer = LvArray::math::max( m_minNormalizer, m_mass_n[ei] );
+    real64 const massNormalizer = LvArray::math::max( m_minNormalizer, LvArray::math::abs( m_mass_n[ei] ) );
     stack.localValue[0] += m_localResidual[stack.localRow] * m_localResidual[stack.localRow];
     stack.localNormalizer[0] += massNormalizer;
   }
@@ -121,7 +122,7 @@ public:
                                      real64 & massNormalizer,
                                      real64 & energyNormalizer ) const
   {
-    massNormalizer = LvArray::math::max( m_minNormalizer, m_mass_n[ei] );
+    massNormalizer = LvArray::math::max( m_minNormalizer, LvArray::math::abs( m_mass_n[ei] ) );
     energyNormalizer = LvArray::math::max( m_minNormalizer, LvArray::math::abs( m_energy_n[ei] ) ); // energy can be negative
   }
 
