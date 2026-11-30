@@ -1,0 +1,267 @@
+<?xml version="1.0" ?>
+
+<!-- ARMA HF benchmark HFB4a: Symmetric stress barriers
+     Physics only (solvers, materials, in-situ state, injection schedule, outputs).
+     Mesh, geometry sets, source scaling and events are in HFB4a_symmetric.xml / HFB4a_full.xml.
+     Benchmark axes: fracture plane at y = 0, z vertical. SI units throughout. -->
+<Problem>
+  <Solvers
+    gravityVector="{ 0.0, 0.0, 0.0 }">
+    <Hydrofracture
+      name="hydrofracture"
+      solidSolverName="lagsolve"
+      flowSolverName="SinglePhaseFlow"
+      surfaceGeneratorName="SurfaceGen"
+      logLevel="1"
+      targetRegions="{ Fracture }"
+      maxNumResolves="5">
+      <NonlinearSolverParameters
+        newtonTol="1.0e-5"
+        newtonMaxIter="20"
+        lineSearchAction="None"
+        maxTimeStepCuts="5"/>
+      <LinearSolverParameters
+        solverType="gmres"
+        preconditionerType="mgr"
+        krylovAdaptiveTol="1"/>
+    </Hydrofracture>
+
+    <SolidMechanicsLagrangianFEM
+      name="lagsolve"
+      discretization="FE1"
+      targetRegions="{ Domain, Fracture }"
+      contactRelationName="fractureContact"
+      contactPenaltyStiffness="1e+13"/>
+
+    <SinglePhaseFVM
+      name="SinglePhaseFlow"
+      discretization="singlePhaseTPFA"
+      targetRegions="{ Fracture }"/>
+
+    <SurfaceGenerator
+      name="SurfaceGen"
+      targetRegions="{ Domain }"
+      nodeBasedSIF="1"
+      initialRockToughness="1.2e6"
+      mpiCommOrder="1"/>
+  </Solvers>
+
+  <NumericalMethods>
+    <FiniteElements>
+      <FiniteElementSpace
+        name="FE1"
+        order="1"/>
+    </FiniteElements>
+
+    <FiniteVolume>
+      <!-- meanPermCoefficient < 1: numerical regularization, included in the sensitivity study;
+           see WORKFLOW.md section 3 (Transmissibility averaging) -->
+      <TwoPointFluxApproximation
+        name="singlePhaseTPFA"
+        meanPermCoefficient="0.8"/>
+    </FiniteVolume>
+  </NumericalMethods>
+
+  <ElementRegions>
+    <CellElementRegion
+      name="Domain"
+      cellBlocks="{ * }"
+      materialList="{ water, rock }"/>
+
+    <!-- defaultAperture: residual hydraulic aperture, numerical regularization included in the sensitivity
+         study; must equal the apertureTable value at 0. See WORKFLOW.md section 3 (Flow regularization) -->
+    <SurfaceElementRegion
+      name="Fracture"
+      defaultAperture="2e-06"
+      materialList="{ water, fractureFilling, fractureContact, hApertureModel }"/>
+  </ElementRegions>
+
+  <Constitutive>
+    <!-- Incompressible Newtonian fluid (compressibility 0) -->
+    <CompressibleSinglePhaseFluid
+      name="water"
+      defaultDensity="1000.0"
+      defaultViscosity="0.001"
+      referenceDensity="1000.0"
+      compressibility="0.0"
+      referenceViscosity="0.001"
+      viscosibility="0.0"/>
+
+    <ElasticIsotropic
+      name="rock"
+      defaultDensity="2700"
+      defaultYoungModulus="25.0e9"
+      defaultPoissonRatio="0.2"/>
+
+    <CompressibleSolidParallelPlatesPermeability
+      name="fractureFilling"
+      solidModelName="nullSolid"
+      porosityModelName="fracturePorosity"
+      permeabilityModelName="fracturePerm"/>
+
+    <NullModel
+      name="nullSolid"/>
+
+    <PressurePorosity
+      name="fracturePorosity"
+      defaultReferencePorosity="1.00"
+      referencePressure="0.0"
+      compressibility="0.0"/>
+
+    <ParallelPlatesPermeability
+      name="fracturePerm"/>
+
+    <FrictionlessContact
+      name="fractureContact"/>
+
+    <HydraulicApertureTable
+      name="hApertureModel"
+      apertureTableName="apertureTable"/>
+  </Constitutive>
+
+  <Functions>
+    <!-- Normalized total injection rate Q(t) [m3/s] (registry injection_schedule), used by the symmetric
+         and full decks: their SourceFlux scale = -rho / symmetry factor -->
+    <TableFunction
+      name="injectionRate"
+      inputVarNames="{ time }"
+      coordinates="{ 0.0, 1200.0 }"
+      values="{ 0.002, 0.002 }"
+      interpolation="lower"/>
+
+    <!-- Hydraulic vs. mechanical aperture. The value at zero mechanical aperture must equal defaultAperture
+         above; the slope for negative (interpenetrating) apertures must be smaller than for positive ones -->
+    <TableFunction
+      name="apertureTable"
+      coordinates="{ -2e-05, 0.0 }"
+      values="{ 2e-07, 2e-06 }"/>
+  </Functions>
+
+  <FieldSpecifications>
+    <FieldSpecification
+      name="separableFace"
+      initialCondition="1"
+      setNames="{ core }"
+      objectPath="faceManager"
+      fieldName="isFaceSeparable"
+      scale="1"/>
+
+    <FieldSpecification
+      name="initialFracture"
+      initialCondition="1"
+      setNames="{ fracture }"
+      objectPath="faceManager"
+      fieldName="ruptureState"
+      scale="1"/>
+
+    <!-- In-situ stresses -->
+    <FieldSpecification
+      name="sigma_xx"
+      initialCondition="1"
+      setNames="{ all }"
+      objectPath="ElementRegions/Domain"
+      fieldName="rock_stress"
+      component="0"
+      scale="-27.0e6"/>
+
+    <FieldSpecification
+      name="sigma_zz"
+      initialCondition="1"
+      setNames="{ all }"
+      objectPath="ElementRegions/Domain"
+      fieldName="rock_stress"
+      component="2"
+      scale="-31.0e6"/>
+
+    <FieldSpecification
+      name="sigma_yy_upper"
+      initialCondition="1"
+      setNames="{ layer_upper }"
+      objectPath="ElementRegions/Domain"
+      fieldName="rock_stress"
+      component="1"
+      scale="-10.7e6"/>
+
+    <FieldSpecification
+      name="sigma_yy_payzone"
+      initialCondition="1"
+      setNames="{ layer_payzone }"
+      objectPath="ElementRegions/Domain"
+      fieldName="rock_stress"
+      component="1"
+      scale="-10.0e6"/>
+
+    <FieldSpecification
+      name="sigma_yy_lower"
+      initialCondition="1"
+      setNames="{ layer_lower }"
+      objectPath="ElementRegions/Domain"
+      fieldName="rock_stress"
+      component="1"
+      scale="-10.7e6"/>
+
+    <!-- Normal displacement fixed on all outer faces, in both the symmetric and full decks (in the symmetric
+         deck these include the symmetry planes) -->
+    <FieldSpecification
+      name="xConstraint"
+      objectPath="nodeManager"
+      fieldName="totalDisplacement"
+      component="0"
+      scale="0.0"
+      setNames="{ xneg, xpos }"/>
+
+    <FieldSpecification
+      name="yConstraint"
+      objectPath="nodeManager"
+      fieldName="totalDisplacement"
+      component="1"
+      scale="0.0"
+      setNames="{ yneg, ypos }"/>
+
+    <FieldSpecification
+      name="zConstraint"
+      objectPath="nodeManager"
+      fieldName="totalDisplacement"
+      component="2"
+      scale="0.0"
+      setNames="{ zneg, zpos }"/>
+  </FieldSpecifications>
+
+  <Tasks>
+    <PackCollection
+      name="apertureCollection"
+      objectPath="ElementRegions/Fracture/FractureSubRegion"
+      fieldName="elementAperture"/>
+
+    <PackCollection
+      name="pressureCollection"
+      objectPath="ElementRegions/Fracture/FractureSubRegion"
+      fieldName="pressure"/>
+
+    <PackCollection
+      name="areaCollection"
+      objectPath="ElementRegions/Fracture/FractureSubRegion"
+      fieldName="elementArea"/>
+
+    <PackCollection
+      name="hydraulicApertureCollection"
+      objectPath="ElementRegions/Fracture/FractureSubRegion"
+      fieldName="hydraulicAperture"/>
+  </Tasks>
+
+  <Outputs>
+    <TimeHistory
+      name="fractureFieldsOutput"
+      sources="{ /Tasks/apertureCollection, /Tasks/pressureCollection, /Tasks/areaCollection, /Tasks/hydraulicApertureCollection }"
+      filename="fracture_fields"/>
+
+    <VTK
+      name="vtkOutput"
+      plotFileRoot="vtkOutput"
+      outputRegionType="surface"
+      plotLevel="2"/>
+
+    <Restart
+      name="restartOutput"/>
+  </Outputs>
+</Problem>

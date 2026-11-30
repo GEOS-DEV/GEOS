@@ -1,0 +1,6 @@
+{
+  "tolerance": 0.02,
+  "metric_times_s": [900, 2700, 5400],
+  "primary_metrics": ["fracture_volume", "opening_P01", "pressure_P01", "radius"],
+  "smoke": {"mesh": 2, "dt": 2, "max_time_s": 600}
+}

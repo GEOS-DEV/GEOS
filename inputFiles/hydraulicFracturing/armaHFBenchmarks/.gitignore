@@ -1,0 +1,15 @@
+# Run outputs and results are never committed; this also allows using this folder as the workspace.
+runs/
+results/
+*.hdf5
+*.vtu
+*.vtm
+*.pvd
+vtkOutput/
+restart*/
+*.restart*
+geos.log
+run_info.json
+metadata_team.json
+__pycache__/
+*.pyc

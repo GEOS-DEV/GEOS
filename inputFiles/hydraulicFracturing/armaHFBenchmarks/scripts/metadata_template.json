@@ -1,0 +1,10 @@
+{
+  "_instructions": "Copy to $ARMA_HF_WORKDIR/results/metadata_team.json and fill in. Keys starting with '_' are ignored. Run-specific fields (version, wall time, mesh, steps, unknowns) are filled by convertHDF5ToJSON.py.",
+  "code_name": "GEOS",
+  "code_availability": "open-source",
+  "modeler": "No information",
+  "hardware": "No information",
+  "code_documentation_url": "https://geosx-geosx.readthedocs-hosted.com/",
+  "input_file_url": "https://github.com/GEOS-DEV/GEOS/tree/develop/inputFiles/hydraulicFracturing/armaHFBenchmarks",
+  "comments": ""
+}

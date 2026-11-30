@@ -1,0 +1,156 @@
+<?xml version="1.0" ?>
+
+<!-- ARMA HF benchmark HFB1b, full deck: full domain (symmetry factor 1).
+     Baseline mesh: refined in-plane zone of 0.25 m x 0.25 m elements.
+     Sensitivity setups are generated from this file by scripts/runSensitivity.py. -->
+<Problem>
+  <Included>
+    <File
+      name="./HFB1b_base.xml"/>
+  </Included>
+
+  <!-- Mesh: a uniform refined zone (Box core) that must contain the whole fracture. Outside it, the
+       element size doubles from block to block (4 elements in each block) towards the far field; the
+       number of doubling blocks can be customized. Both the mesh refinement (MESH_LEVELS) and the
+       number of doubling blocks (FAR_FIELD_DOUBLINGS) are part of the sensitivity study. The mesh
+       scheme is free to change. Details: WORKFLOW.md section 3 (Mesh). -->
+  <Mesh>
+    <InternalMesh
+      name="mesh"
+      elementTypes="{ C3D8 }"
+      xCoords="{ -40.0, -24.0, -16.0, -12.0, -10.0, 10.0, 12.0, 16.0, 24.0, 40.0 }"
+      yCoords="{ -31.0, -15.0, -7.0, -3.0, -1.0, 1.0, 3.0, 7.0, 15.0, 31.0 }"
+      zCoords="{ -40.0, -24.0, -16.0, -12.0, -10.0, 10.0, 12.0, 16.0, 24.0, 40.0 }"
+      nx="{ 4, 4, 4, 4, 80, 4, 4, 4, 4 }"
+      ny="{ 4, 4, 4, 4, 8, 4, 4, 4, 4 }"
+      nz="{ 4, 4, 4, 4, 80, 4, 4, 4, 4 }"
+      cellBlockNames="{ cb }"/>
+  </Mesh>
+
+  <Geometry>
+    <!-- Seed crack: 2 elements in each in-plane direction -->
+    <Box
+      name="fracture"
+      xMin="{ -0.50025, -0.00025, -0.50025 }"
+      xMax="{ 0.50025, 0.00025, 0.50025 }"/>
+
+    <!-- Injection elements: 1 element in each in-plane direction -->
+    <Box
+      name="source"
+      xMin="{ -0.25025, -0.00025, -0.25025 }"
+      xMax="{ 0.25025, 0.00025, 0.25025 }"/>
+
+    <!-- Separable plane at y = 0, limited to the refined zone -->
+    <Box
+      name="core"
+      xMin="{ -10.00025, -0.00025, -10.00025 }"
+      xMax="{ 10.00025, 0.00025, 10.00025 }"/>
+  </Geometry>
+
+  <FieldSpecifications>
+    <!-- Mass rate = -rho * Q(t) / symmetry factor (1) -->
+    <SourceFlux
+      name="injection"
+      objectPath="ElementRegions/Fracture"
+      functionName="injectionRate"
+      scale="-1000.0"
+      setNames="{ source }"/>
+  </FieldSpecifications>
+
+  <!-- maxTime slightly past the end so that the final state is collected at the start of a last cycle -->
+  <Events
+    maxTime="5400.001">
+    <SoloEvent
+      name="preFracture"
+      target="/Solvers/SurfaceGen"/>
+
+    <!-- Fracture fields at every registry history time -->
+    <PeriodicEvent
+      name="apertureCollectionEvent"
+      timeFrequency="30.0"
+      targetExactTimestep="1"
+      target="/Tasks/apertureCollection"/>
+
+    <PeriodicEvent
+      name="pressureCollectionEvent"
+      timeFrequency="30.0"
+      targetExactTimestep="1"
+      target="/Tasks/pressureCollection"/>
+
+    <PeriodicEvent
+      name="areaCollectionEvent"
+      timeFrequency="30.0"
+      targetExactTimestep="1"
+      target="/Tasks/areaCollection"/>
+
+    <PeriodicEvent
+      name="hydraulicApertureCollectionEvent"
+      timeFrequency="30.0"
+      targetExactTimestep="1"
+      target="/Tasks/hydraulicApertureCollection"/>
+
+    <PeriodicEvent
+      name="fractureFieldsOutputEvent"
+      timeFrequency="30.0"
+      targetExactTimestep="1"
+      target="/Outputs/fractureFieldsOutput"/>
+
+    <!-- Visualization only: fracture surface at every 4th history time (4 x the fracture_fields
+         frequency, so no extra time-step cuts) -->
+    <PeriodicEvent
+      name="vtkOutputEvent"
+      timeFrequency="120.0"
+      targetExactTimestep="1"
+      target="/Outputs/vtkOutput"/>
+
+    <!-- Restart files -->
+    <PeriodicEvent
+      name="restartOutputEvent"
+      timeFrequency="1350.0"
+      targetExactTimestep="0"
+      target="/Outputs/restartOutput"/>
+
+    <!-- Time-step schedule (forceDt values are scaled by runSensitivity.py for timestep sensitivity study). -->
+    <PeriodicEvent
+      name="solverApplications0"
+      beginTime="0.0"
+      endTime="0.125"
+      forceDt="0.0625"
+      target="/Solvers/hydrofracture"/>
+
+    <PeriodicEvent
+      name="solverApplications1"
+      beginTime="0.125"
+      endTime="0.375"
+      forceDt="0.125"
+      target="/Solvers/hydrofracture"/>
+
+    <PeriodicEvent
+      name="solverApplications2"
+      beginTime="0.375"
+      endTime="0.875"
+      forceDt="0.25"
+      target="/Solvers/hydrofracture"/>
+
+    <PeriodicEvent
+      name="solverApplications3"
+      beginTime="0.875"
+      endTime="30.0"
+      forceDt="0.5"
+      target="/Solvers/hydrofracture"/>
+
+    <PeriodicEvent
+      name="solverApplications4"
+      beginTime="30.0"
+      endTime="600.0"
+      forceDt="5.0"
+      target="/Solvers/hydrofracture"/>
+
+    <PeriodicEvent
+      name="solverApplications5"
+      beginTime="600.0"
+      endTime="5400.0"
+      forceDt="15.0"
+      target="/Solvers/hydrofracture"/>
+  </Events>
+</Problem>

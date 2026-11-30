@@ -1,0 +1,225 @@
+<?xml version="1.0" ?>
+
+<!-- ARMA HF benchmark HFB3: layered mode I toughness. Every component K_IC_ij of the elements of each
+     layer is set (SurfaceGenerator initialRockToughness="-1" in HFB3_base.xml). Included by
+     HFB3_symmetric.xml and HFB3_full.xml. -->
+<Problem>
+  <FieldSpecifications>
+    <!-- Layered mode I toughness: all K_IC_ij components of the elements of each layer -->
+    <FieldSpecification
+      name="KIC_00_upper"
+      initialCondition="1"
+      setNames="{ layer_upper }"
+      objectPath="ElementRegions/Domain"
+      fieldName="K_IC_00"
+      scale="6.0e6"/>
+
+    <FieldSpecification
+      name="KIC_01_upper"
+      initialCondition="1"
+      setNames="{ layer_upper }"
+      objectPath="ElementRegions/Domain"
+      fieldName="K_IC_01"
+      scale="6.0e6"/>
+
+    <FieldSpecification
+      name="KIC_02_upper"
+      initialCondition="1"
+      setNames="{ layer_upper }"
+      objectPath="ElementRegions/Domain"
+      fieldName="K_IC_02"
+      scale="6.0e6"/>
+
+    <FieldSpecification
+      name="KIC_10_upper"
+      initialCondition="1"
+      setNames="{ layer_upper }"
+      objectPath="ElementRegions/Domain"
+      fieldName="K_IC_10"
+      scale="6.0e6"/>
+
+    <FieldSpecification
+      name="KIC_11_upper"
+      initialCondition="1"
+      setNames="{ layer_upper }"
+      objectPath="ElementRegions/Domain"
+      fieldName="K_IC_11"
+      scale="6.0e6"/>
+
+    <FieldSpecification
+      name="KIC_12_upper"
+      initialCondition="1"
+      setNames="{ layer_upper }"
+      objectPath="ElementRegions/Domain"
+      fieldName="K_IC_12"
+      scale="6.0e6"/>
+
+    <FieldSpecification
+      name="KIC_20_upper"
+      initialCondition="1"
+      setNames="{ layer_upper }"
+      objectPath="ElementRegions/Domain"
+      fieldName="K_IC_20"
+      scale="6.0e6"/>
+
+    <FieldSpecification
+      name="KIC_21_upper"
+      initialCondition="1"
+      setNames="{ layer_upper }"
+      objectPath="ElementRegions/Domain"
+      fieldName="K_IC_21"
+      scale="6.0e6"/>
+
+    <FieldSpecification
+      name="KIC_22_upper"
+      initialCondition="1"
+      setNames="{ layer_upper }"
+      objectPath="ElementRegions/Domain"
+      fieldName="K_IC_22"
+      scale="6.0e6"/>
+
+    <FieldSpecification
+      name="KIC_00_payzone"
+      initialCondition="1"
+      setNames="{ layer_payzone }"
+      objectPath="ElementRegions/Domain"
+      fieldName="K_IC_00"
+      scale="1.2e6"/>
+
+    <FieldSpecification
+      name="KIC_01_payzone"
+      initialCondition="1"
+      setNames="{ layer_payzone }"
+      objectPath="ElementRegions/Domain"
+      fieldName="K_IC_01"
+      scale="1.2e6"/>
+
+    <FieldSpecification
+      name="KIC_02_payzone"
+      initialCondition="1"
+      setNames="{ layer_payzone }"
+      objectPath="ElementRegions/Domain"
+      fieldName="K_IC_02"
+      scale="1.2e6"/>
+
+    <FieldSpecification
+      name="KIC_10_payzone"
+      initialCondition="1"
+      setNames="{ layer_payzone }"
+      objectPath="ElementRegions/Domain"
+      fieldName="K_IC_10"
+      scale="1.2e6"/>
+
+    <FieldSpecification
+      name="KIC_11_payzone"
+      initialCondition="1"
+      setNames="{ layer_payzone }"
+      objectPath="ElementRegions/Domain"
+      fieldName="K_IC_11"
+      scale="1.2e6"/>
+
+    <FieldSpecification
+      name="KIC_12_payzone"
+      initialCondition="1"
+      setNames="{ layer_payzone }"
+      objectPath="ElementRegions/Domain"
+      fieldName="K_IC_12"
+      scale="1.2e6"/>
+
+    <FieldSpecification
+      name="KIC_20_payzone"
+      initialCondition="1"
+      setNames="{ layer_payzone }"
+      objectPath="ElementRegions/Domain"
+      fieldName="K_IC_20"
+      scale="1.2e6"/>
+
+    <FieldSpecification
+      name="KIC_21_payzone"
+      initialCondition="1"
+      setNames="{ layer_payzone }"
+      objectPath="ElementRegions/Domain"
+      fieldName="K_IC_21"
+      scale="1.2e6"/>
+
+    <FieldSpecification
+      name="KIC_22_payzone"
+      initialCondition="1"
+      setNames="{ layer_payzone }"
+      objectPath="ElementRegions/Domain"
+      fieldName="K_IC_22"
+      scale="1.2e6"/>
+
+    <FieldSpecification
+      name="KIC_00_lower"
+      initialCondition="1"
+      setNames="{ layer_lower }"
+      objectPath="ElementRegions/Domain"
+      fieldName="K_IC_00"
+      scale="6.0e6"/>
+
+    <FieldSpecification
+      name="KIC_01_lower"
+      initialCondition="1"
+      setNames="{ layer_lower }"
+      objectPath="ElementRegions/Domain"
+      fieldName="K_IC_01"
+      scale="6.0e6"/>
+
+    <FieldSpecification
+      name="KIC_02_lower"
+      initialCondition="1"
+      setNames="{ layer_lower }"
+      objectPath="ElementRegions/Domain"
+      fieldName="K_IC_02"
+      scale="6.0e6"/>
+
+    <FieldSpecification
+      name="KIC_10_lower"
+      initialCondition="1"
+      setNames="{ layer_lower }"
+      objectPath="ElementRegions/Domain"
+      fieldName="K_IC_10"
+      scale="6.0e6"/>
+
+    <FieldSpecification
+      name="KIC_11_lower"
+      initialCondition="1"
+      setNames="{ layer_lower }"
+      objectPath="ElementRegions/Domain"
+      fieldName="K_IC_11"
+      scale="6.0e6"/>
+
+    <FieldSpecification
+      name="KIC_12_lower"
+      initialCondition="1"
+      setNames="{ layer_lower }"
+      objectPath="ElementRegions/Domain"
+      fieldName="K_IC_12"
+      scale="6.0e6"/>
+
+    <FieldSpecification
+      name="KIC_20_lower"
+      initialCondition="1"
+      setNames="{ layer_lower }"
+      objectPath="ElementRegions/Domain"
+      fieldName="K_IC_20"
+      scale="6.0e6"/>
+
+    <FieldSpecification
+      name="KIC_21_lower"
+      initialCondition="1"
+      setNames="{ layer_lower }"
+      objectPath="ElementRegions/Domain"
+      fieldName="K_IC_21"
+      scale="6.0e6"/>
+
+    <FieldSpecification
+      name="KIC_22_lower"
+      initialCondition="1"
+      setNames="{ layer_lower }"
+      objectPath="ElementRegions/Domain"
+      fieldName="K_IC_22"
+      scale="6.0e6"/>
+  </FieldSpecifications>
+</Problem>
