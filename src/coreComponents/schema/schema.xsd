@@ -7253,6 +7253,8 @@ Information output from lower logLevels is added with the desired log level
 		<xsd:attribute name="defaultPorosityTEC" type="real64" default="0" />
 		<!--defaultReferencePorosity => The default porosity value of the rock at the reference pressure-->
 		<xsd:attribute name="defaultReferencePorosity" type="real64" use="required" />
+		<!--minimumPorosity => Lower bound of the porosity. The default value 0 means no bound: the simulation then stops with an error if the porosity is negative in a converged state. A positive value bounds the porosity from below (the derivatives of the porosity vanish where the bound is active).-->
+		<xsd:attribute name="minimumPorosity" type="real64" default="0" />
 		<!--useUniaxialFixedStress => Flag enabling uniaxial approximation in fixed stress update-->
 		<xsd:attribute name="useUniaxialFixedStress" type="integer" default="0" />
 		<!--name => A name is required for any non-unique nodes-->

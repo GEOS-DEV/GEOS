@@ -20,6 +20,17 @@ volumetric strain :math:`\epsilon_{v,\,ref}`. Additionally, :math:`\alpha` is th
 :math:`T_{ref}` is the reference temperature and :math:`\beta_{\phi} = \beta_s ( \alpha - \phi_{ref} )`, where :math:`{\beta_s}` is the solid matrix thermal expansion coefficient.
 
 
+The linear update does not keep the porosity positive. If the rock is compacted by more than its porosity (for example
+a soft skeleton with incompressible grains in a cell of very low porosity), the update gives a negative porosity, that is a negative pore volume.
+By default, the simulation stops with an error at the end of the time step in which the porosity is negative in a converged state.
+The error message tells where the porosity is negative. The data must then be checked: the stiffness of a cell should be consistent with its porosity.
+
+To continue the simulation, the attribute ``minimumPorosity`` bounds the porosity from below, for example ``minimumPorosity="1e-6"``.
+Where the bound is active, the derivatives of the porosity vanish and the porosity stays at the bound.
+The bound changes the solution in these cells, and the Newton convergence in these cells is slower than without the bound.
+A bound of exactly zero is not accepted as a useful bound: the value 0 (default) means no bound.
+
+
 Parameters
 ======================
 

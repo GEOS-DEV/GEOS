@@ -1,5 +1,6 @@
 # Specify list of tests
 set( gtest_geosx_tests
+     testBiotPorosity.cpp
      testBrineSalinity.cpp
      testCO2SpycherPruessModels.cpp
      testCO2BrinePVTModels.cpp

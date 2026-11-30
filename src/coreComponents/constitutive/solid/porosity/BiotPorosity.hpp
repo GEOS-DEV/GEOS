@@ -59,7 +59,8 @@ public:
                        arrayView1d< real64 > const & bulkModulus,
                        arrayView1d< real64 > const & shearModulus,
                        arrayView1d< real64 > const & grainBulkModulus,
-                       integer const useUniaxialFixedStress ): PorosityBaseUpdates( newPorosity,
+                       integer const useUniaxialFixedStress,
+                       real64 const minimumPorosity ): PorosityBaseUpdates( newPorosity,
                                                                                     porosity_n,
                                                                                     dPorosity_dPressure,
                                                                                     dPorosity_dTemperature,
@@ -72,7 +73,8 @@ public:
     m_shearModulus( shearModulus ),
     m_meanTotalStressIncrement_k( meanTotalStressIncrement_k ),
     m_averageMeanTotalStressIncrement_k( averageMeanTotalStressIncrement_k ),
-    m_useUniaxialFixedStress( useUniaxialFixedStress )
+    m_useUniaxialFixedStress( useUniaxialFixedStress ),
+    m_minimumPorosity( minimumPorosity )
   {}
 
   GEOS_HOST_DEVICE
@@ -97,14 +99,23 @@ public:
     real64 const biotSkeletonModulusInverse = (m_biotCoefficient[k] - m_referencePorosity[k]) / m_grainBulkModulus[k];
     real64 const porosityThermalExpansion = 3 * m_thermalExpansionCoefficient[k] * ( m_biotCoefficient[k] - m_referencePorosity[k] );
 
-    real64 const porosity = m_porosity_n[k][q]
-                            + m_biotCoefficient[k] * LvArray::tensorOps::symTrace< 3 >( strainIncrement )
-                            + biotSkeletonModulusInverse * deltaPressure
-                            - porosityThermalExpansion * deltaTemperature;
+    real64 porosity = m_porosity_n[k][q]
+                      + m_biotCoefficient[k] * LvArray::tensorOps::symTrace< 3 >( strainIncrement )
+                      + biotSkeletonModulusInverse * deltaPressure
+                      - porosityThermalExpansion * deltaTemperature;
 
     dPorosity_dVolStrain = m_biotCoefficient[k];
     dPorosity_dPressure = biotSkeletonModulusInverse;
     dPorosity_dTemperature = -porosityThermalExpansion;
+
+    // lower bound (optional): the derivatives vanish where the bound is active
+    if( m_minimumPorosity > 0.0 && porosity < m_minimumPorosity )
+    {
+      porosity = m_minimumPorosity;
+      dPorosity_dVolStrain = 0.0;
+      dPorosity_dPressure = 0.0;
+      dPorosity_dTemperature = 0.0;
+    }
 
     m_newPorosity[k][q] = porosity;
     m_dPorosity_dPressure[k][q] = dPorosity_dPressure;
@@ -153,6 +164,14 @@ public:
                 + fixedStressTemperatureCoefficient * ( temperature - temperature_k ); // fixed-stress temperature term
     dPorosity_dPressure += fixedStressPressureCoefficient;
     dPorosity_dTemperature += fixedStressTemperatureCoefficient;
+
+    // lower bound (optional): the derivatives vanish where the bound is active
+    if( m_minimumPorosity > 0.0 && porosity < m_minimumPorosity )
+    {
+      porosity = m_minimumPorosity;
+      dPorosity_dPressure = 0.0;
+      dPorosity_dTemperature = 0.0;
+    }
   }
 
   // this function is used in flow solver
@@ -235,6 +254,9 @@ protected:
 
   /// Flag enabling uniaxial approximation in fixed stress update
   integer m_useUniaxialFixedStress;
+
+  /// Lower bound of the porosity (the bound is not applied if this value is not positive)
+  real64 m_minimumPorosity;
 };
 
 class BiotPorosity : public PorosityBase
@@ -265,6 +287,8 @@ public:
     static constexpr char const *useUniaxialFixedStressString() { return "useUniaxialFixedStress"; }
 
     static constexpr char const *defaultBiotCoefficientString() { return "defaultBiotCoefficient"; }
+
+    static constexpr char const *minimumPorosityString() { return "minimumPorosity"; }
   };
 
   virtual void initializeState() const override final;
@@ -316,7 +340,8 @@ public:
                           m_bulkModulus,
                           m_shearModulus,
                           m_grainBulkModulus,
-                          m_useUniaxialFixedStress );
+                          m_useUniaxialFixedStress,
+                          m_minimumPorosity );
   }
 
 protected:
@@ -354,6 +379,9 @@ protected:
 
   /// Flag enabling uniaxial approximation in fixed stress update
   integer m_useUniaxialFixedStress;
+
+  /// Lower bound of the porosity (read from XML)
+  real64 m_minimumPorosity;
 };
 
 }   /* namespace constitutive */
