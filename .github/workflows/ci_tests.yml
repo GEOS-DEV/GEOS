@@ -229,7 +229,7 @@ jobs:
             ENABLE_TRILINOS: OFF
             BUILD_SHARED_LIBS: ON
             GEOS_ENABLE_BOUNDS_CHECK: ON
-            HOST_CONFIG: /spack-generated.cmake
+            HOST_CONFIG: /tmp/geos/host-configs/CI/rockylinux8-clang19.cmake
 
           - name: Rocky Linux 9 - clang 22
             CMAKE_BUILD_TYPE: Release
