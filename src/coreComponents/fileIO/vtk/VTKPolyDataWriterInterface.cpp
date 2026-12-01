@@ -1329,7 +1329,7 @@ void VTKPolyDataWriterInterface::writeUnstructuredGrid( string const & path,
                                         []( int x ) { return x == -1; } ),
                         globalValues.end());
     // The ranks holding data change between outputs (e.g. a growing fracture): replace the list.
-    m_targetProcessesId.insert_or_assign( region.getName(), globalValues );
+    m_targetProcessesId.insert_or_assign( region.getName(), std::move( globalValues ) );
   }
 }
 
