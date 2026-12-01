@@ -4,8 +4,9 @@
 set -euo pipefail
 brew install cmake open-mpi openblas python@3.14 binutils
 python_bin="$(brew --prefix python@3.14)/bin/python3.14"
-curl -fsSL -o "$RUNNER_TEMP/sccache.tgz" \
-  https://github.com/mozilla/sccache/releases/download/v0.17.0/sccache-v0.17.0-aarch64-apple-darwin.tar.gz
+# Give each run attempt a fresh signed release-asset redirect.
+curl -fsSL --retry 3 --retry-all-errors -o "$RUNNER_TEMP/sccache.tgz" \
+  "https://github.com/mozilla/sccache/releases/download/v0.17.0/sccache-v0.17.0-aarch64-apple-darwin.tar.gz?run_id=${GITHUB_RUN_ID}&attempt=${GITHUB_RUN_ATTEMPT}"
 tar -xzf "$RUNNER_TEMP/sccache.tgz" -C "$RUNNER_TEMP" --strip-components=1 \
   sccache-v0.17.0-aarch64-apple-darwin/sccache
 chmod +x "$RUNNER_TEMP/sccache"
