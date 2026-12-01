@@ -12,4 +12,3 @@ pfw = make_collinear_chain_case(
     "threeField_collinearRedundant",
     gap_correction="Simple",
 )
-

@@ -8,4 +8,3 @@ center-of-mass velocity (zero here), and the PGS solve requires multiple sweeps.
 from pfw_three_field_contact_common import make_collinear_chain_case
 
 pfw = make_collinear_chain_case("threeField_collinearChain")
-

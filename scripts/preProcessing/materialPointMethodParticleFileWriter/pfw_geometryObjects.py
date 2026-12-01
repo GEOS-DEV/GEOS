@@ -6,10 +6,10 @@ Updated on Wed Apr 17 10:30:00 2024
 Geometry object functions for the particle file writer.
 """
 
-import numpy as np   
+import numpy as np
 # from typing import Annotated, TypeVar, Literal, Union, List
-# import numpy.typing as npt                
-from sklearn.neighbors import KDTree         
+# import numpy.typing as npt
+from sklearn.neighbors import KDTree
 import random
 import math
 from scipy.optimize import minimize_scalar
@@ -22,9 +22,9 @@ from enum import IntEnum
 np.random.seed(1)
 
 from mpi4py import MPI
-comm = MPI.COMM_WORLD # gets communication pool 
+comm = MPI.COMM_WORLD # gets communication pool
 g_comm_world = comm
-g_rank = comm.Get_rank()  # gets rank of current process 
+g_rank = comm.Get_rank()  # gets rank of current process
 num_ranks = comm.Get_size() # total number of processes
 g_num_ranks = num_ranks
 
@@ -125,12 +125,11 @@ class SurfaceFlag(IntEnum):
   Surface = 2
   Cohesive = 3
   DamagedCohesive = 4
-  WeakDiscontinuity = 5
 
 _defaultSurfaceFlag = int(SurfaceFlag.Surface) # Basic surface flag
 _defaultSurfaceNormal = np.array([0.0, 0.0, 0.0]) # 0 vector turns off surface normal use in solver (defaults to implicit surface normals)
 _defaultSurfacePosition = np.array([0.0, 0.0, 0.0])
-_defaultMatDir = np.array([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]) 
+_defaultMatDir = np.array([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]])
 _defaultSurfaceTraction = np.array([0.0,0.0,0.0])
 _defaultParticleType = 2 # 0 (Single point), 1 (Single Point Bsplines), 2 (CPDI), 3 (CPTI), 4 (CPDI2)
 _defaultCZTag = 0
@@ -525,7 +524,7 @@ def inside_box(x, x0=np.array([0.0,0.0,0.0]), dx=np.array([1.0,1.0,1.0]), period
 def outside(x, x0=np.array([0.0,0.0,0.0]), dx=np.array([1.0,1.0,1.0]), periodic=[False, False, False]):
     x = periodic * (np.fmod(x - x0, dx) + x0) + np.logical_not(periodic) * x
     return np.any(np.logical_or(x < x0, x > x0 + dx)), x
-    
+
 
 def generate_orthonormal_axes(v):
     """
@@ -584,7 +583,7 @@ class maxFlawRadius:
         self.simcells = np.asarray(simgrid[:self.dim])
         self.cells = np.asarray(grid[:self.dim])
         self.maxFlawRadius_file = maxFlawRadius_file
-       
+
         print("Setting up max flaw radius field")
         if not readFromFile:
             self.ranks_per_side = int(np.floor(np.cbrt(g_num_ranks)))
@@ -626,7 +625,7 @@ class maxFlawRadius:
             end_time = time.perf_counter()
             print(f"Computation time was {(end_time-start_time)/60.0:.3f} min")
             log2file(f"Computation time was {(end_time-start_time)/60.0:.3f} min")
-            
+
             if g_rank == 0:
                 print("Writing max flaw radius to file")
                 self.write2File()
@@ -637,9 +636,9 @@ class maxFlawRadius:
             if g_rank == 0:
                 print("Reading max flaw radius from file " + self.maxFlawRadius_file)
             log2file("Reading max flaw radius from file " + self.maxFlawRadius_file)
-            
+
             self.readFromFile()
-            
+
             if g_rank == 0:
                 print("Max flaw radius read from " + maxFlawRadius_file)
             log2file("Max flaw radius read from " + maxFlawRadius_file)
@@ -717,7 +716,7 @@ class maxFlawRadius:
 
         #   recv_pts = np.empty([num_pts[0][0],self.dim+1], dtype=float)
         #   self.comm.Recv([recv_pts, MPI.DOUBLE], source=r, tag=1)
-          
+
         #   self.crit_pts = np.append(self.crit_pts, recv_pts, axis=0)
 
         # Performings syncs serially
@@ -736,11 +735,11 @@ class maxFlawRadius:
     def createMaxFlawRadiusField(self):
         # Create max flaw radius field
         maxFlawRadius_rank = np.copy(self.df)
-        
+
         # Compute grid search domain for each critical point once based on flaw size
         ds = self.crit_pts[:, self.dim].reshape(self.crit_pts.shape[0],1)
         deltas = np.ceil(np.divide(np.tile(ds,(1,self.dim)), np.tile(np.divide(self.dx, self.cells), (ds.shape[0], 1) ) ))
-        
+
         for i in range(self.cell_range_x[0], self.cell_range_x[1]):
           print("Processing row ", i, " of ", self.cells[0], "...")
           for j in range(self.cell_range_y[0], self.cell_range_y[1]):
@@ -757,13 +756,13 @@ class maxFlawRadius:
                 dgx = c[0]-i
                 dgy = c[1]-j
                 dgz = c[2]-k
-                
+
                 if self.periodic[0]:
                   dgx = min([abs(dgx), abs(dgx-self.cells[0]), abs(dgx+self.cells[0])])
-                
+
                 if self.periodic[1]:
                   dgy = min([abs(dgy), abs(dgy-self.cells[1]), abs(dgy+self.cells[1])])
-                
+
                 if self.periodic[2]:
                   dgz = min([abs(dgz), abs(dgz-self.cells[2]), abs(dgz+self.cells[2])])
 
@@ -774,7 +773,7 @@ class maxFlawRadius:
         self.maxFlawRadius_complete = np.empty(self.cells, dtype=float)
         self.comm.Allreduce([maxFlawRadius_rank, MPI.DOUBLE], [self.maxFlawRadius_complete, MPI.DOUBLE], op=MPI.MAX)
 
-    
+
     def rankIndexToCoord(self, index):
         i = wrap(index, 0, self.num_ranks_used-1)
 
@@ -785,7 +784,7 @@ class maxFlawRadius:
         return coord
 
 
-    def rankCoordToIndex(self, coord):    
+    def rankCoordToIndex(self, coord):
         for dd in range(self.dim):
             if self.periodic[dd]:
                 coord[dd] = wrap(coord[dd], 0, self.ranks_per_side-1)
@@ -802,7 +801,7 @@ class maxFlawRadius:
                 offset[k] = f
                 neighbor_coord = offset + self.rank_coord
                 if self.periodic[k]:
-                    neighbor_coord = wrap(neighbor_coord, np.zeros(self.dim), (self.ranks_per_side-1)*np.ones(self.dim)) 
+                    neighbor_coord = wrap(neighbor_coord, np.zeros(self.dim), (self.ranks_per_side-1)*np.ones(self.dim))
 
                 # Can't communicate with neighbor that is outside grid
                 if np.any(neighbor_coord < 0):
@@ -855,34 +854,34 @@ class maxFlawRadius:
                                 j = wrap(j, 0, self.cells[1]-1)
                                 for k in range(k0-1, k0+2):
                                     k = wrap(k, 0, self.cells[2]-1)
-                                    if maxFlawRadius_rank[i][j][k] > maxFlawRadius_rank[i0][j0][k0]: 
+                                    if maxFlawRadius_rank[i][j][k] > maxFlawRadius_rank[i0][j0][k0]:
                                         cpi = cpIndex[i][j][k]
                                         i00 = cpi[0]
                                         j00 = cpi[1]
                                         k00 = cpi[2]
 
                                         d = max(math.ceil(maxFlawRadius_rank[i][j][k]/cell_size), 1)
-                                        
+
                                         di = i00-i0
                                         dj = j00-j0
                                         dk = k00-k0
 
                                         if self.periodic[0]:
                                           di = min([abs(di), abs(di-self.cells[0]), abs(di+self.cells[0])])
-                                        
+
                                         if self.periodic[1]:
                                           dj = min([abs(dj), abs(dj-self.cells[1]), abs(dj+self.cells[1])])
-                                        
+
                                         if self.periodic[2]:
                                           dk = min([abs(dk), abs(dk-self.cells[2]), abs(dk+self.cells[2])])
 
                                         if di*di + dj*dj + dk*dk < d*d and maxFlawRadius_rank[i0][j0][k0] > 0:
-                                            maxFlawRadius_rank[i0][j0][k0] = maxFlawRadius_rank[i][j][k] 
+                                            maxFlawRadius_rank[i0][j0][k0] = maxFlawRadius_rank[i][j][k]
                                             cpIndex[i0][j0][k0] = cpIndex[i][j][k]
 
             # Between iterations need to check cells on outer edge against neighbors
             for r in range(self.num_ranks_used):
-                flaw_buffer = np.empty(self.cells, dtype=float) 
+                flaw_buffer = np.empty(self.cells, dtype=float)
                 cp_buffer = np.empty(np.append(self.cells, 2))
                 if r == g_rank:
                     flaw_buffer = np.copy(maxFlawRadius_rank)
@@ -967,10 +966,10 @@ class maxFlawRadius:
     def syncField(self):
         self.maxFlawRadius = np.empty(self.cells, dtype=float)
         if g_rank == 0:
-            self.maxFlawRadius = self.maxFlawRadius_complete     
+            self.maxFlawRadius = self.maxFlawRadius_complete
 
         self.maxFlawRadius = g_comm_world.bcast(self.maxFlawRadius,root=0) # does this need to return for field to be updated?
-        
+
 
     def write2File(self):
         # Save max flaw radius field to file
@@ -978,7 +977,7 @@ class maxFlawRadius:
             f.write(str(self.cells[0]) + " " + str(self.cells[1]) + " " + str(self.cells[2]) + "\n")
             for i in range(self.cells[0]):
                 for j in range(self.cells[1]):
-                    for k in range(self.cells[2]): 
+                    for k in range(self.cells[2]):
                         f.write(str(i) + " " + str(j) + " " + str(k) + " " + str(self.maxFlawRadius[i][j][k]) + "\n")
 
 
@@ -990,7 +989,7 @@ class maxFlawRadius:
         count = 0
         with open(self.maxFlawRadius_file, 'r') as f:
             first_line = f.readline()
-            self.cells = [int(t) for t in first_line.split()]            
+            self.cells = [int(t) for t in first_line.split()]
 
             #Preallocating array sizes speeds things up
             self.pts = np.empty((np.prod(self.cells),self.dim), dtype=float)
@@ -1005,7 +1004,7 @@ class maxFlawRadius:
 
                 terms = line.split()
 
-                self.maxFlawRadius[i] = float(terms[self.dim]) 
+                self.maxFlawRadius[i] = float(terms[self.dim])
                 self.pts[i] = np.array([[int(t) for t in terms[:self.dim]]])
 
         # Sync max flaw radius field between processes
@@ -1026,7 +1025,7 @@ class maxFlawRadius:
             self.maxFlawRadius[int(data_range[0]):int(data_range[1])] = flaw_buffer[int(data_range[0]):int(data_range[1])]
             self.pts[int(data_range[0]):int(data_range[1]),:] = pts_buffer[int(data_range[0]):int(data_range[1]),:]
 
-        keep = self.maxFlawRadius > 0 
+        keep = self.maxFlawRadius > 0
         log2file(str(keep.shape) + " " + str(self.maxFlawRadius.shape) + " " + str(self.pts.shape))
         self.maxFlawRadius = self.maxFlawRadius[keep]
         self.pts = self.pts[keep,:]
@@ -1056,7 +1055,7 @@ class maxFlawRadius2D:
         self.dim = dim
         self.x0 = np.asarray(x0[:self.dim]) # [x0, y0] should define box bigger than subObject
         self.x1 = np.asarray(x1[:self.dim]) # [x1, y1] should define box bigger than subObject
-        self.dx = self.x1-self.x0 
+        self.dx = self.x1-self.x0
         self.periodic = periodic[:self.dim]
         self.pores = pores
         self.simcells = np.asarray(simgrid[:self.dim])
@@ -1086,7 +1085,7 @@ class maxFlawRadius2D:
 
             self.cell_range_x = [math.ceil(self.cells[0]*self.rank_coord[0]/self.ranks_in_x), math.ceil(self.cells[0]*(self.rank_coord[0]+1)/self.ranks_in_x)]
             self.cell_range_y = [math.ceil(self.cells[1]*self.rank_coord[1]/self.ranks_in_y), math.ceil(self.cells[1]*(self.rank_coord[1]+1)/self.ranks_in_y)]
-            
+
             start_time = time.perf_counter()
             if g_rank < self.num_ranks_used:
                 print("Creating distance field")
@@ -1101,11 +1100,11 @@ class maxFlawRadius2D:
             log2file("Syncing max flaw radius field across ranks")
             self.syncField()
             g_comm_world.Barrier()
-            
+
             end_time = time.perf_counter()
             print(f"Computation time was {(end_time-start_time)/60.0:.3f} min")
             log2file(f"Computation time was {(end_time-start_time)/60.0:.3f} min")
-            
+
             if g_rank == 0:
                 print("Writing max flaw radius to file")
                 self.write2File()
@@ -1116,9 +1115,9 @@ class maxFlawRadius2D:
             if g_rank == 0:
                 print("Reading max flaw radius from file " + self.maxFlawRadius_file)
             log2file("Reading max flaw radius from file " + self.maxFlawRadius_file)
-            
+
             self.readFromFile()
-            
+
             if g_rank == 0:
                 print("Max flaw radius read from " + maxFlawRadius_file)
             log2file("Max flaw radius read from " + maxFlawRadius_file)
@@ -1185,7 +1184,7 @@ class maxFlawRadius2D:
 
         #   recv_pts = np.empty([num_pts[0][0],self.dim+1], dtype=float)
         #   self.comm.Recv([recv_pts, MPI.DOUBLE], source=r, tag=1)
-          
+
         #   self.crit_pts = np.append(self.crit_pts, recv_pts, axis=0)
 
         # Performings syncs serially
@@ -1209,14 +1208,14 @@ class maxFlawRadius2D:
         # Compute grid search domain for each critical point once based on flaw size
         ds = self.crit_pts[:, self.dim].reshape(self.crit_pts.shape[0],1)
         deltas = np.ceil(np.divide(np.tile(ds,(1,2)), np.tile(np.divide(self.dx, self.cells), (ds.shape[0], 1) ) ))
-        
+
         for i in range(self.cell_range_x[0], self.cell_range_x[1]):
           print("Processing row ", i, " of ", self.cells[0], "...")
           for j in range(self.cell_range_y[0], self.cell_range_y[1]):
               if maxFlawRadius_rank[wrap(i, 0, self.cells[0]-1)][wrap(j,0,self.cells[1]-1)] < 0:
                   continue
-              
-              for m, c in enumerate(self.crit_pts):  
+
+              for m, c in enumerate(self.crit_pts):
                 d = c[2]
                 delta = deltas[m]
                 if delta[0] == 0 or delta[1] == 0:
@@ -1224,10 +1223,10 @@ class maxFlawRadius2D:
 
                 dgx = c[0]-i
                 dgy = c[1]-j
-                
+
                 if self.periodic[0]:
                   dgx = min([abs(dgx), abs(dgx-self.cells[0]), abs(dgx+self.cells[0])])
-                
+
                 if self.periodic[1]:
                   dgy = min([abs(dgy), abs(dgy-self.cells[1]), abs(dgy+self.cells[1])])
 
@@ -1264,7 +1263,7 @@ class maxFlawRadius2D:
                 offset[k] = f
                 neighbor_coord = offset + self.rank_coord
                 if self.periodic[k]:
-                    neighbor_coord = wrap(neighbor_coord, np.zeros(self.dim), (self.ranks_per_side-1)*np.ones(self.dim))   
+                    neighbor_coord = wrap(neighbor_coord, np.zeros(self.dim), (self.ranks_per_side-1)*np.ones(self.dim))
 
                 # Can't communicate with neighbor that is outside grid
                 if np.any(neighbor_coord < 0):
@@ -1274,7 +1273,7 @@ class maxFlawRadius2D:
 
         return neighbors
 
-        
+
     def watershed_cf(self):
         neighbors = self.getRankNeighbors()
 
@@ -1309,29 +1308,29 @@ class maxFlawRadius2D:
                         i = wrap(i, 0, self.cells[0]-1)
                         for j in range(j0-1, j0+2):
                             j = wrap(j, 0, self.cells[1]-1)
-                            if maxFlawRadius_rank[i][j] > maxFlawRadius_rank[i0][j0]: 
+                            if maxFlawRadius_rank[i][j] > maxFlawRadius_rank[i0][j0]:
                                 cpi = cpIndex[i][j]
                                 i00 = cpi[0]
                                 j00 = cpi[1]
 
                                 d = max(math.ceil(maxFlawRadius_rank[i][j]/cell_size), 1)
-                                
+
                                 di = i00-i0
                                 dj = j00-j0
 
                                 if self.periodic[0]:
                                   di = min([abs(di), abs(di-self.cells[0]), abs(di+self.cells[0])])
-                                
+
                                 if self.periodic[1]:
                                   dj = min([abs(dj), abs(dj-self.cells[1]), abs(dj+self.cells[1])])
-                                
+
                                 if di*di + dj*dj < d*d and maxFlawRadius_rank[i0][j0] > 0:
-                                    maxFlawRadius_rank[i0][j0] = maxFlawRadius_rank[i][j] 
+                                    maxFlawRadius_rank[i0][j0] = maxFlawRadius_rank[i][j]
                                     cpIndex[i0][j0] = cpIndex[i][j]
 
             # Between iterations need to check cells on outer edge against neighbors
             for r in range(self.num_ranks_used):
-                flaw_buffer = np.empty(self.cells, dtype=float) 
+                flaw_buffer = np.empty(self.cells, dtype=float)
                 cp_buffer = np.empty(np.append(self.cells, 2))
                 if r == g_rank:
                     flaw_buffer = np.copy(maxFlawRadius_rank)
@@ -1351,7 +1350,7 @@ class maxFlawRadius2D:
 
                         if dr[dd] < -1:
                             dr[dd] = 1
-                    
+
                     # Merge field and cpIndex (should be a way to condense the following)
                     # X lower boundary
                     xx = wrap(self.cell_range_x[0]-1,0,self.cells[0]-1)
@@ -1389,15 +1388,15 @@ class maxFlawRadius2D:
 
         self.maxFlawRadius_complete = np.empty(self.cells, dtype=float)
         self.comm.Allreduce([maxFlawRadius_rank, MPI.DOUBLE], [self.maxFlawRadius_complete, MPI.DOUBLE], op=MPI.MAX)
-    
+
 
     def syncField(self):
-        self.maxFlawRadius = np.empty(self.cells, dtype=float) 
+        self.maxFlawRadius = np.empty(self.cells, dtype=float)
         if g_rank == 0:
             self.maxFlawRadius = self.maxFlawRadius_complete
 
         g_comm_world.bcast(self.maxFlawRadius,root=0)
-        
+
 
     def write2File(self):
         # Save max flaw radius field to file
@@ -1415,7 +1414,7 @@ class maxFlawRadius2D:
         count = 0
         with open(self.maxFlawRadius_file, 'r') as f:
             first_line = f.readline()
-            self.cells = [int(t) for t in first_line.split()]            
+            self.cells = [int(t) for t in first_line.split()]
 
             #Preallocating array sizes speeds things up
             self.pts = np.empty((np.prod(self.cells),self.dim), dtype=float)
@@ -1430,7 +1429,7 @@ class maxFlawRadius2D:
 
                 terms = line.split()
 
-                self.maxFlawRadius[i] = float(terms[self.dim]) 
+                self.maxFlawRadius[i] = float(terms[self.dim])
                 self.pts[i] = np.array([[int(t) for t in terms[:self.dim]]])
 
         # Sync max flaw radius field between processes
@@ -1451,7 +1450,7 @@ class maxFlawRadius2D:
             self.maxFlawRadius[int(data_range[0]):int(data_range[1])] = flaw_buffer[int(data_range[0]):int(data_range[1])]
             self.pts[int(data_range[0]):int(data_range[1]),:] = pts_buffer[int(data_range[0]):int(data_range[1]),:]
 
-        keep = self.maxFlawRadius > 0 
+        keep = self.maxFlawRadius > 0
         log2file(str(keep.shape) + " " + str(self.maxFlawRadius.shape) + " " + str(self.pts.shape))
         self.maxFlawRadius = self.maxFlawRadius[keep]
         self.pts = self.pts[keep,:]
@@ -1603,7 +1602,7 @@ def add_images(pores, **kwargs):
 # x0 = corner with minimum x, y, and z coordinates
 # dx = width, height, and length of domain
 # pores = list of pores, format = x, y, z, r
-# Returns 
+# Returns
 # - list of pores including periodic images
 # - list of indices from the original array for extending other properties such as material direction, strengthscale, seeds, etc.
 def add_pore_images(pores, **kwargs):
@@ -1641,7 +1640,7 @@ def add_pore_images(pores, **kwargs):
 # Imports pores from a LAMMPS dump file
 # pack_file = location of pack.dump file
 # offset = translation of coordinates for simulation (default [0.0, 0.0, 0.0])
-# add_boundary_images = boolean whether to include pores that lie on boundaries on other periodic surface 
+# add_boundary_images = boolean whether to include pores that lie on boundaries on other periodic surface
 # (e.g for generating the foam meshes in the particleFileWriter)
 def import_pores(pack_file, **kwargs):
     # Setup parameters
@@ -2105,7 +2104,7 @@ def fast_nonuniform_poisson_2(**kwargs):
     num_trials = kwargs.get('num_trials', 30)
     density = kwargs.get('density', lambda x, y: 1)
     seed = kwargs.get('seed', random.randint(0, 1000000))
-    
+
     random.seed(seed)
 
     width = dx[0]
@@ -2407,7 +2406,7 @@ class Geometry:
     self.porosity = porosity
     self.temperature = temperature
     self.surfaceTraction = surfaceTraction if callable(surfaceTraction) else np.asarray(surfaceTraction)
-  
+
   @abstractmethod
   def isInterior(self, pt):
     pass
@@ -2460,7 +2459,7 @@ class shell(Geometry):
                      mat = mat,
                      group = group,
                      particleType = particleType)
-    
+
 
     self.x0 = np.asarray(x0)
     self.ri = ri
@@ -2475,14 +2474,14 @@ class shell(Geometry):
         return _defaultSurfaceFlag
       else:
         return 0
-    
-    return -1 
+
+    return -1
 
   def getSurfaceNormal(self,pt):
     x = np.asarray(pt) - self.x0
     xn = np.linalg.norm(x)
 
-    n = x / xn 
+    n = x / xn
     if np:
       n = -n
     return n
@@ -2490,7 +2489,7 @@ class shell(Geometry):
   def getSurfacePosition(self,pt):
     x = np.asarray(pt) - self.x0
     xn = np.linalg.norm(x)
-    n = x / xn 
+    n = x / xn
     di = xn - self.ri
     do = self.ro - xn
 
@@ -2535,13 +2534,13 @@ class sphere(Geometry):
         return _defaultSurfaceFlag
       else:
         return 0
-    
-    return -1    
-  
+
+    return -1
+
   def getSurfaceNormal(self,pt):
     x = np.asarray(pt) - self.x0
     return x / np.linalg.norm( x )
-  
+
   def getSurfacePosition(self,pt):
     x = np.asarray(pt) - self.x0
     mag = np.linalg.norm(x)
@@ -2580,7 +2579,7 @@ class sphericalInclusion(Geometry):
     x = np.asarray(pt) - self.x0
     if npt.dot(x, x) < self.rSqr:
       return 0
-    
+
     return -1
 
   def getSurfaceNormal(self,pt):
@@ -2651,7 +2650,7 @@ class czSphericalPrill(Geometry):
 
         # Associate a group and phase (e.g. porosity (0) or crystal (1))
         self.phase = []
-        
+
         self.matDirs = []
         for i in range(self.npts):
             r = np.linalg.norm(self.vpts[i, :] - self.center)
@@ -2659,7 +2658,7 @@ class czSphericalPrill(Geometry):
             probability = 0.5 * porosity * (radialBias + 1.0) * (radialBias + 2.0) * max(0.0, (1. - r / radius) ** radialBias)
             p = (0 if (np.random.uniform(0.0, 1.0) < probability and r < radius - grainDiameter) else 1)
             self.phase.append(p)
-           
+
             d = random_direction(dim=self.dim)
             if self.dim == 2:
               d = np.append(d, 0.0)
@@ -2717,9 +2716,9 @@ class czSphericalPrill(Geometry):
                   surfaceFlag = _defaultSurfaceFlag
 
               return surfaceFlag
-        
+
         return -1
-       
+
 
     def getSurfaceNormal(self, pt):
         # assumes the point is interior and a surface
@@ -2927,7 +2926,7 @@ class explicitBinderSphericalPrill(Geometry):
                         p = p2
                     else:
                         p = p1
-                    
+
                     # If neighbor is a void
                     if self.phase[p] == 0:
                       n = self.vpts[p, :] - self.vpts[index, :]
@@ -2947,9 +2946,9 @@ class explicitBinderSphericalPrill(Geometry):
               surfaceFlag = _defaultSurfaceFlag
 
             return surfaceFlag
-        
+
         return -1
-       
+
     def getSurfaceNormal(self, pt):
         # assumes the point is interior and a surface
         x = np.asarray(pt[:self.dim])
@@ -3010,7 +3009,7 @@ class explicitBinderSphericalPrill(Geometry):
                     p = p2
                 else:
                     p = p1
-                
+
                 if self.phase[p] == 0:
                   n = self.vpts[p, :] - self.vpts[index, :]
                   n = n / 2
@@ -3067,7 +3066,7 @@ class explicitBinderSphericalPrill(Geometry):
               # print(x, n, d, dv, dvc, dvc > 0.0, dvc > d - self.binderThickness/2, self.binderThickness)
               if dvc > 0.0 and dvc > d - self.binderThickness/2:
                   return self.binderMat
-      
+
       # If within skinDepth of prill surface must be a surface
       if np.dot(xx,xx) > (self.radius - self.shellThickness) * (self.radius - self.shellThickness):
         return self.binderMat
@@ -3171,7 +3170,7 @@ class czCylindricalPrill(Geometry):
 
       if (z<l or z>(self.h-l)) or (r > self.r-l):
         return True
-      
+
       return False
 
     def isInterior(self, pt, skinDepth):
@@ -3217,8 +3216,8 @@ class czCylindricalPrill(Geometry):
                 surfaceFlag = _defaultSurfaceFlag
 
             return surfaceFlag
-      
-      return -1      
+
+      return -1
 
     def getSurfaceNormal(self, pt):
         # assumes the point is interior and a surface
@@ -3303,7 +3302,7 @@ class czCylindricalPrill(Geometry):
 
       if min_surf_dist == dist_from_top:
         return dist_from_top * self.axis
-      
+
       if min_surf_dist == dist_from_bot:
         return dist_from_bot * -self.axis
 
@@ -3349,41 +3348,14 @@ class czPrill(Geometry):
     If assignCellVelocityGroups is True, ``group`` is used as the first
     velocity-group ID and neighboring Voronoi cells are assigned different
     IDs.  Non-neighboring cells reuse IDs to keep the group count small.
-
-    If markVoronoiCellCorners is False, points within ``skinDepth`` of more
-    than one face of their Voronoi cell receive the standard contact-surface
-    flag (2) rather than a cohesive flag.  The default True value preserves
-    the original corner-marking behavior.
-
-    Optional precomputed input:
-      * precomputedInterfaces: JSON filename or document from
-        pfw_voronoiInterfaces.py (centers, phases, and pair designations).
-      * grainCenters: ordered (N, dim) array, optionally accompanied by
-        grainPhases and a complete interfaceDesignations pair mapping or
-        record list. Designations are "unbonded", "bonded", "neat", "pore".
-
-    Precomputed assignments take precedence over random fraction selection.
-    Neat interfaces use CZ tag 10; other bonded interfaces use tag 20.
-    With explicit centers, the face graph is clipped to this object's box.
-    Areas and achieved fractions are exposed through interfaceAreaSummary.
-
-    domainGeometry optionally defines a 3D cylinder with keys type="cylinder",
-    center, axis, radius, height, and optional preview_segments. xmin/xmax
-    must be its axis-aligned envelope. Saved documents restore this domain
-    automatically; outside-cylinder particles are excluded by isInterior.
-
-    grainDiameter and seed may be omitted with precomputedInterfaces. Missing
-    values are restored from the document's generation metadata when present;
-    documents without that metadata can still supply the complete geometry.
-    Both arguments remain required for construction without an interface file.
     """
 
     def __init__(self,
                  name,
                  xmin,
                  xmax,
-                 grainDiameter=None,
-                 seed=None,
+                 grainDiameter,
+                 seed,
                  porosity=0.0,
                  radialBias=1.0,
                  vel=_defaultVelocity,
@@ -3395,13 +3367,7 @@ class czPrill(Geometry):
                  dim: int=3,
                  porosityDistribution="spherical",
                  cylinderAxis=(0.0, 0.0, 1.0),
-                 assignCellVelocityGroups: bool=False,
-                 markVoronoiCellCorners: bool=True,
-                 grainCenters=None,
-                 interfaceDesignations=None,
-                 grainPhases=None,
-                 precomputedInterfaces=None,
-                 domainGeometry=None):
+                 assignCellVelocityGroups: bool=False):
         super().__init__(name,
                          vel=vel,
                          mat=mat,
@@ -3420,7 +3386,6 @@ class czPrill(Geometry):
         self.porosityDistribution = str(porosityDistribution).lower()
         self.cylinderAxis = np.asarray(cylinderAxis, dtype=float)
         self.assignCellVelocityGroups = bool(assignCellVelocityGroups)
-        self.markVoronoiCellCorners = bool(markVoronoiCellCorners)
 
         if self.dim not in (2, 3):
             raise ValueError(f"czPrill only supports dim=2 or dim=3; received {self.dim}")
@@ -3468,93 +3433,26 @@ class czPrill(Geometry):
         self.bondedSurfaceFraction = bondedSurfaceFraction
         self.neatSurfaceFraction = neatSurfaceFraction
 
-        if precomputedInterfaces is not None and any(
-            value is not None
-            for value in (grainCenters, interfaceDesignations, grainPhases, domainGeometry)
-        ):
-            raise ValueError(
-                "Use precomputedInterfaces or the separate grainCenters/"
-                "interfaceDesignations/grainPhases/domainGeometry inputs, not both"
-            )
-        if grainCenters is None and precomputedInterfaces is None and any(
-            value is not None for value in (interfaceDesignations, grainPhases)
-        ):
-            raise ValueError("interfaceDesignations/grainPhases require grainCenters")
-        if precomputedInterfaces is None:
-            if self.grainDiameter is None:
-                raise ValueError("grainDiameter is required when precomputedInterfaces is not supplied")
-            if self.seed is None:
-                raise ValueError("seed is required when precomputedInterfaces is not supplied")
-
-        self.interfaceRecords = None
-        self.interfaceDesignations = None
-        self.interfaceAreaSummary = None
-        self.interfaceAreas = None
-        self.precomputedInterfaceTargets = None
-        self.interfaceThickness = 1.0
-        self.domainGeometry = None
-        explicitCenters = (grainCenters is not None or precomputedInterfaces is not None
-                           or domainGeometry is not None)
-        if explicitCenters:
-            import pfw_voronoiInterfaces as interfaceUtils
-
-            if precomputedInterfaces is not None:
-                (grainCenters, grainPhases, interfaceDesignations,
-                 self.interfaceThickness, interfaceDocument) = interfaceUtils.load_precomputed(
-                    precomputedInterfaces, self.xmin, self.xmax, self.dim
-                )
-                self.precomputedInterfaceTargets = interfaceDocument.get("target_fractions")
-                domainGeometry = interfaceDocument.get("domain")
-                generation = interfaceDocument.get("generation") or {}
-                if not isinstance(generation, dict):
-                    raise ValueError("interface generation metadata must be a mapping")
-                if self.grainDiameter is None:
-                    self.grainDiameter = generation.get("grain_diameter")
-                if self.seed is None:
-                    self.seed = generation.get("seed")
-            self.domainGeometry = interfaceUtils.normalize_domain(
-                domainGeometry, self.xmin, self.xmax, self.dim
-            )
-            if self.domainGeometry["type"] == "cylinder" and self.porosityDistribution == "cylindrical":
-                self.cylinderAxis = np.asarray(self.domainGeometry["axis"])
-            if grainCenters is None:
-                grainCenters = poisson(self.grainDiameter, x0=self.xmin,
-                                       dx=self.dx, seed=self.seed, dim=self.dim)[:, :self.dim]
-                grainCenters = grainCenters[interfaceUtils.contains_domain(grainCenters, self.domainGeometry)]
-            self.vpts = interfaceUtils.validate_centers(
-                grainCenters, self.xmin, self.xmax, self.dim
-            )
-            if grainPhases is not None:
-                grainPhases = interfaceUtils.validate_phases(grainPhases, len(self.vpts))
-            self.interfaceRecords = interfaceUtils.compute_interfaces(
-                self.vpts, self.xmin, self.xmax, self.dim, self.interfaceThickness,
-                domain=self.domainGeometry
-            )
-            self.voronoi = interfaceUtils.clipped_voronoi(self.vpts, self.interfaceRecords)
-        else:
-            # Preserve the original generation path when no input is supplied.
-            self.vpts = poisson(
-                self.grainDiameter,
-                x0=self.xmin,
-                dx=self.dx,
-                seed=self.seed,
-                dim=self.dim,
-            )
-            self.vpts = self.vpts[:, 0:self.dim]
-            self.voronoi = Voronoi(self.vpts)
-        if self.grainDiameter is not None and (
-            not np.isfinite(self.grainDiameter) or self.grainDiameter <= 0.0
-        ):
-            raise ValueError("grainDiameter must be finite and positive when provided")
-        # Resolve optional file metadata before creating the local generator.
-        # Saved phases and designations bypass random selection on this path.
+        # Use a local generator so the phase and interface selections are
+        # reproducible without changing NumPy's process-global random state.
         self.rng = np.random.default_rng(self.seed)
+
+        # Create evenly distributed densely packed points used as Voronoi seeds.
+        self.vpts = poisson(
+            self.grainDiameter,
+            x0=self.xmin,
+            dx=self.dx,
+            seed=self.seed,
+            dim=self.dim,
+        )
+        self.vpts = self.vpts[:, 0:self.dim]
         self.npts = self.vpts.shape[0]
         self.kdt = KDTree(
             self.vpts,
             leaf_size=int(np.ceil(len(self.vpts) / 2)),
             metric="euclidean",
         )
+        self.voronoi = Voronoi(self.vpts)
 
         # Optionally treat the Voronoi-cell adjacency as a graph-coloring
         # problem.  Each color is a velocity group, so cells that share a
@@ -3593,12 +3491,9 @@ class czPrill(Geometry):
         self.phase = []
         self.matDirs = []
         for i in range(self.npts):
-            if grainPhases is None:
-                probability, canBePore = self._porosityProbability(self.vpts[i, :])
-                isPore = canBePore and self.rng.random() < probability
-                self.phase.append(0 if isPore else 1)
-            else:
-                self.phase.append(int(grainPhases[i]))
+            probability, canBePore = self._porosityProbability(self.vpts[i, :])
+            isPore = canBePore and self.rng.random() < probability
+            self.phase.append(0 if isPore else 1)
 
             d = random_direction(dim=self.dim)
             if self.dim == 2:
@@ -3616,20 +3511,9 @@ class czPrill(Geometry):
         # fraction of bonded surfaces.
         self.ridgePtFlags = []
         self.neatPtFlags = []
-        if interfaceDesignations is not None:
-            interfaceUtils.apply_designations(
-                self.interfaceRecords, interfaceDesignations, self.phase
-            )
         for r in self.voronoi.ridge_points:
             p0 = r[0]
             p1 = r[1]
-
-            if interfaceDesignations is not None:
-                record = self.interfaceRecords[len(self.ridgePtFlags)]
-                designation = record["designation"]
-                self.ridgePtFlags.append(3 if designation in ("bonded", "neat") else 2)
-                self.neatPtFlags.append({"neat": 10, "bonded": 20}.get(designation, _defaultCZTag))
-                continue
 
             rFlag = 2
             if self.phase[p0] != 0 and self.phase[p1] != 0:
@@ -3645,27 +3529,6 @@ class czPrill(Geometry):
                 self.neatPtFlags.append(
                     10 if self.rng.random() <= bondedNeatProbability else 20
                 )
-
-        if self.interfaceRecords is not None:
-            if interfaceDesignations is None:
-                for i, record in enumerate(self.interfaceRecords):
-                    p0, p1 = record["grains"]
-                    if self.phase[p0] == 0 or self.phase[p1] == 0:
-                        record["designation"] = "pore"
-                    elif self.ridgePtFlags[i] != 3:
-                        record["designation"] = "unbonded"
-                    else:
-                        record["designation"] = "neat" if self.neatPtFlags[i] == 10 else "bonded"
-            self.interfaceAreas = np.asarray([r["area"] for r in self.interfaceRecords])
-            self.interfaceDesignations = {
-                tuple(r["grains"]): r["designation"] for r in self.interfaceRecords
-            }
-            self.interfaceAreaSummary = interfaceUtils.area_summary(self.interfaceRecords, self.phase)
-            self.totalInterfaceArea = self.interfaceAreaSummary["total_interface_area"]
-            self.bondedInterfaceArea = self.interfaceAreaSummary["bonded_area"]
-            self.neatInterfaceArea = self.interfaceAreaSummary["neat_area"]
-            self.otherBondedInterfaceArea = self.interfaceAreaSummary["other_bonded_area"]
-            self.unbondedInterfaceArea = self.interfaceAreaSummary["unbonded_area"]
 
     def _buildVoronoiNeighborList(self):
         """Return the cells that share a Voronoi ridge with each cell."""
@@ -3726,17 +3589,6 @@ class czPrill(Geometry):
         )
         insideBoxSkin = distanceToBoxSurface >= self.grainDiameter
 
-        if self.domainGeometry is not None and self.domainGeometry["type"] == "cylinder":
-            domainAxis = np.asarray(self.domainGeometry["axis"])
-            domainOffset = point - np.asarray(self.domainGeometry["center"])
-            domainAxial = np.dot(domainOffset, domainAxis)
-            domainRadial = np.linalg.norm(domainOffset - domainAxial * domainAxis)
-            distanceToDomainSurface = min(
-                self.domainGeometry["radius"] - domainRadial,
-                .5 * self.domainGeometry["height"] - abs(domainAxial),
-            )
-            insideBoxSkin = distanceToDomainSurface >= self.grainDiameter
-
         if self.porosityDistribution == "uniform":
             return self.porosity, insideBoxSkin
 
@@ -3768,8 +3620,6 @@ class czPrill(Geometry):
                 halfWidths[intersectedFaces]
                 / perpendicularComponents[intersectedFaces]
             )
-            if self.domainGeometry is not None and self.domainGeometry["type"] == "cylinder":
-                radius = self.domainGeometry["radius"]
 
         usableRadius = radius - self.grainDiameter
 
@@ -3793,22 +3643,11 @@ class czPrill(Geometry):
     def isInterior(self, pt, skinDepth):
         x = np.asarray(pt[:self.dim])
 
-        if self.domainGeometry is not None and self.domainGeometry["type"] == "cylinder":
-            offset = x - np.asarray(self.domainGeometry["center"])
-            axis = np.asarray(self.domainGeometry["axis"])
-            axial = np.dot(offset, axis)
-            radial = offset - axial * axis
-            if (abs(axial) > .5 * self.domainGeometry["height"]
-                    or np.dot(radial, radial) > self.domainGeometry["radius"]**2):
-                return -1
-
         if inside_box(x, self.xmin, self.dx, [False for _ in range(self.dim)]):
             _, index = self.kdt.query(x.reshape(1, -1), k=1)
             index = index[0, 0]
 
             if self.phase[index] != 0:
-                surfaceFlag = 0
-                numNearbyFaces = 0
                 ridgePts = self.voronoi.ridge_points
                 for i in range(len(ridgePts)):
                     p1 = ridgePts[i][0]
@@ -3822,14 +3661,8 @@ class czPrill(Geometry):
                         dv = x - self.vpts[index, :]
                         dvc = np.dot(n, dv)
                         if dvc > 0.0 and dvc > d - skinDepth:
-                            if self.markVoronoiCellCorners:
-                                return self.ridgePtFlags[i]
-
-                            numNearbyFaces += 1
-                            if numNearbyFaces > 1:
-                                return 2
-                            surfaceFlag = self.ridgePtFlags[i]
-                return surfaceFlag
+                            return self.ridgePtFlags[i]
+                return 0
 
         return -1
 
@@ -3972,9 +3805,9 @@ class ellipsoid(Geometry):
 
       if ( (x/a)*(x/a) + (y/b)*(y/b) + (z/c)*(z/c) > 1 ):
         return _defaultSurfaceFlag
-      
+
       return 0
-    
+
     return -1
 
   def getSurfaceNormal(self,pt):
@@ -4003,15 +3836,15 @@ class ellipsoid(Geometry):
         p3 = p2
 
       p2 = (p1+p3)/2
-    
-    return None # Should through error    
+
+    return None # Should through error
 
   def xMin(self):
     return -self.a
 
   def xMax(self):
     return self.a
-  
+
 
 #############################################
 class crystal(Geometry):
@@ -4043,7 +3876,7 @@ class crystal(Geometry):
     n0 = np.asarray(self.axis)
     n0 = n0 / np.linalg.norm(n0)
 
-    n1 = np.array([3/(5*np.sqrt(2)), 2*np.sqrt(2)/5, 1/np.sqrt(2)]) 
+    n1 = np.array([3/(5*np.sqrt(2)), 2*np.sqrt(2)/5, 1/np.sqrt(2)])
     if np.all(n0 == n1):
       n1 = np.array([3/(5*np.sqrt(2)), 1/np.sqrt(2), 2*np.sqrt(2)/5])
 
@@ -4077,7 +3910,7 @@ class crystal(Geometry):
 
     self.faceNormals = faceNormals
 
-    self.ci = np.vstack((np.zeros((6,3)), 
+    self.ci = np.vstack((np.zeros((6,3)),
                          np.tile(self.height/2*n0,(3,1)),
                          np.tile(-self.height/2*n0,(3,1)),
                          np.zeros((2,3))))
@@ -4091,7 +3924,7 @@ class crystal(Geometry):
       dist2Surf = np.dot(self.faceNormals[i], pc-self.ci[i,:])
       if dist2Surf > self.ri[i]:
         return -1
-      
+
       if dist2Surf > self.ri[i] - skinDepth:
         surfaceFlag = _defaultSurfaceFlag
 
@@ -4124,7 +3957,7 @@ class crystal(Geometry):
   def xMin(self):
     return -rmax
 
-  def xMax(self):   
+  def xMax(self):
     return rmax
 
 
@@ -4152,8 +3985,8 @@ class indentor(Geometry):
                      particleType = particleType)
     self.x0 = np.asarray(x0)         # tip coordinate, assumes identor is aligned with z-axis with tip in -z direction
     self.nFaces = nFaces # number of facets
-    self.alpha = np.radians(alpha)   # facet angle, input in degrees, stored in radians, 
-    
+    self.alpha = np.radians(alpha)   # facet angle, input in degrees, stored in radians,
+
     # create set of unit vectors orthogonal to each facet.
     theta = 2.*np.pi/nFaces # angle between normals about indentor axis
     self.n = []
@@ -4172,17 +4005,17 @@ class indentor(Geometry):
 
       (self.n).append(np.array([nx,ny,nz]))
 
-  def isInterior(self, pt, skinDepth):  
+  def isInterior(self, pt, skinDepth):
     x = np.asarray(pt)-self.x0
     surfaceFlag = 0
     for i in range(0,self.nFaces):
-      dist2Surf = x.dot(self.n[i]) 
+      dist2Surf = x.dot(self.n[i])
       if dist2Surf > 0.0:
         return -1
 
       if dist2Surf > -skinDepth:
         surfaceFlag = _defaultSurfaceFlag
-    
+
     return surfaceFlag
 
   def getSurfaceNormal(self,pt):
@@ -4238,8 +4071,8 @@ class spherical_indenter(Geometry):
 
     self.g = self.x0[1] + self.radius * (1.0 - np.sin(self.alpha) )
     self.vtip = self.g - np.cos(self.alpha) * self.radius / np.tan(self.alpha) # height of virtual tip of cone shape
-    
-  def isInterior(self, pt, skinDepth):  
+
+  def isInterior(self, pt, skinDepth):
     x = np.asarray(pt)-np.array([self.x0[0], 0.0, self.x0[2]])
     if self.dim == 2:
       x[2] = 0.0
@@ -4260,8 +4093,8 @@ class spherical_indenter(Geometry):
           return _defaultSurfaceFlag
         else:
           return 0
-    
-    return -1    
+
+    return -1
 
   def getSurfaceNormal(self, pt):
     x = np.asarray(pt)-np.array([self.x0[0], 0.0, self.x0[2]])
@@ -4277,7 +4110,7 @@ class spherical_indenter(Geometry):
     else:
       x[1] = x[1] - self.radius - self.x0[1]
       surfaceNormal = x / np.linalg.norm(x)
-    
+
     return surfaceNormal
 
   def getSurfacePosition(self,pt):
@@ -4297,8 +4130,8 @@ class spherical_indenter(Geometry):
       x[1] = x[1] - ( self.radius + self.x0[1] )
       xmag = np.linalg.norm(x)
       n = x / xmag
-      surfacePosition = (self.radius - xmag) * n 
-    
+      surfacePosition = (self.radius - xmag) * n
+
     return surfacePosition
 
 
@@ -4329,8 +4162,8 @@ class flatpunch_indenter(Geometry):
     self.dim = dim
     self.y0 = self.radius / np.tan(self.alpha)
     self.vtip = self.x0 - np.array([0.0, self.y0, 0.0])
-    
-  def isInterior(self, pt, skinDepth):  
+
+  def isInterior(self, pt, skinDepth):
     x = np.asarray(pt)-self.vtip
     if self.dim == 2:
       x[2] = 0.0
@@ -4343,8 +4176,8 @@ class flatpunch_indenter(Geometry):
           return _defaultSurfaceFlag
         else:
           return 0
-    
-    return -1    
+
+    return -1
 
   def getSurfaceNormal(self, pt):
     x = np.asarray(pt)-np.array([self.x0[0], 0.0, self.x0[2]])
@@ -4360,7 +4193,7 @@ class flatpunch_indenter(Geometry):
     else:
       x[1] = x[1] - self.radius - self.x0[1]
       surfaceNormal = x / np.linalg.norm(x)
-    
+
     return surfaceNormal
 
   def getSurfacePosition(self,pt):
@@ -4380,8 +4213,8 @@ class flatpunch_indenter(Geometry):
       x[1] = x[1] - ( self.radius + self.x0[1] )
       xmag = np.linalg.norm(x)
       n = x / xmag
-      surfacePosition = (self.radius - xmag) * n 
-    
+      surfacePosition = (self.radius - xmag) * n
+
     return surfacePosition
 
 
@@ -4444,14 +4277,14 @@ class simple_tensile_gripper(Geometry):
         return 2
       else:
         return 0
-   
+
     # Is particle in straight section
     if hh >= self.hs and xx > self.inside_width/2:
       if xx < self.inside_width/2 + skinDepth:
         return 2
       else:
-        return 0     
-    
+        return 0
+
     return -1
 
   def getSurfaceNormal(self, pt):
@@ -4497,7 +4330,7 @@ class simple_tensile_gripper(Geometry):
       if new_dist < min_dist:
         min_dist = new_dist
         surf_norm = new_norm
-    
+
     new_dist = self.outer_width/2 - xx
     new_norm = np.array([x[0]/xx, 0.0, 0.0])
     if new_dist < min_dist:
@@ -4550,7 +4383,7 @@ class simple_tensile_gripper(Geometry):
       if new_dist < min_dist:
         min_dist = new_dist
         surf_norm = new_norm
-    
+
     new_dist = self.outer_width/2 - xx
     new_norm = np.array([x[0]/xx, 0.0, 0.0])
     if new_dist < min_dist:
@@ -4564,7 +4397,7 @@ class simple_tensile_gripper(Geometry):
     return -self.outer_width/2 + self.x0[0]
 
   def xMax(self):
-    return self.outer_width/2 + self.x0[0] 
+    return self.outer_width/2 + self.x0[0]
 
 
 #############################################
@@ -4632,7 +4465,7 @@ class tensile_gripper(Geometry):
         inside = True
         if np.abs(x[0]) < self.r + skinDepth:
           surface = True
-      
+
       # Is particle in top arch?
       if hh >= self.h + self.h2:
         rad = np.array([x[0], x[1]-self.h-self.h2, 0.0])
@@ -4640,8 +4473,8 @@ class tensile_gripper(Geometry):
         if rad > self.r  * self.r:
           inside = True
           if rad < (self.r + skinDepth)*(self.r + skinDepth):
-            surface = True          
-      
+            surface = True
+
       if inside:
         # Is within thickness surface depth?
         if np.abs(x[2]) > self.thickness/2 - skinDepth or np.abs(x[0]) > self.width/2 - skinDepth:
@@ -4652,7 +4485,7 @@ class tensile_gripper(Geometry):
         return 2
       else:
         return 0
-    
+
     return -1
 
   def getSurfaceNormal(self, pt):
@@ -4673,16 +4506,16 @@ class box(Geometry):
     """
     Geometry object for creating a grid-aligned box defined by two corners.
     """
-    def __init__(self, 
-                 name, 
-                 x0, 
-                 x1, 
-                 vel=_defaultVelocity, 
-                 mat=_defaultMat, 
+    def __init__(self,
+                 name,
+                 x0,
+                 x1,
+                 vel=_defaultVelocity,
+                 mat=_defaultMat,
                  group=_defaultGroup,
                  particleType=_defaultParticleType,
-                 dim=3, 
-                 flaggedSurfaces=[True, True, True, True, True, True]):
+                 dim=3,
+                 flaggedSurfaces=None):
       super().__init__(name,
                        vel = vel,
                        mat = mat,
@@ -4691,6 +4524,8 @@ class box(Geometry):
       type_check_scalar(dim, "Dimension", int)
       type_check_array(x0, "x0", dim, floatType)
       type_check_array(x1, "x1", dim, floatType)
+      if flaggedSurfaces is None:
+        flaggedSurfaces = [True]*(2*dim)
       type_check_array(flaggedSurfaces, "Flagged surfacecs", 2*dim, bool)
 
       self.dim = dim
@@ -4708,7 +4543,7 @@ class box(Geometry):
           return _defaultSurfaceFlag
         else:
           return 0
-      
+
       return -1
 
     def getSurfaceNormal(self, pt):
@@ -4716,6 +4551,8 @@ class box(Geometry):
       m = np.zeros((2*self.dim))
       m[np.logical_not(self.flaggedSurfaces)] = np.inf
       dx = np.hstack((self.xmin - x, self.xmax - x)) + m
+      if not np.any(self.flaggedSurfaces):
+        return np.zeros(3)
       minI = np.argmin(np.absolute(dx))
 
       d = minI % self.dim
@@ -4730,6 +4567,8 @@ class box(Geometry):
       m = np.zeros((2*self.dim))
       m[np.logical_not(self.flaggedSurfaces)] = np.inf
       dx = np.hstack((self.xmin - x, self.xmax - x)) + m
+      if not np.any(self.flaggedSurfaces):
+        return np.zeros(3)
       minI = np.argmin(np.absolute(dx))
 
       d = minI % self.dim
@@ -4769,16 +4608,16 @@ class notchedBar(Geometry):
 
     NOTE, TODO: Surface normals around notch have not been defined.
     """
-    def __init__(self, 
-                 name, 
-                 x0, # corner 1 
+    def __init__(self,
+                 name,
+                 x0, # corner 1
                  x1, # corner 2
                  h, # notch depth
-                 vel=_defaultVelocity, 
-                 mat: int=_defaultMat, 
+                 vel=_defaultVelocity,
+                 mat: int=_defaultMat,
                  group: int=_defaultGroup,
                  particleType=_defaultParticleType,
-                 dim: int=3, 
+                 dim: int=3,
                  flaggedSurfaces=[True, True, True, True, True, True]):
       super().__init__(name,
                        vel = vel,
@@ -4795,13 +4634,13 @@ class notchedBar(Geometry):
 
     def isInterior(self, pt, skinDepth):
       x = np.asarray(pt[:self.dim])
-      if ( np.all( np.logical_and( x >= self.xmin, x < self.xmax) ) and ( x[1] < self.xmax[1] - self.h + np.abs(x[0] - 0.5*( self.xmin[0] + self.xmax[0] ) ) ) ):    
+      if ( np.all( np.logical_and( x >= self.xmin, x < self.xmax) ) and ( x[1] < self.xmax[1] - self.h + np.abs(x[0] - 0.5*( self.xmin[0] + self.xmax[0] ) ) ) ):
         s = np.hstack((x <= self.xmin + skinDepth, x >= self.xmax - skinDepth))
         if  np.any( np.logical_and( s, self.flaggedSurfaces ) ):
           return _defaultSurfaceFlag
         else:
           return 0
-      
+
       return -1
 
     def getSurfaceNormal(self, pt):
@@ -4859,15 +4698,15 @@ class box2(Geometry):
     """
     Geometry object for creating a grid-aligned box defined by two corners, mixed normals at corners for contact testing
     """
-    def __init__(self, 
-                 name, 
-                 x0, 
-                 x1, 
-                 vel=_defaultVelocity, 
-                 mat=_defaultMat, 
+    def __init__(self,
+                 name,
+                 x0,
+                 x1,
+                 vel=_defaultVelocity,
+                 mat=_defaultMat,
                  group=_defaultGroup,
                  particleType=_defaultParticleType,
-                 dim: int=3, 
+                 dim: int=3,
                  flaggedSurfaces=[True, True, True, True, True, True]):
       super().__init__(name,
                        vel = vel,
@@ -4889,7 +4728,7 @@ class box2(Geometry):
           return _defaultSurfaceFlag
         else:
           return 0
-      
+
       return -1
 
     def getSurfaceNormal(self, pt):
@@ -4899,7 +4738,7 @@ class box2(Geometry):
       dx = np.hstack((self.xmin - x, self.xmax - x)) + m
       dx_min = np.min(np.absolute(dx))
       nearest = ( np.absolute( dx ) - dx_min )< 1e-6
-      
+
 
       surfaceNormal = np.array( [dx[0] if nearest[0] else 0.0 + dx[2] if nearest[2] else 0.0, dx[1] if nearest[1] else 0.0 + dx[3] if nearest[3] else 0.0, 0.0])
       # print(dx, dx_min, nearest, surfaceNormal, np.linalg.norm(surfaceNormal))
@@ -4991,7 +4830,7 @@ class polygon(Geometry):
       for i in range(nv):
         if not self.flaggedSurfaces[i]:
           continue
-        
+
         j = np.mod(i+1,nv)
         v = x - vertices[i,:]
         w = vertices[j,:] - vertices[i,:]
@@ -5008,9 +4847,9 @@ class polygon(Geometry):
 
       if nearestEdgeD < skinDepth:
         return _defaultSurfaceFlag
-      
+
       return 0
-    
+
     return -1
 
   def _signedArea2D(self):
@@ -5071,14 +4910,14 @@ class polygon(Geometry):
           surfaceNormal[:2] = self._edgeNormal2D(i)
 
     return surfaceNormal
-  
+
   def getSurfacePosition(self,pt):
     x = np.asarray(pt[:2])
     # Assumes point is already internal.  Only flagged polygon edges should
     # contribute a surface-position vector.
     vertices = self.plist
     nv = vertices.shape[0]
-    
+
     nearestEdgeD = np.inf
     surfacePosition = np.zeros(3)
     for i in range(nv):
@@ -5109,7 +4948,7 @@ class polygon(Geometry):
 
     vertices = self.plist
     nv = vertices.shape[0]
-    
+
     nearestEdgeD = np.inf
     for i in range(nv):
       j = np.mod(i+1,nv)
@@ -5139,7 +4978,7 @@ class polygon(Geometry):
 class foam(Geometry):
   """
   Geometry object for creating a grid-aligned box defined by two corners with spherical pores.
-  
+
   This fills a box with spherical pores defined by the array pores
   assumes this is a numpy array [[r,x,y,z],[r,x,y,z],...]
   The surface flags should be correctly set and the searching of pores
@@ -5151,8 +4990,8 @@ class foam(Geometry):
                x0,
                x1,
                pores,
-               vel=_defaultVelocity, 
-               mat=_defaultMat, 
+               vel=_defaultVelocity,
+               mat=_defaultMat,
                group=_defaultGroup,
                particleType=_defaultParticleType):
     super().__init__(name,
@@ -5170,13 +5009,13 @@ class foam(Geometry):
     pts = []
     for p in pores:
       pts.append([ p[1], p[2], p[3] ])
-    
+
     # neighbor list for points:
     self.kdt = KDTree(pts, leaf_size=int(np.ceil(len(pts)/2)), metric='euclidean')
 
-  def isInterior(self,pt,skinDepth):   
+  def isInterior(self,pt,skinDepth):
     x = np.asarray(pt)
-    
+
     if np.all(np.logical_and(x >= self.x0, x < self.x1)):
       _, index = self.kdt.query(x.reshape(1,-1), k=self.k)
       surfaceFlag = 0 # Interior unless otherwise determined
@@ -5185,12 +5024,12 @@ class foam(Geometry):
         rSqr = ( x[0] - p[1] )**2 + ( x[1] - p[2] )**2 + ( x[2] - p[3] )**2
         if rSqr < p[0]**2:
           return -1 # Inside a pore
-        
+
         if rSqr < ( p[0] + skinDepth )**2:
           surfaceFlag = _defaultSurfaceFlag # near internal pore surface
-          
+
       return surfaceFlag
-    
+
     return -1
 
   def xMin(self):
@@ -6477,7 +6316,7 @@ class packedSphericalBed(Geometry):
       if (minGroup < 0 or maxGroup >= self.maxContactGroups) and g_rank == 0:
         print("WARNING packedSphericalBed '", self.name, "': contact groups range from ",
               minGroup, " to ", maxGroup, ", outside [0, ", self.maxContactGroups-1,
-              "] configured by maxContactGroups.", sep="")
+              "]. GEOS MPM commonly supports at most 100 contact groups.", sep="")
     return groups.astype(np.int64)
 
   def _assignHashColors(self):
@@ -6738,9 +6577,9 @@ class twoMaterialBox(Geometry):
     x1 = np.asarray(x1)
     self.x0 = np.minimum(x0,x1)
     self.x1 = np.maximum(x0,x1)
-    
+
     self.mats = [mat1,mat2]
-    
+
   def getMat(self,pt):
     mat = random.choice(self.mats)
     print(' assigning mat ', mat)
@@ -6755,7 +6594,7 @@ class twoMaterialBox(Geometry):
         return _defaultSurfaceFlag
       else:
         return 0
-    
+
     return -1
 
   def xMin(self):
@@ -6805,7 +6644,7 @@ class twoFieldBox(Geometry):
         return _defaultSurfaceFlag
       else:
         return 0
-    
+
     return -1
 
   def xMin(self):
@@ -6843,9 +6682,9 @@ class cone(Geometry):
     self.r = r
 
     self.h = np.linalg.norm(self.x2-self.x1) # height of cone axis
-    self.axis = (self.x2-self.x1)/self.h    
+    self.axis = (self.x2-self.x1)/self.h
 
-  def isInterior(self, pt, skinDepth):    
+  def isInterior(self, pt, skinDepth):
     x = np.asarray(pt)-self.x1
     z = np.dot(x,self.axis)  # z-coordinate of test point
     r = np.linalg.norm( x - z*self.axis )  # r coordinate of test point
@@ -6854,11 +6693,11 @@ class cone(Geometry):
       r_h = self.r * (1-z / self.h)
       if (r < r_h):
           theta = np.arccos(self.r/np.sqrt(self.h * self.h + self.r * self.r))
-          s = skinDepth / np.sin(theta) 
+          s = skinDepth / np.sin(theta)
           if r >= r_h-s or z < skinDepth:
             return _defaultSurfaceFlag
           else:
-            return 0    
+            return 0
     return -1
 
   def getSurfaceNormal(self,pt):
@@ -6872,7 +6711,7 @@ class cone(Geometry):
     min_dist = (rh - r) * np.sin(theta)
 
     surf_norm = xr + self.axis*r/np.tan(theta)
-    surf_norm = surf_norm/np.linalg.norm(surf_norm)  
+    surf_norm = surf_norm/np.linalg.norm(surf_norm)
 
     new_dist = z
     new_norm = -self.axis
@@ -6881,7 +6720,7 @@ class cone(Geometry):
       surf_norm = new_norm
 
     return surf_norm
-   
+
   def getSurfacePosition(self,pt):
     x = np.asarray(pt)-self.x1
     z = np.dot(x, self.axis)  # z-coordinate of test point
@@ -6893,7 +6732,7 @@ class cone(Geometry):
     min_dist = (rh - r) * np.sin(theta)
 
     surf_norm = xr + self.axis*r/np.tan(theta)
-    surf_norm = surf_norm/np.linalg.norm(surf_norm)  
+    surf_norm = surf_norm/np.linalg.norm(surf_norm)
 
     new_dist = z
     new_norm = -self.axis
@@ -6903,7 +6742,7 @@ class cone(Geometry):
       min_dist = new_dist
 
     return surf_norm*min_dist
- 
+
   # def xMin(self):
   #   return min(self.x1[0], self.x2[0])-self.r
 
@@ -7317,6 +7156,60 @@ class stl(Geometry):
 STL = stl
 
 #############################################
+class disk(Geometry):
+  """Native XY disk or annulus; z and physical thickness never affect queries.
+
+  center needs two coordinates. ri=0 gives a solid disk; ri>0 gives an annulus.
+  flaggedSurfaces=[outer, inner] controls flags, normals AND surface positions.
+  Positions/normals keep three components for the shared PFW interface, with z=0.
+  """
+  def __init__(self, name, center, r, ri=0.0, vel=_defaultVelocity,
+               mat=_defaultMat, group=_defaultGroup, particleType=_defaultParticleType,
+               flaggedSurfaces=None):
+    super().__init__(name, vel=vel, mat=mat, group=group, particleType=particleType)
+    self.dim = 2
+    self.center = np.asarray(center, dtype=float)[:2]
+    self.r, self.ri = float(r), float(ri)
+    if self.center.shape != (2,) or not np.all(np.isfinite(self.center)):
+      raise ValueError('disk center requires two finite coordinates')
+    if not (np.isfinite(self.r) and np.isfinite(self.ri) and 0 <= self.ri < self.r):
+      raise ValueError('disk requires finite radii 0 <= ri < r')
+    self.flaggedSurfaces = np.asarray([True, True] if flaggedSurfaces is None else flaggedSurfaces, dtype=bool)
+    if self.flaggedSurfaces.shape != (2,):
+      raise ValueError('disk flaggedSurfaces must be [outer, inner]')
+    # Match the material basis of the legacy positive-z cylinder.
+    self.matDir = np.array([[0.,0.,1.],[1.,0.,0.],[0.,1.,0.]])
+
+  def _surface(self, pt):
+    offset = np.asarray(pt, dtype=float)[:2] - self.center
+    radius = float(np.linalg.norm(offset))
+    direction = np.array([1.,0.]) if radius == 0 else offset/radius
+    candidates = []
+    if self.flaggedSurfaces[0]: candidates.append((abs(self.r-radius), self.r, 1.0))
+    if self.ri > 0 and self.flaggedSurfaces[1]: candidates.append((abs(radius-self.ri), self.ri, -1.0))
+    if not candidates: return np.inf, np.zeros(3), np.zeros(3)
+    distance, boundary, sign = min(candidates)
+    normal, position = np.zeros(3), np.zeros(3)
+    normal[:2] = sign*direction
+    position[:2] = (boundary-radius)*direction
+    return distance, normal, position
+
+  def isInterior(self, pt, skinDepth):
+    radius = float(np.linalg.norm(np.asarray(pt)[:2]-self.center))
+    if radius >= self.r or (self.ri > 0 and radius <= self.ri): return -1
+    return _defaultSurfaceFlag if self._surface(pt)[0] <= skinDepth else 0
+
+  def getSurfaceNormal(self, pt): return self._surface(pt)[1]
+  def getSurfacePosition(self, pt): return self._surface(pt)[2]
+  def xMin(self): return self.center[0]-self.r
+  def xMax(self): return self.center[0]+self.r
+
+
+def rectangle(name, x0, x1, **kwargs):
+  """Native XY rectangle; flags are [x-, y-, x+, y+] as in box(dim=2)."""
+  return box(name, x0, x1, dim=2, **kwargs)
+
+
 class cylinder(Geometry):
   """
   Geometry object for creating a cylinder defined by two points and radius
@@ -7353,7 +7246,7 @@ class cylinder(Geometry):
     self.flaggedSurfaces = flaggedSurfaces
 
     self.h = np.linalg.norm(self.x2-self.x1) # height of cylinder axis
-    self.axis = (self.x2-self.x1)/self.h    
+    self.axis = (self.x2-self.x1)/self.h
 
     # option to define a slide plane passing through x2 with outward normal n2.
     self.n2 = np.asarray(n2)
@@ -7372,7 +7265,9 @@ class cylinder(Geometry):
 
     self.matDir = np.vstack((self.axis, m2, m3))
 
-  def isInterior(self, pt, skinDepth):    
+  def isInterior(self, pt, skinDepth):
+    if '_planeStrainSection' in self.__dict__:
+      return self._planeStrainSection.isInterior(pt, skinDepth)
     x = np.asarray(pt)-self.x1
     z = np.dot(x, self.axis)  # z-coordinate of test point
     r = np.linalg.norm( x - z*self.axis )  # r coordinate of test point
@@ -7380,13 +7275,15 @@ class cylinder(Geometry):
     dist_from_top = np.dot(self.n2, pt - self.x2 )
 
     if (z >= 0 and dist_from_top <= 0 ) and (r > self.ri and r < self.r):
-      if ( (z<skinDepth and self.flaggedSurfaces[0]) or ( dist_from_top > -skinDepth and self.flaggedSurfaces[1]) or ( r > self.r-skinDepth and self.flaggedSurfaces[2]) or (self.ri > 0.0 and r < self.ri+skinDepth and self.flaggedSurfaces[3]) ): 
+      if ( (z<skinDepth and self.flaggedSurfaces[0]) or ( dist_from_top > -skinDepth and self.flaggedSurfaces[1]) or ( r > self.r-skinDepth and self.flaggedSurfaces[2]) or (self.ri > 0.0 and r < self.ri+skinDepth and self.flaggedSurfaces[3]) ):
         return _defaultSurfaceFlag
       else:
-        return 0    
+        return 0
     return -1
 
   def getSurfaceNormal(self,pt):
+    if '_planeStrainSection' in self.__dict__:
+      return self._planeStrainSection.getSurfaceNormal(pt)
     x = np.asarray(pt)-self.x1
     z = np.dot(x, self.axis)  # z-coordinate of test point
     xr = x - z*self.axis
@@ -7415,6 +7312,8 @@ class cylinder(Geometry):
       return -xr / r
 
   def getSurfacePosition(self,pt):
+    if '_planeStrainSection' in self.__dict__:
+      return self._planeStrainSection.getSurfacePosition(pt)
     x = np.asarray(pt)-self.x1
     z = np.dot(x,self.axis)  # z-coordinate of test point
     xr = x - z*self.axis
@@ -7433,7 +7332,7 @@ class cylinder(Geometry):
 
     if min_surf_dist == dist_from_top:
       return dist_from_top * self.n2
-    
+
     if min_surf_dist == dist_from_bot:
       return dist_from_bot * -self.axis
 
@@ -7452,18 +7351,18 @@ class cylinder(Geometry):
 #############################################
 class pillar(Geometry):
   """
-  Geometry object for creating a micro pillar compression sample with 
+  Geometry object for creating a micro pillar compression sample with
   a cylinder gage length and a cylinder base defined by two points and radii
   where an elliptical radius profile is constructed to have dr/dz=0 at z2
   and a wider base at z1.   (r1>r2)
-  
+
   material has a preffered direction, and defined strength scale layers
 
   flaggedSurfaces = [bottom, top, outside walls]
-  
+
   WARNING: surface normals and position are radially outward, not
            correct for curved surface
-           
+
   TODO: add the cut n2 capability and inner radius option from cylinder
   """
   def __init__(self,
@@ -7473,7 +7372,7 @@ class pillar(Geometry):
                gage,
                r1,
                r2,
-               matDir,           
+               matDir,
                vel=_defaultVelocity,
                mat=_defaultMat,
                group=_defaultGroup,
@@ -7495,29 +7394,29 @@ class pillar(Geometry):
     type_check_scalar(weibullLayerThickness, "weibullLayerThickness", floatType)
     type_check_scalar(weibullReferenceVolume, "weibullReferenceVolume", floatType)
     type_check_scalar(weibullModulus, "weibullModulus", floatType)
-    
+
     self.x1 = np.asarray(x1) # base point
     self.x2 = np.asarray(x2) # top point
-        
+
     self.r1 = r1 # base radius
     self.r2 = r2 # top radius.
-    
+
     self.weibullLayerThickness = weibullLayerThickness
     self.weibullReferenceVolume = weibullReferenceVolume
     self.weibullModulus = weibullModulus
-        
-    self.center = self.x2-self.x1 # Temporary to get surface normals of 2D disks      
+
+    self.center = self.x2-self.x1 # Temporary to get surface normals of 2D disks
     self.flaggedSurfaces = flaggedSurfaces
 
     # gage length
     self.gage = gage
     # total height
     self.h = np.linalg.norm(self.x2-self.x1) # height of cylinder axis
-    self.axis = (self.x2-self.x1)/self.h    
+    self.axis = (self.x2-self.x1)/self.h
     if(self.gage > self.h):
       print( 'pillar defined with gage > h')
-    
-    # height of base 
+
+    # height of base
     self.base = self.h - self.gage
 
     # for now we will default to cylinder having axis-aligned fiber direction,
@@ -7531,7 +7430,7 @@ class pillar(Geometry):
     m3 = np.cross(matDir,m2)
 
     self.matDir = np.vstack((matDir, m2, m3))
-    
+
   ## elliptical profile, z is distance from the base
   def R(self, z):
     if(z <= 0):
@@ -7540,28 +7439,28 @@ class pillar(Geometry):
       return self.r2
     else:
       return 0.5*( 2.*self.r1*self.base + 2.*( self.r2 - self.r1 )*np.sqrt( z*( 2.*self.base - z ) ) ) / self.base
-  
-  def isInterior(self, pt, skinDepth: float) -> int:    
+
+  def isInterior(self, pt, skinDepth: float) -> int:
     x = np.asarray(pt)-self.x1
     z = np.dot(x,self.axis)  # z-coordinate of test point
     r = np.linalg.norm( x - z*self.axis )  # r coordinate of test point
     rs = self.R(z) # surface radius at z
-       
+
     if (z >= 0 and z < self.h) and r < rs :
-      if ( ( z < skinDepth and self.flaggedSurfaces[0] ) or ( z > self.h - skinDepth and self.flaggedSurfaces[1] ) or ( r > rs-skinDepth and self.flaggedSurfaces[2] ) ): 
+      if ( ( z < skinDepth and self.flaggedSurfaces[0] ) or ( z > self.h - skinDepth and self.flaggedSurfaces[1] ) or ( r > rs-skinDepth and self.flaggedSurfaces[2] ) ):
         return _defaultSurfaceFlag
       else:
-        return 0    
+        return 0
     return -1
-  
-  
+
+
 
   def getSurfaceNormal(self,pt):
     x = np.asarray(pt)-self.x1
     z = np.dot(x, self.axis)  # z-coordinate of test point
     xr = x - z*self.axis
     r = np.linalg.norm( xr )  # r coordinate of test point
-    
+
     rs = self.R(z) # surface radius at z
 
     dist_from_outer_wall = rs- r
@@ -7594,7 +7493,7 @@ class pillar(Geometry):
 
     if min_surf_dist == dist_from_top:
       return dist_from_top * self.axis
-    
+
     if min_surf_dist == dist_from_bot:
       return dist_from_bot * -self.axis
 
@@ -7606,7 +7505,7 @@ class pillar(Geometry):
 
   def xMax(self):
     return max(self.x1[0], self.x2[0])+self.r1
-  
+
 #############################################
 class pillarBase(Geometry):
   """
@@ -7615,7 +7514,7 @@ class pillarBase(Geometry):
   and a wider base at z1.   (r1>r2)
 
   flaggedSurfaces = [bottom, top, outside walls]
-  
+
   WARNING: surface normals and position are radially outward, not
            correct for curved surface
   """
@@ -7649,7 +7548,7 @@ class pillarBase(Geometry):
     self.flaggedSurfaces = flaggedSurfaces
 
     self.h = np.linalg.norm(self.x2-self.x1) # height of cylinder axis
-    self.axis = (self.x2-self.x1)/self.h    
+    self.axis = (self.x2-self.x1)/self.h
 
     # for now we will default to cylinder having axis-aligned fiber direction,
     # may make more general later, but this allows for backwards compatibility
@@ -7670,18 +7569,18 @@ class pillarBase(Geometry):
       return self.r2
     else:
       return 0.5*( 2.*self.r1*self.h + 2.*( self.r2 - self.r1 )*np.sqrt( z*( 2.*self.h - z ) ) ) / self.h
-  
-  def isInterior(self, pt, skinDepth: float) -> int:    
+
+  def isInterior(self, pt, skinDepth: float) -> int:
     x = np.asarray(pt)-self.x1
     z = np.dot(x,self.axis)  # z-coordinate of test point
     r = np.linalg.norm( x - z*self.axis )  # r coordinate of test point
     rs = self.R(z) # surface radius at z
-       
+
     if (z >= 0 and z < self.h) and r < rs :
-      if ( (z<skinDepth and self.flaggedSurfaces[0]) or (z>self.h-skinDepth and self.flaggedSurfaces[1]) or ( r > rs-skinDepth and self.flaggedSurfaces[2])  ): 
+      if ( (z<skinDepth and self.flaggedSurfaces[0]) or (z>self.h-skinDepth and self.flaggedSurfaces[1]) or ( r > rs-skinDepth and self.flaggedSurfaces[2])  ):
         return _defaultSurfaceFlag
       else:
-        return 0    
+        return 0
     return -1
 
   def getSurfaceNormal(self,pt):
@@ -7689,7 +7588,7 @@ class pillarBase(Geometry):
     z = np.dot(x, self.axis)  # z-coordinate of test point
     xr = x - z*self.axis
     r = np.linalg.norm( xr )  # r coordinate of test point
-    
+
     rs = self.R(z) # surface radius at z
 
     dist_from_outer_wall = rs- r
@@ -7722,7 +7621,7 @@ class pillarBase(Geometry):
 
     if min_surf_dist == dist_from_top:
       return dist_from_top * self.axis
-    
+
     if min_surf_dist == dist_from_bot:
       return dist_from_bot * -self.axis
 
@@ -8153,7 +8052,7 @@ HersheyKissSpline = hersheyKiss
 
 #     self.center = self.x2-self.x1 # Temporary to get surface normals of 2D disks
 #     self.h = np.linalg.norm(self.x2-self.x1) # height of cylinder axis
-#     self.axis = (self.x2-self.x1)/self.h    
+#     self.axis = (self.x2-self.x1)/self.h
 
 #     # for now we will default to cylinder having axis-aligned fiber direction,
 #     # may make more general later, but this allows for backwards compatibility
@@ -8167,7 +8066,7 @@ HersheyKissSpline = hersheyKiss
 
 #     self.matDir = np.vstack((self.axis, m2, m3))
 
-#   def isInterior(self, pt, skinDepth):    
+#   def isInterior(self, pt, skinDepth):
 #     x = np.asarray(pt)-self.x1
 #     z = np.dot(x,self.axis)  # z-coordinate of test point
 #     r = np.linalg.norm( x - z*self.axis )  # r coordinate of test point
@@ -8177,7 +8076,7 @@ HersheyKissSpline = hersheyKiss
 #         return _defaultSurfaceFlag
 #       else:
 #         return 0
-    
+
 #     return -1
 
 #   def getSurfaceNormal(self,pt):
@@ -8220,7 +8119,7 @@ HersheyKissSpline = hersheyKiss
 
 #     if min_surf_dist == dist_from_top:
 #       return dist_from_top * self.axis
-    
+
 #     if min_surf_dist == dist_from_bot:
 #       return dist_from_bot * -self.axis
 
@@ -8245,10 +8144,10 @@ HersheyKissSpline = hersheyKiss
 #     return v
 
 #   def xMin(self):
-#     return min(self.x1[0], self.x2[0]) - max(self.innerRadius,self.outerRadius) 
+#     return min(self.x1[0], self.x2[0]) - max(self.innerRadius,self.outerRadius)
 
 #   def xMax(self):
-#     return max(self.x1[0], self.x2[0]) + max(self.innerRadius,self.outerRadius) 
+#     return max(self.x1[0], self.x2[0]) + max(self.innerRadius,self.outerRadius)
 
 #############################################
 class whiskers(Geometry):
@@ -8286,12 +8185,12 @@ class whiskers(Geometry):
     self.e2 = self.e2/np.linalg.norm(self.e2)
     self.e3 = np.cross(self.e1,self.e2)
 
-  def isInterior(self, pt, skinDepth):    
+  def isInterior(self, pt, skinDepth):
     x = np.asarray(pt)
     z = np.dot(x-self.x1,self.e1)                                   # z-coordinate of test point
     pMinusX1InPlane = (x-self.x1) - np.dot(x-self.x1,self.e1)*self.e1
     r = np.linalg.norm( pMinusX1InPlane )  # r coordinate of test point
-  
+
     ex = np.dot( self.e2,pMinusX1InPlane )
     ey = np.dot( self.e3,pMinusX1InPlane )
 
@@ -8303,7 +8202,7 @@ class whiskers(Geometry):
         return _defaultSurfaceFlag
       else:
         return 0
-    
+
     return -1
 
   def xMin(self):
@@ -8352,7 +8251,7 @@ class toroid(Geometry):
     self.r1 = r1         # ring radius
     self.r2 = r2         # revolved circle radius
 
-  def isInterior(self,pt,skinDepth):    
+  def isInterior(self,pt,skinDepth):
     x = np.array(pt) - self.x0
     z = x.dot(self.n)
     r = np.linalg.norm(x - z*self.n)
@@ -8362,7 +8261,7 @@ class toroid(Geometry):
         return _defaultSurfaceFlag
       else:
         return 0
-    
+
     return -1
 
   def getSurfaceNormal(self,pt):
@@ -8380,7 +8279,7 @@ class toroid(Geometry):
     z = x.dot(self.n)
     xr = x - z*self.n
     r = np.linalg.norm(xr)
-    xrr = x - self.r1 * xr / r 
+    xrr = x - self.r1 * xr / r
     xrr_norm = np.linalg.norm( xrr )
 
     return ( self.r2 / xrr_norm - 1) * xrr
@@ -8397,7 +8296,7 @@ class spinodal(Geometry):
   """
   Geometry object for generating arbitrary tailorable periodic spinodals microstructures using wavelet method
 
-  Because N must be large it is too expensive to generate spinodal directly. Instead distance field is generated and interpolated to 
+  Because N must be large it is too expensive to generate spinodal directly. Instead distance field is generated and interpolated to
   generate spinodal microstructure
 
   # rho = target relative density
@@ -8406,16 +8305,16 @@ class spinodal(Geometry):
   # a = cell size specified as a scalar or vector [ax, ay, az]
   # shell = boolean determines if geometry is a shell or solid spinodal
   """
-  def __init__(self, 
-               name, 
-               rho, 
-               seed, 
-               shell=False, 
-               grid_size=[100,100,100], 
-               a=[0.33333,0.33333,0.33333], 
+  def __init__(self,
+               name,
+               rho,
+               seed,
+               shell=False,
+               grid_size=[100,100,100],
+               a=[0.33333,0.33333,0.33333],
                num_waves=1000,
-               vel=_defaultVelocity, 
-               mat=_defaultMat, 
+               vel=_defaultVelocity,
+               mat=_defaultMat,
                group=_defaultGroup,
                particleType=_defaultParticleType):
     super().__init__(name,
@@ -8423,7 +8322,7 @@ class spinodal(Geometry):
                      mat = mat,
                      group = group,
                      particleType = particleType)
-    
+
     self.rho = rho
     self.seed = seed
     self.a = np.array(a)
@@ -8436,7 +8335,7 @@ class spinodal(Geometry):
     else:
       rho_s = self.rho
     self.level_set = np.sqrt( 2.0 ) * scipy.special.erfinv(2.0*rho_s-1.0)
-    
+
     print(self.rho, rho_s, self.level_set)
 
     self.A = np.sqrt( 2.0 ) / self.num_waves #np.sqrt( 2.0 / self.num_waves )  # Prefactor for level set function (avoid computing for every point)
@@ -8446,7 +8345,7 @@ class spinodal(Geometry):
     for n in range(self.num_waves):
       self.q.append(np.divide(2*np.pi*random_direction(), self.a).tolist())
       self.phase.append(np.random.uniform(0.0, 2*np.pi))
-    
+
     self.phase  = np.array(self.phase)
     self.q = np.array(self.q)
     print(self.q.shape, self.phase.shape)
@@ -8454,25 +8353,25 @@ class spinodal(Geometry):
   def fphi(self, u):
     c = self.A*np.sum(np.cos(np.inner(self.q, u[:,np.newaxis].T)+self.phase))
     # print(c, self.A, np.sum(np.cos(np.inner(self.q, u[:,np.newaxis].T)+self.phase)), self.level_set, np.inner(self.q, u[:,np.newaxis].T).shape)
-    
+
     return c
 
   def fdphi(self, u):
     c = 0
     for n in range(self.num_waves):
       c = c - self.kappa * np.sin(self.kappa * np.dot(self.k[n], u) + self.phase[n])
-    
-    return (1.41421356237 * c / self.num_waves) 
+
+    return (1.41421356237 * c / self.num_waves)
 
   # def pt2coords(self, pt):
-  #   return 2*np.pi*np.divide(np.array(pt) - self.offset, self.cellSize) 
+  #   return 2*np.pi*np.divide(np.array(pt) - self.offset, self.cellSize)
 
   def vec2Surf(self, pt):
     # Currently seem to work with gyroid may need to be adjusted later
     tolerance = 0.01
     maxIter = 1000
     alpha = 0.1
-    
+
     c = self.level_set
     p = pt
     phi = self.fphi(p)
@@ -8491,7 +8390,7 @@ class spinodal(Geometry):
       if abs(phi - c) < tolerance:
         # print("Converged!")
         return p - pt
-      
+
     print('Did not converge!')
 
   def isInterior(self, pt, skinDepth):
@@ -8541,8 +8440,8 @@ class tpms(Geometry):
                rho=0.5,
                cellSize=[1.0,1.0,1.0],
                offset=[0.0,0.0,0.0],
-               vel=_defaultVelocity, 
-               mat=_defaultMat, 
+               vel=_defaultVelocity,
+               mat=_defaultMat,
                group=_defaultGroup,
                particleType=_defaultParticleType):
     super().__init__(name,
@@ -8579,26 +8478,26 @@ class tpms(Geometry):
                                         -np.sin(u[1]),
                                         -np.sin(u[2])])
       return
-    
+
     if self.tpms_type == "schwarz hexagonal":
       print("schwarz hexagonal tpms not currently implemented!")
       return
-    
+
     if self.tpms_type == "schwarz clp":
       print("schwarz hexagonal tpms not currently implemented!")
       return
-        
+
     print('No TPMS of type specified!')
 
   def pt2coords(self, pt):
-    return 2*np.pi*np.divide(np.array(pt) - self.offset, self.cellSize) 
+    return 2*np.pi*np.divide(np.array(pt) - self.offset, self.cellSize)
 
   def vec2Surf(self, pt):
     # Currently seem to work with gyroid may need to be adjusted later
     tolerance = 0.01
     maxIter = 1000
     alpha = 0.1
-    
+
     c = self.level_set
     p = pt
     phi = self.phi(p)
@@ -8617,7 +8516,7 @@ class tpms(Geometry):
       if abs(phi - c) < tolerance:
         # print("Converged!")
         return p - pt
-      
+
     print('Did not converge!')
 
   def isInterior(self, pt, skinDepth):
@@ -8671,7 +8570,7 @@ class polygonInclusions(Geometry):
     self.num_polygons = len(inclusions)
     for p in range(self.num_polygons):
       self.polygons.append(polygon(str(p), inclusions[p]))
-  
+
   def isInterior(self, pt, skinDepth):
     for p in range(self.num_polygons):
       d = self.polygons[p].signedDist(pt)
@@ -8685,7 +8584,7 @@ class polygonInclusions(Geometry):
       d = self.polygons[p].signedDist(pt)
       if d >= 0.0:
         return self.inclusionGroup
-    
+
     return self.fillGroup
 
 
@@ -8739,7 +8638,7 @@ class VCCTL(Geometry):
                vel=_defaultVelocity,
                mat=_defaultMat,
                group=_defaultGroup,
-               particleType=_defaultParticleType):    
+               particleType=_defaultParticleType):
     super().__init__(name,
                      vel = vel,
                      mat = mat,
@@ -8772,8 +8671,8 @@ class VCCTL(Geometry):
       if (mat >-1):
         if np.any( np.logical_or( x <= self.x0 + skinDepth, x >= self.x1- skinDepth) ):
           return _defaultSurfaceFlag
-        
-        # check if point is next to porosity      
+
+        # check if point is next to porosity
         imin = int( max(0,i-1) )
         imax = int( min(self.ni-1,i+1) )
         jmin = int( max(0,j-1) )
@@ -8791,9 +8690,9 @@ class VCCTL(Geometry):
                 return _defaultSurfaceFlag
 
         return 0 # interior to the domain and not porosity
-      
+
       return -1  # internal porosity
-    
+
     return -1 # Out of domain
 
   def getMat(self,pt):
@@ -8814,46 +8713,46 @@ class VCCTL(Geometry):
 
 #############################################
 class GrainStack(Geometry):
-  def __init__(self, 
-               name, 
-               ct_array, 
-               x0, 
-               x1, 
-               vel=_defaultVelocity, 
-               mat=_defaultMat, 
-               group=_defaultGroup, 
-               particleType=_defaultParticleType, 
-               flaggedSurfaces=None): 
-    super().__init__(name, 
-                     vel = vel, 
-                     mat = mat, 
-                     group = group, 
-                     particleType = particleType) 
-    # flaggedSurfaces = [bottom, top, outside walls, inside walls] 
-    # ct_array is a numpy array with dimensions equal to num voxels in x, y, and z 
-    # values indicate is void or material 
-    # x0, x1 coordinates of the -,+ corners of the object in the domain [x-, y-, z-] 
-    # mat default material type 
-    # group contact group 
-    # vel velocity vector 
-    # damage scalar damage value for material 
-    # ni, nj, nk number of voxels in the x,y, and z directions. 
+  def __init__(self,
+               name,
+               ct_array,
+               x0,
+               x1,
+               vel=_defaultVelocity,
+               mat=_defaultMat,
+               group=_defaultGroup,
+               particleType=_defaultParticleType,
+               flaggedSurfaces=None):
+    super().__init__(name,
+                     vel = vel,
+                     mat = mat,
+                     group = group,
+                     particleType = particleType)
+    # flaggedSurfaces = [bottom, top, outside walls, inside walls]
+    # ct_array is a numpy array with dimensions equal to num voxels in x, y, and z
+    # values indicate is void or material
+    # x0, x1 coordinates of the -,+ corners of the object in the domain [x-, y-, z-]
+    # mat default material type
+    # group contact group
+    # vel velocity vector
+    # damage scalar damage value for material
+    # ni, nj, nk number of voxels in the x,y, and z directions.
 
-    self.flaggedSurfaces = flaggedSurfaces if flaggedSurfaces is not None else [True, True, True, False] 
-    type_check_array(x0, "x0", 3, floatType) 
-    type_check_array(x1, "x1", 3, floatType) 
-    self.name = name 
-    self.type = 'GrainStack' 
-    self.ct_array = ct_array 
-    self.ni, self.nj, self.nk = ct_array.shape 
-    self.x0 = np.array(x0) 
-    self.x1 = np.array(x1) 
-    self.vel = vel if callable(vel) else np.array(vel) 
-    self.mat = mat 
-    self.group = group 
+    self.flaggedSurfaces = flaggedSurfaces if flaggedSurfaces is not None else [True, True, True, False]
+    type_check_array(x0, "x0", 3, floatType)
+    type_check_array(x1, "x1", 3, floatType)
+    self.name = name
+    self.type = 'GrainStack'
+    self.ct_array = ct_array
+    self.ni, self.nj, self.nk = ct_array.shape
+    self.x0 = np.array(x0)
+    self.x1 = np.array(x1)
+    self.vel = vel if callable(vel) else np.array(vel)
+    self.mat = mat
+    self.group = group
 
-    self.dx = (self.x1[0]-self.x0[0])/(self.ni - 1.0 ) if self.ni > 1 else 1.0 
-    self.dy = (self.x1[1]-self.x0[1])/(self.nj - 1.0 ) if self.nj > 1 else 1.0 
+    self.dx = (self.x1[0]-self.x0[0])/(self.ni - 1.0 ) if self.ni > 1 else 1.0
+    self.dy = (self.x1[1]-self.x0[1])/(self.nj - 1.0 ) if self.nj > 1 else 1.0
     self.dz = (self.x1[2]-self.x0[2])/(self.nk - 1.0 ) if self.nk > 1 else 1.0
 
   def inBoundingBox(self, pt, eps=1e-8):
@@ -8873,13 +8772,13 @@ class GrainStack(Geometry):
         return -1
 
     i, j, k = self.castToIJK(pt)
-    
+
     # Check if current voxel is void
     if self.ct_array[i, j, k] == 0:
         return -1
 
     material_id = self.ct_array[i, j, k]
-    
+
     # Compute number of voxels to check around the point in each direction
     di = max(int(np.ceil(skinDepth / self.dx)), 1)
     dj = max(int(np.ceil(skinDepth / self.dy)), 1)
@@ -8907,7 +8806,7 @@ class GrainStack(Geometry):
 class CT(Geometry):
   """
   Geometry object for creating a 3D object from a CT voxelized dataset
-  
+
   data are generated by a mathematica script, flattening a 3D array with
   ordering [z,y,x]
 
@@ -8920,7 +8819,7 @@ class CT(Geometry):
   map         dictionary of mappings from index to mat#: dict([(1, 2), (3, 4)])
   mat         default material
   group       contact group
-    
+
   """
   def __init__(self,
                name,
@@ -8951,7 +8850,7 @@ class CT(Geometry):
 
   def isInterior(self,pt, skinDepth):
     x = np.array(pt)
-    
+
     if np.all( np.logical_and( x > self.x0, x < self.x1 ) ):
       i = int( np.floor( self.ni*(x[2]-self.x0[2])/(self.x1[2]-self.x0[2]) ) )
       j = int( np.floor( self.nj*(x[1]-self.x0[1])/(self.x1[1]-self.x0[1]) ) )
@@ -8969,7 +8868,7 @@ class CT(Geometry):
       if (mat >= 0): # interior to the domain and not porosity
         if np.any( np.logical_or( x <= self.x0 + skinDepth, x >= self.x1- skinDepth) ):
           return _defaultSurfaceFlag
-    
+
         # check if point is next to porosity
         i = int( np.floor( self.ni*(x[2]-self.x0[2])/(self.x1[2]-self.x0[2]) ) )
         j = int( np.floor( self.nj*(x[1]-self.x0[1])/(self.x1[1]-self.x0[1]) ) )
@@ -8977,7 +8876,7 @@ class CT(Geometry):
         i=max(min(self.ni-1,i),0)
         j=max(min(self.nj-1,j),0)
         k=max(min(self.nk-1,k),0)
-        
+
         imin = int( max(0,i-1) )
         imax = int( min(self.ni-1,i+1) )
         jmin = int( max(0,j-1) )
@@ -8993,10 +8892,10 @@ class CT(Geometry):
               mat = self.map.get(index) # will error if map doesn't contain index as key
               if (mat <0):
                 return _defaultSurfaceFlag
-        return 0   
-      
+        return 0
+
       return -1  # internal porosity
-    
+
     return -1    # outside of domain
 
   def getMat(self,pt):
@@ -9070,7 +8969,7 @@ class bitmap(Geometry):
       if (index >0):
         if np.any( np.logical_or( x <= self.x0 + skinDepth, x >= self.x1- skinDepth) ):
           return _defaultSurfaceFlag
-        
+
         # check if point is next to porosity
         i = int( np.floor( self.ni*(x[0]-self.x0[0])/(self.x1[0]-self.x0[0]) ) )
         j = int( np.floor( self.nj*(x[1]-self.x0[1])/(self.x1[1]-self.x0[1]) ) )
@@ -9085,10 +8984,10 @@ class bitmap(Geometry):
             index = int(self.data[j,i])
             if (self.data[n]==0):
               return _defaultSurfaceFlag
-        
+
         return 0   # interior to the domain and not porosity
-    
-    return -1   
+
+    return -1
 
   def getMat(self,pt):
     x = np.array(pt)
@@ -9107,7 +9006,7 @@ class bitmap(Geometry):
 
 
 # ===========================================
-# GEOMETRY WRAPPERS 
+# GEOMETRY WRAPPERS
 # (Modify other geometry objects as inputs)
 # ===========================================
 
@@ -9135,7 +9034,7 @@ class BaseWrapper:
         return self.subObject.surfaceNormal
 
     return _defaultSurfaceNormal
-    
+
   def getSurfacePosition(self,pt):
     if hasattr(self, "surfacePosition"):
         return self.surfacePosition(self, pt) if callable(self.surfacePosition) else self.surfacePosition
@@ -9145,19 +9044,19 @@ class BaseWrapper:
 
     if hasattr(self.subObject, 'surfacePosition'):
         return self.subObject.surfacePosition
-    
+
     return _defaultSurfacePosition
 
   def getStrengthScale(self,pt):
     if hasattr(self, "strengthScale"):
         return self.strengthScale(self, pt) if callable(self.strengthScale) else self.strengthScale
-    
+
     if hasattr(self.subObject, 'getStrengthScale'):
         return self.subObject.getStrengthScale(pt)
 
     if hasattr(self.subObject, 'strengthScale'):
         return self.subObject.strengthScale
-    
+
     return _defaultStrengthScale
 
   def getVelocity(self,pt):
@@ -9174,7 +9073,7 @@ class BaseWrapper:
   def getGroup(self, pt):
     if hasattr(self, "group"):
         return self.group(self, pt) if callable(self.group) else self.group
-    
+
     if hasattr(self.subObject, 'getGroup'):
         return self.subObject.getGroup(pt)
 
@@ -9186,7 +9085,7 @@ class BaseWrapper:
   def getMat(self, pt):
     if hasattr(self, "mat"):
         return self.mat(self, pt) if callable(self.mat) else self.mat
-    
+
     if hasattr(self.subObject, 'getMat'):
         return self.subObject.getMat(pt)
 
@@ -9198,7 +9097,7 @@ class BaseWrapper:
   def getMatDir(self, pt):
     if hasattr(self, "matDir"):
         return self.matDir(self, pt) if callable(self.matDir) else self.matDir
-    
+
     if hasattr(self.subObject, 'getMatDir'):
         return self.subObject.getMatDir(pt)
 
@@ -9210,7 +9109,7 @@ class BaseWrapper:
   def getDamage(self, pt):
     if hasattr(self, "damage"):
         return self.damage(self, pt) if callable(self.damage) else self.damage
-    
+
     if hasattr(self.subObject, 'getDamage'):
         return self.subObject.getDamage(pt)
 
@@ -9222,7 +9121,7 @@ class BaseWrapper:
   def getPorosity(self, pt):
     if hasattr(self, "porosity"):
         return self.porosity(self, pt) if callable(self.porosity) else self.porosity
-    
+
     if hasattr(self.subObject, 'getPorosity'):
         return self.subObject.getPorosity(pt)
 
@@ -9234,7 +9133,7 @@ class BaseWrapper:
   def getTemperature(self, pt):
     if hasattr(self, "temperature"):
         return self.temperature(self, pt) if callable(self.temperature) else self.temperature
-    
+
     if hasattr(self.subObject, 'getTemperature'):
         return self.subObject.getTemperature(pt)
 
@@ -9246,7 +9145,7 @@ class BaseWrapper:
   def getSurfaceTraction(self, pt):
     if hasattr(self, "surfaceTraction"):
         return self.surfaceTraction(self, pt) if callable(self.surfaceTraction) else self.surfaceTraction
-    
+
     if hasattr(self.subObject, 'getSurfaceTraction'):
         return self.subObject.getSurfaceTraction(pt)
 
@@ -9258,7 +9157,7 @@ class BaseWrapper:
   def getCZTag(self, pt):
     if hasattr(self, "czTag"):
         return self.czTag(self, pt) if callable(self.czTag) else self.czTag
-    
+
     if hasattr(self.subObject, 'getCZTag'):
         return self.subObject.getCZTag(pt)
 
@@ -9272,10 +9171,10 @@ class BaseWrapper:
 
   def xMax(self):
     return self.subObject.xMax()
-  
+
   def getSubregions(self):
     return self.subObject.getSubregions()
-  
+
 
 #############################################
 class materialDirectionWrapper(BaseWrapper):
@@ -9312,7 +9211,7 @@ class surfaceFlagWrapper(BaseWrapper):
 
   def isInterior(self, pt, skinDepth):
     flag = self.subObject.isInterior(pt, skinDepth)
-        
+
     if flag > 0:
       return self.flagType
 
@@ -9337,7 +9236,7 @@ class surfaceWrapper(BaseWrapper):
     self.v_norm = np.linalg.norm(self.v)
     self.v = self.v/self.v_norm
     self.v_p = np.cross(np.array([0.0, 0.0, 1.0]), self.v)
-    
+
   def isSurface(self, pt, skinDepth):
     x = pt-self.x0
 
@@ -9346,16 +9245,16 @@ class surfaceWrapper(BaseWrapper):
     d_parl = np.dot(self.v, x)
     if d_perp <= skinDepth and d_parl >= 0  and d_parl <= self.v_norm:
       return True
-    
+
     return False
 
   def isInterior(self, pt, skinDepth):
     surfaceFlag = self.subObject.isInterior(pt, skinDepth)
-    
+
     # If interior to object, check for surface
     if surfaceFlag >= 0 and self.isSurface(pt, skinDepth):
       return self.surfaceFlag
-    
+
     return surfaceFlag
 
   def getSurfaceNormal(self, pt):
@@ -9363,17 +9262,16 @@ class surfaceWrapper(BaseWrapper):
       x = pt-self.x0
       d_perp = np.dot(self.v_p, x)
       return -self.v_p * d_perp / np.abs(d_perp)
-     
+
     return self.subObject.getSurfaceNormal(pt)
-  
+
   def getSurfacePosition(self, pt):
     if self.isSurface(pt, 1.0):
       x = pt-self.x0
       d_perp = np.dot(self.v_p, x)
       return -self.v_p * d_perp
-     
-    return self.subObject.getSurfacePosition(pt)
 
+    return self.subObject.getSurfacePosition(pt)
 
 
 ############################################
@@ -9553,7 +9451,7 @@ class interfaceWrapper(BaseWrapper):
       if group is not None:
         return group
     return super().getGroup(pt)
-  
+
 
 ############################################
 class czTagWrapper(BaseWrapper):
@@ -9564,10 +9462,10 @@ class czTagWrapper(BaseWrapper):
     super().__init__(name,
                      subObject)
     self.czTag = czTag
-  
+
   def getCZTag( self, pt ):
     return self.czTag( pt) if callable(self.czTag) else self.czTag
-    
+
 
 class functionalDeletionWrapper(BaseWrapper):
   def __init__(self, name, subObject, deleteFunction):
@@ -9740,45 +9638,45 @@ class voronoiWrapperWithLayeredStrengthScale(BaseWrapper):
     # ---- Voronoi diagram ----
     self.voronoi = Voronoi(self.vpts)
     vor = self.voronoi
- 
+
     # ---- cell volume + centroid + radius ----
     v0 = np.prod(self.x1 - self.x0) / self.npts # default volume for unbounded and edge case cells
     # set up empty arrays for volume, centroid, radius attributes
     ################# self.cellVolume  = np.zeros(vor.npoints, dtype=float)
-    self.cellCentroid = np.zeros((vor.npoints, self.dim), dtype=float)   
+    self.cellCentroid = np.zeros((vor.npoints, self.dim), dtype=float)
     self.cellRadius  = np.zeros(vor.npoints, dtype=float)
 
 
-    # iterate through all voronoi cells: ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~     
+    # iterate through all voronoi cells: ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
     for i, reg_num in enumerate(vor.point_region):
       indices = vor.regions[reg_num]
-  
-      # for the unbounded cells 
+
+      # for the unbounded cells
       if (len(indices) == 0) or (-1 in indices):
           # volume fallback
           ################# self.cellVolume[i] = v0
-  
+
           # assign cellCentroid to be the current seed point
           self.cellCentroid[i, :self.dim] = vor.points[i, :self.dim]
-          
+
           #original did not have a way to get cell radius for unbounded cells
           k_neigh = min(6, self.npts)  #ask kd tree for the 6 closest neighboring points. can adjust 6 as needed
           dists, _ = self.kdt.query(vor.points[i, :self.dim].reshape(1, -1), k=k_neigh) # #ask kdt for  distances to those points - automatically sorts from closest to furthest
           R = float(dists[0, -1]) #take the furthest of the neighpors and make that distance a floate
           self.cellRadius[i] = max(R, 1e-12) # this is a safety in case there is only one seed
-  
+
           continue
-  
+
       #for bounded cells: ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
       verts = vor.vertices[indices]  # safe because no -1
-  
+
       # If we have an edge case, like a cell in a corner:
       if (self.dim == 3) and (verts.shape[0] < 4):
           ################# self.cellVolume[i] = v0
-          
+
           # "centroid of the indices" interpretted as mean of the available vertices:
           self.cellCentroid[i, :self.dim] = np.mean(verts[:, :self.dim], axis=0)
-          
+
           # get radius based on mean of available verts (or 0 if somehow empty, but it shouldn't be here)
           # subtract the centroid from each vertex
           # then we get vectors from the centroid
@@ -9788,30 +9686,33 @@ class voronoiWrapperWithLayeredStrengthScale(BaseWrapper):
           self.cellRadius[i] = float(np.max(np.linalg.norm(
               verts[:, :self.dim] - self.cellCentroid[i, :self.dim], axis=1
           ))) if verts.shape[0] > 0 else 0.0
-          
-          # 
+
+          #
           self.cellRadius[i] = max(self.cellRadius[i], 1e-12) # this is a safety in case there is only one seed
           continue
-  
+
       # Normal bounded cells: ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-      # in the original, we have volume for only  the unbounded cells. 
+      # in the original, we have volume for only  the unbounded cells.
       # adding in volume calc for bounded cells too
       # work from sizeEffectVoronoiWeibullBox
-      
+
       ##############self.cellVolume[i] = max(ConvexHull(verts).volume, vMin)
-      
+
       #compute centroid from the vertices
       c = self.voronoi_cell_centroid(verts)  # should return (2,) or (3,)
       #assign to object attribute
       self.cellCentroid[i, :self.dim] = c[:self.dim]
-  
+
       # get distances  of each centroid-vertex vector.
       # take the largest and assign to the cell 'radius'
       self.cellRadius[i] = float(np.max(np.linalg.norm(
           verts[:, :self.dim] - self.cellCentroid[i, :self.dim], axis=1
       )))
       self.cellRadius[i] = max(self.cellRadius[i], 1e-12)
-    
+
+    if self.dim == 2:
+      self.cellCentroid = np.pad(self.cellCentroid, ((0,0),(0,1)))
+
     self.nCentroidsInside = int(np.sum([subObject.isInterior(c, 0.0) >= 0
                                    for c in self.cellCentroid]))
 
@@ -9819,7 +9720,7 @@ class voronoiWrapperWithLayeredStrengthScale(BaseWrapper):
     self.ridgePtFlags = [ (3 if ( np.random.random() <= self.bondedSurfaceFraction ) else 2 ) for p in self.voronoi.ridge_points ]
 
     print("Centroids inside cylinder:", self.nCentroidsInside, "out of", self.npts)
-               
+
     # ---- per-cell material direction ----
     self.cellMatDir = None
     self.cellMatDirMat = []
@@ -9850,11 +9751,12 @@ class voronoiWrapperWithLayeredStrengthScale(BaseWrapper):
 
 
     # ---- compute slice strength scales for each cell (ragged) ----
-    self.cellSliceStrengthScale = [None] * self.npts 
+    self.cellSliceStrengthScale = [None] * self.npts
     rng = np.random.default_rng(self.seed)
 
     cellVolsFromSlices = []
-    for i in range(self.npts): 
+    nativeAreas, nativeDraws = [], []
+    for i in range(self.npts):
       m1 = np.asarray(self.cellMatDir[i], dtype=float)
 
       # construct m2, m3 spanning plane normal to m1
@@ -9865,8 +9767,15 @@ class voronoiWrapperWithLayeredStrengthScale(BaseWrapper):
       m2 = m2 / max(np.linalg.norm(m2), 1e-15)
       m3 = np.cross(m1, m2)
 
-      nSlices_i = int(self.cellNumSlices[i]) 
+      nSlices_i = int(self.cellNumSlices[i])
       Rcell = float(self.cellRadius[i])
+
+      if self.dim == 2:
+        if abs(m1[2]) > 1e-12:
+          raise ValueError('Native 2D Weibull layer normals must lie in XY')
+        m2 = np.array([-m1[1], m1[0], 0.0])
+        m2 /= max(np.linalg.norm(m2), 1e-15)
+        m3 = np.array([0.0, 0.0, 1.0])
 
       # If cellRadius is 0 (edge/unbounded fallback), still define 1 slice value
       if Rcell <= 0.0:
@@ -9874,69 +9783,77 @@ class voronoiWrapperWithLayeredStrengthScale(BaseWrapper):
         s = ((self.weibullReferenceVolume / self.weibullMinVolume) *
              (np.log(R) / np.log(0.5))) ** (1.0 / self.weibullModulus)
         self.cellSliceStrengthScale[i] = np.array([s], dtype=float)
+        nativeAreas.append(np.array([0.0]))
+        nativeDraws.append(np.array([R]))
         continue
 
       slicez = np.linspace(-Rcell, Rcell, nSlices_i)
       points = np.linspace(-Rcell, Rcell, self.nIntegrationPoints)
 
-      sliceStrengthScale = np.zeros(nSlices_i, dtype=float) 
+      sliceStrengthScale = np.zeros(nSlices_i, dtype=float)
 
- 
+
       layerVolsList=[]
-      for j in range(nSlices_i):        
+      areas, draws = [], []
+      for j in range(nSlices_i):
         p0 = self.cellCentroid[i] + slicez[j] * m1 #get center origin of slice
 
         count = 0
         for r2 in points:
-          for r3 in points:
+          for r3 in ([0.0] if self.dim == 2 else points):
             pt = p0 + r2 * m2 + r3 * m3 #test point on the plane
             # if point is interior to subobject and is nearest to the voronoi cell i
             if (subObject.isInterior(pt, 0.0) >= 0) and (self._cellId(pt) == i):
               count += 1
-        # below, we have a grid of nintegration points, hence squaring of nIntegration points 
+        # below, we have a grid of nintegration points, hence squaring of nIntegration points
         # the area of the slice is approximated as (2*Rcell)^2
-        layerVol = max(
-          self.weibullMinVolume,
-          self.weibullLayerThickness *
-          (count / float(self.nIntegrationPoints**2)) *
-          (2.0 * Rcell)**2
-        )
-        
+        measure = self.weibullLayerThickness * (count / float(self.nIntegrationPoints**(self.dim-1))) * (2.0*Rcell)**(self.dim-1)
+        areas.append(measure)
+        layerVol = max(self.weibullMinVolume, measure)
+
         layerVolsList.append(layerVol)
 
         R = rng.uniform(1e-20, 1.0)
+        draws.append(R)
         s = ((self.weibullReferenceVolume / layerVol) *
              (np.log(R) / np.log(0.5))) ** (1.0 / self.weibullModulus)
 
-        sliceStrengthScale[j] = s  
+        sliceStrengthScale[j] = s
 
       cellVolsFromSlices.append(np.sum(layerVolsList))
       self.cellSliceStrengthScale[i] = sliceStrengthScale
-      
-      
+      nativeAreas.append(np.asarray(areas))
+      nativeDraws.append(np.asarray(draws))
+
+    if self.dim == 2:
+      self._nativeWeibull = (nativeAreas, nativeDraws, self.weibullReferenceVolume,
+                            self.weibullModulus, self.weibullMinVolume, 'cellSliceStrengthScale')
+
+
+
 
     ## after all cells are processed:
     self.cellVolumeFromSlices = np.asarray(cellVolsFromSlices, dtype=float)
     #
     ## per-cell "reference radius" = radius of equal-volume sphere
     self.cellRefRadius = (3.0 * self.cellVolumeFromSlices / (4.0 * np.pi)) ** (1.0/3.0)
-    
+
     ## reference radius of all cells
     ## average reference radius
     #self.avgRefRadius = float(np.mean(self.cellRefRadius))
     #print("avg reference radius:", self.avgRefRadius, "| n cells:", self.cellRefRadius.size)
-    
+
     # reference radius for only interior cells
     inside = np.array([subObject.isInterior(c, 0.0) >= 0 for c in self.cellCentroid], dtype=bool)
-    
+
     # avoid empty slice
     if np.any(inside):
         self.avgRefRadiusInside = float(np.mean(self.cellRefRadius[inside]))
     else:
         self.avgRefRadiusInside = float("nan")
-    
+
     print("avg reference radius (inside):", self.avgRefRadiusInside)
-  
+
   def isInterior(self, pt, skinDepth):
       # is the point within the object
       x = np.asarray(pt[:self.dim])
@@ -9946,7 +9863,7 @@ class voronoiWrapperWithLayeredStrengthScale(BaseWrapper):
         # Find voronoi cell closest to point
         _, index = self.kdt.query(x.reshape(1, -1), k=1)
         index = index[0,0]
-        
+
         # Iterate over all ridge points and check if it is skinDepth distance from voronoi face
         minSurfaceDist = np.inf
         ridgePts = self.voronoi.ridge_points
@@ -9975,13 +9892,13 @@ class voronoiWrapperWithLayeredStrengthScale(BaseWrapper):
   def _cellId(self, pt) -> int:
       x = np.asarray(pt[:self.dim], dtype=float)
       dist, idx = self.kdt.query(x.reshape(1, -1), k=5)  # show top-5 nearest
-  
+
       # print only a few times
       if not hasattr(self, "_dbg_cellid_calls"):
           self._dbg_cellid_calls = 0
       if self._dbg_cellid_calls < 20:
           self._dbg_cellid_calls += 1
-  
+
       return int(idx[0][0])   # closest seed = Voronoi cell id
 
   # ---------------------------
@@ -10073,28 +9990,28 @@ class porousPolygon(Geometry):
     self.flaggedSurfaces = flaggedSurfaces
     if self.flaggedSurfaces is None:
       self.flaggedSurfaces = [True for i in range(self.plist.shape[0])]
-      
+
     self.dim = 2
-    
+
     # microPores:
     self.porosity = porosity
     self.poreSize = poreSize
-    
+
     # percent area occupied by RCP uniform circles in a plane is .82-.84
-    packingFraction = 0.82 
-        
+    packingFraction = 0.82
+
     self.poreRadiusSquared = 0.25*poreSize*poreSize
     # compute the effective disk-packing diameter to give the desired porosity and pore size.
     self.packingDiameter = poreSize*np.sqrt(packingFraction/porosity)
-    
+
     self.dim = 2
     self.x0 = np.array([ min([ float(v[0]) for v in plist]),min([ float(v[1]) for v in plist]),min([ float(v[2]) for v in plist])])
     self.x1 = np.array([ max([ float(v[0]) for v in plist]),max([ float(v[1]) for v in plist]),max([ float(v[2]) for v in plist])])
     self.dx = self.x1-self.x0
-        
+
     self.pores = poisson(self.packingDiameter, x0=self.x0, dx=self.dx[:self.dim], seed=self.seed, dim=self.dim)
     self.k = min(5, len(self.pores))
-        
+
     self.kdt = KDTree(self.pores, leaf_size=int(np.ceil(len(self.pores) / 2)), metric='euclidean')
 
   def ccw(self,x1,x2,x3):
@@ -10128,10 +10045,10 @@ class porousPolygon(Geometry):
 
   def isInterior(self, point, skinDepth):
     x = np.asarray(point)
-    
+
     # Is inside polygon
     if(self.isInside(self.plist,x)):
-      
+
       # check if in a pore:
       _, index = self.kdt.query(x.reshape(1,-1), k=self.k)
       surfaceFlag = 0 # Interior unless otherwise determined
@@ -10142,9 +10059,9 @@ class porousPolygon(Geometry):
           return -1 # Inside a pore
         if rSqr < ( 0.5*self.poreSize + skinDepth )**2:
           surfaceFlag = _defaultSurfaceFlag # near internal pore surface
-          
+
       # not a pore surface, check if polygon surface
-      if surfaceFlag != _defaultSurfaceFlag:   
+      if surfaceFlag != _defaultSurfaceFlag:
         vertices = self.plist
         nv = vertices.shape[0]
 
@@ -10153,7 +10070,7 @@ class porousPolygon(Geometry):
         for i in range(nv):
           if not self.flaggedSurfaces[i]:
             continue
-          
+
           j = np.mod(i+1,nv)
           v = x - vertices[i,:]
           w = vertices[j,:] - vertices[i,:]
@@ -10170,7 +10087,7 @@ class porousPolygon(Geometry):
 
           if nearestEdgeD < skinDepth:
             surfaceFlag = _defaultSurfaceFlag
-      
+
       return surfaceFlag
     return -1
 
@@ -10196,7 +10113,7 @@ class porousPolygon(Geometry):
         if d < nearestEdgeD:
           nearestEdgeD = d
           surfaceEdgeNormal = -v / d
-    
+
     # check if in a pore:
     _, index = self.kdt.query(x.reshape(1,-1), k=self.k)
     nearestPoreD = np.inf # distance to nearest pore
@@ -10207,20 +10124,20 @@ class porousPolygon(Geometry):
         nearestPoreD = np.sqrt(rSqr)
         nearestPoreSurfaceD = nearestPoreD - 0.5*self.poreSize # distance to surface of nearest pore.
         surfacePoreNormal = np.array(p-x) / nearestPoreD
-    
+
     # select closest surface, edge or pore
     if (nearestEdgeD <= nearestPoreSurfaceD):
       return surfaceEdgeNormal
     else:
       return surfacePoreNormal
-  
+
   def getSurfacePosition(self,pt):
     x = np.asarray(pt)
     # Assumes point is already internal
     # Find the nearest edge and vector to surface
     vertices = self.plist
     nv = vertices.shape[0]
-    
+
     nearestEdgeD = np.inf
     for i in range(nv):
       j = np.mod(i+1,nv)
@@ -10236,7 +10153,7 @@ class porousPolygon(Geometry):
         if d < nearestEdgeD:
           nearestEdgeD = d
           surfaceEdgePosition = -v
-          
+
     # check if in a pore:
     _, index = self.kdt.query(x.reshape(1,-1), k=self.k)
     nearestPoreD = np.inf # distance to nearest pore
@@ -10244,12 +10161,12 @@ class porousPolygon(Geometry):
       p=np.array(self.pores[i])
       rSqr = ( x[0] - p[0] )**2 + ( x[1] - p[1] )**2 #+ ( x[2] - p[2] )**2
       if rSqr < nearestPoreD*nearestPoreD:
-        nearestPoreD = np.sqrt(rSqr) 
+        nearestPoreD = np.sqrt(rSqr)
         surfacePoreNormal = np.array((p-x))/nearestPoreD
         nearestPoreSurfaceD = nearestPoreD - 0.5*self.poreSize # distance to surface of nearest pore.
         # relative position.
         surfacePorePosition = (p - np.array(surfacePoreNormal*0.5*self.poreSize)) - x
-    
+
     # select closest surface, edge or pore
     if (nearestEdgeD <= nearestPoreSurfaceD):
       return surfaceEdgePosition
@@ -10265,7 +10182,7 @@ class porousPolygon(Geometry):
     arr = np.asarray(self.plist)
     xmax = max(arr[:,0])
     return xmax
-  
+
 ############################################
 class layeredVoronoiWeibullWrapper(BaseWrapper):
   """
@@ -10314,7 +10231,7 @@ class layeredVoronoiWeibullWrapper(BaseWrapper):
     self.dx = (self.x1 - self.x0)
     self.x0 = self.x0[:self.dim]
     self.x1 = self.x1[:self.dim]
-    
+
     # ---- build Voronoi seeds ----
     if vpts is None:
       vpts_raw = poisson(flawSize, x0=self.x0, dx=(self.x1 - self.x0), seed=self.seed, dim=self.dim)
@@ -10330,44 +10247,44 @@ class layeredVoronoiWeibullWrapper(BaseWrapper):
     # ---- Voronoi diagram ----
     self.voronoi = Voronoi(self.vpts)
     vor = self.voronoi
- 
+
     # ---- cell volume + centroid + radius ----
     v0 = np.prod(self.x1 - self.x0) / self.npts # default volume for unbounded and edge case cells
     # set up empty arrays for volume, centroid, radius attributes
     ################# self.cellVolume  = np.zeros(vor.npoints, dtype=float)
-    self.cellCentroid = np.zeros((vor.npoints, self.dim), dtype=float)   
+    self.cellCentroid = np.zeros((vor.npoints, self.dim), dtype=float)
     self.cellRadius  = np.zeros(vor.npoints, dtype=float)
 
-    # iterate through all voronoi cells: ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~     
+    # iterate through all voronoi cells: ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
     for i, reg_num in enumerate(vor.point_region):
       indices = vor.regions[reg_num]
-  
-      # for the unbounded cells 
+
+      # for the unbounded cells
       if (len(indices) == 0) or (-1 in indices):
           # volume fallback
           ################# self.cellVolume[i] = v0
-  
+
           # assign cellCentroid to be the current seed point
           self.cellCentroid[i, :self.dim] = vor.points[i, :self.dim]
-          
+
           #original did not have a way to get cell radius for unbounded cells
           k_neigh = min(6, self.npts)  #ask kd tree for the 6 closest neighboring points. can adjust 6 as needed
           dists, _ = self.kdt.query(vor.points[i, :self.dim].reshape(1, -1), k=k_neigh) # #ask kdt for  distances to those points - automatically sorts from closest to furthest
           R = float(dists[0, -1]) #take the furthest of the neighpors and make that distance a floate
           self.cellRadius[i] = max(R, 1e-12) # this is a safety in case there is only one seed
-  
+
           continue
-  
+
       #for bounded cells: ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
       verts = vor.vertices[indices]  # safe because no -1
-  
+
       # If we have an edge case, like a cell in a corner:
       if (self.dim == 3) and (verts.shape[0] < 4):
           ################# self.cellVolume[i] = v0
-          
+
           # "centroid of the indices" interpretted as mean of the available vertices:
           self.cellCentroid[i, :self.dim] = np.mean(verts[:, :self.dim], axis=0)
-          
+
           # get radius based on mean of available verts (or 0 if somehow empty, but it shouldn't be here)
           # subtract the centroid from each vertex
           # then we get vectors from the centroid
@@ -10377,88 +10294,117 @@ class layeredVoronoiWeibullWrapper(BaseWrapper):
           self.cellRadius[i] = float(np.max(np.linalg.norm(
               verts[:, :self.dim] - self.cellCentroid[i, :self.dim], axis=1
           ))) if verts.shape[0] > 0 else 0.0
-          
-          # 
+
+          #
           self.cellRadius[i] = max(self.cellRadius[i], 1e-12) # this is a safety in case there is only one seed
           continue
-  
+
       # Normal bounded cells: ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-      # in the original, we have volume for only  the unbounded cells. 
+      # in the original, we have volume for only  the unbounded cells.
       # adding in volume calc for bounded cells too
       # work from sizeEffectVoronoiWeibullBox
-      
+
       ##############self.cellVolume[i] = max(ConvexHull(verts).volume, vMin)
-      
+
       #compute centroid from the vertices
       c = self.voronoi_cell_centroid(verts)  # should return (2,) or (3,)
-  
+      self.cellCentroid[i, :self.dim] = c[:self.dim]
+
       # get distances  of each centroid-vertex vector.
       # take the largest and assign to the cell 'radius'
       self.cellRadius[i] = float(np.max(np.linalg.norm(
           verts[:, :self.dim] - self.cellCentroid[i, :self.dim], axis=1
       )))
       self.cellRadius[i] = max(self.cellRadius[i], 1e-12)
-    
+
     if self.dim == 2:
       self.cellCentroid = np.concatenate((self.cellCentroid, np.zeros((self.cellCentroid.shape[0], 1))), axis=1)
 
     self.nCentroidsInside = int(np.sum([subObject.isInterior( c , 0.0) >= 0
                                    for c in self.cellCentroid]))
-               
-    # ---- global layering direction (fallback) ----
-    if matDirs is None:
-      if not self.randomMatDir:
-        matDirs = _defaultMatDir
-        rowVec = False
+
+    # Native XY frames accept a single basis, a direction, or per-cell bases.
+    # Keep the existing 3D path separate from the dimension-two normalization.
+    if self.dim == 2:
+      if self.randomMatDir:
+        rngDirections = np.random.default_rng(self.seed)
+        angles = rngDirections.uniform(0.0, 2.0*np.pi, self.npts)
+        frames = []
+        for angle in angles:
+          direction = np.array([np.cos(angle),np.sin(angle),0.0])
+          frames.append(np.vstack(generate_orthonormal_axes(direction)))
+        frames = np.asarray(frames)
       else:
-        # ---- per-cell material direction ----
-        cellMatDir = []
-        for i in range(self.npts):
-          d = random_direction(dim=self.dim)
-          if self.dim == 2:
-            d = np.append(d, 0.0)
-          d = np.asarray(d, dtype=float)
-          d /= max(np.linalg.norm(d), 1e-15)
-          cellMatDir.append(d)
-        self.cellMatDir = np.asarray(cellMatDir, dtype=float)
-        rowVec = True       
+        directions = np.asarray(np.eye(3) if matDirs is None else matDirs, dtype=float)
+        if directions.shape in ((2,), (3,)):
+          direction = np.r_[directions,0.0] if directions.size==2 else directions
+          frames = np.array([np.vstack(generate_orthonormal_axes(direction))])
+        elif directions.shape == (3,3):
+          frames = directions[np.newaxis,:,:]
+        elif directions.ndim==3 and directions.shape[1:]==(3,3):
+          frames = directions
+        elif directions.ndim==2 and directions.shape[1] in (2,3):
+          frames = np.array([np.vstack(generate_orthonormal_axes(np.r_[d,0.] if d.size==2 else d)) for d in directions])
+        else:
+          raise ValueError('2D Weibull matDirs requires a direction, a 3x3 frame, or one frame per cell')
+        if len(frames)==1: frames=np.repeat(frames,self.npts,axis=0)
+        if len(frames)!=self.npts: raise ValueError('Weibull material frame count must match cells')
+      self.cellMatDir = self.cellMatDirMat = frames
     else:
-      # First figure out shape of material directions
-      matDirs = np.asarray(matDirs)
-      shape = matDirs.shape
-      match len(shape):
-        case 1:
-          self.cellMatDir=matDirs.reshape(1, 3, 1)
-          rowVec = True
-        case 2:
-          self.cellMatDir=np.expand_dims(matDirs, axis=2)
-          rowVec = True
-        case 3:
-          self.cellMatDir = matDirs
+      # ---- global layering direction (fallback) ----
+      if matDirs is None:
+        if not self.randomMatDir:
+          matDirs = _defaultMatDir
           rowVec = False
-        case _:
-          raise "Unknown material direction shape" 
-
-      numMatDirs = self.cellMatDir.shape[0]
-      
-      # If only one material direction is specified treat as global, otherwise there should be the same number of material
-      # directions as voronoi cell centers
-      if numMatDirs == 1:
-        # If you don't want random per-cell directions, use globalMatDir for all cells
-        self.cellMatDir = np.tile(self.cellMatDir, (self.npts, 1))
+        else:
+          # ---- per-cell material direction ----
+          cellMatDir = []
+          for i in range(self.npts):
+            d = random_direction(dim=self.dim)
+            if self.dim == 2:
+              d = np.append(d, 0.0)
+            d = np.asarray(d, dtype=float)
+            d /= max(np.linalg.norm(d), 1e-15)
+            cellMatDir.append(d)
+          self.cellMatDir = np.asarray(cellMatDir, dtype=float)
+          rowVec = True
       else:
-        assert numMatDirs == self.npts, "When specifying more than one material direction, the number of directions must match the number of voronoi cells"
+        # First figure out shape of material directions
+        matDirs = np.asarray(matDirs)
+        shape = matDirs.shape
+        match len(shape):
+          case 1:
+            self.cellMatDir=matDirs.reshape(1, 3, 1)
+            rowVec = True
+          case 2:
+            self.cellMatDir=np.expand_dims(matDirs, axis=2)
+            rowVec = True
+          case 3:
+            self.cellMatDir = matDirs
+            rowVec = False
+          case _:
+            raise "Unknown material direction shape"
 
-    # Make matrices of material directions
-    if rowVec:
-      self.cellMatDirMat = []
-      for d in self.cellMatDir:
-        print(d)
-        u1, u2, u3 = generate_orthonormal_axes(d)
-        self.cellMatDirMat.append(np.vstack((u1, u2, u3)))
-      self.cellMatDirMat = np.asarray(self.cellMatDirMat, dtype=float)
-    else:
-      self.cellMatDirMat = self.cellMatDir
+        numMatDirs = self.cellMatDir.shape[0]
+
+        # If only one material direction is specified treat as global, otherwise there should be the same number of material
+        # directions as voronoi cell centers
+        if numMatDirs == 1:
+          # If you don't want random per-cell directions, use globalMatDir for all cells
+          self.cellMatDir = np.tile(self.cellMatDir, (self.npts, 1))
+        else:
+          assert numMatDirs == self.npts, "When specifying more than one material direction, the number of directions must match the number of voronoi cells"
+
+      # Make matrices of material directions
+      if rowVec:
+        self.cellMatDirMat = []
+        for d in self.cellMatDir:
+          print(d)
+          u1, u2, u3 = generate_orthonormal_axes(d)
+          self.cellMatDirMat.append(np.vstack((u1, u2, u3)))
+        self.cellMatDirMat = np.asarray(self.cellMatDirMat, dtype=float)
+      else:
+        self.cellMatDirMat = self.cellMatDir
 
     # ---- number of slices per cell ----
     self.cellNumSlices = np.zeros(self.npts, dtype=int)
@@ -10469,11 +10415,12 @@ class layeredVoronoiWeibullWrapper(BaseWrapper):
       )
 
     # ---- compute slice strength scales for each cell (ragged) ----
-    self.cellSliceStrengthScale = [None] * self.npts 
+    self.cellSliceStrengthScale = [None] * self.npts
     rng = np.random.default_rng(self.seed)
 
     cellVolsFromSlices = []
-    for i in range(self.npts): 
+    nativeAreas, nativeDraws = [], []
+    for i in range(self.npts):
       m1 = np.asarray(self.cellMatDir[i][0], dtype=float)
       m2 = np.asarray(self.cellMatDir[i][1], dtype=float)
       m3 = np.asarray(self.cellMatDir[i][2], dtype=float)
@@ -10486,71 +10433,86 @@ class layeredVoronoiWeibullWrapper(BaseWrapper):
       # m2 = m2 / max(np.linalg.norm(m2), 1e-15)
       # m3 = np.cross(m1, m2)
 
-      nSlices_i = int(self.cellNumSlices[i]) 
+      nSlices_i = int(self.cellNumSlices[i])
       Rcell = float(self.cellRadius[i])
+
+      if self.dim == 2:
+        if abs(m1[2]) > 1e-12:
+          raise ValueError('Native 2D Weibull layer normals must lie in XY')
+        m2 = np.array([-m1[1], m1[0], 0.0])
+        m2 /= max(np.linalg.norm(m2), 1e-15)
+        m3 = np.array([0.0, 0.0, 1.0])
 
       # If cellRadius is 0 (edge/unbounded fallback), still define 1 slice value
       if Rcell <= 0.0:
         R = rng.uniform(1e-20, 1.0)
-        s = ((self.weibullReferenceVolume / self.weibullMinVolume) *
+        s = ((self.weibullReferenceVolume / self.minWeibullVolume) *
              (np.log(R) / np.log(0.5))) ** (1.0 / self.weibullModulus)
         self.cellSliceStrengthScale[i] = np.array([s], dtype=float)
+        nativeAreas.append(np.array([0.0]))
+        nativeDraws.append(np.array([R]))
         continue
 
       slicez = np.linspace(-Rcell, Rcell, nSlices_i)
       points = np.linspace(-Rcell, Rcell, self.nIntegrationPoints)
 
-      sliceStrengthScale = np.zeros(nSlices_i, dtype=float) 
+      sliceStrengthScale = np.zeros(nSlices_i, dtype=float)
 
       layerVolsList=[]
-      for j in range(nSlices_i):  
+      areas, draws = [], []
+      for j in range(nSlices_i):
         p0 = self.cellCentroid[i] + slicez[j] * m1 #get center origin of slice
 
         count = 0
         for r2 in points:
-          for r3 in points:
+          for r3 in ([0.0] if self.dim == 2 else points):
             pt = p0 + r2 * m2 + r3 * m3 #test point on the plane
 
             # if point is interior to subobject and is nearest to the voronoi cell i
             if (subObject.isInterior(pt, 0.0) >= 0) and (self._cellId(pt) == i):
               count += 1
-        # below, we have a grid of nintegration points, hence squaring of nIntegration points 
+        # below, we have a grid of nintegration points, hence squaring of nIntegration points
         # the area of the slice is approximated as (2*Rcell)^2
-        layerVol = max(
-          self.minWeibullVolume,
-          self.weibullLayerThickness *
-          (count / float(self.nIntegrationPoints**2)) *
-          (2.0 * Rcell)**2
-        )
-        
+        measure = self.weibullLayerThickness * (count / float(self.nIntegrationPoints**(self.dim-1))) * (2.0*Rcell)**(self.dim-1)
+        areas.append(measure)
+        layerVol = max(self.minWeibullVolume, measure)
+
         layerVolsList.append(layerVol)
 
         R = rng.uniform(1e-20, 1.0)
+        draws.append(R)
         s = ((self.weibullReferenceVolume / layerVol) *
              (np.log(R) / np.log(0.5))) ** (1.0 / self.weibullModulus)
 
-        sliceStrengthScale[j] = s  
+        sliceStrengthScale[j] = s
 
       cellVolsFromSlices.append(np.sum(layerVolsList))
-      self.cellSliceStrengthScale[i] = sliceStrengthScale      
+      self.cellSliceStrengthScale[i] = sliceStrengthScale
+      nativeAreas.append(np.asarray(areas))
+      nativeDraws.append(np.asarray(draws))
+
+    if self.dim == 2:
+      self._nativeWeibull = (nativeAreas, nativeDraws, self.weibullReferenceVolume,
+                            self.weibullModulus, self.minWeibullVolume, 'cellSliceStrengthScale')
+
 
     ## after all cells are processed:
     self.cellVolumeFromSlices = np.asarray(cellVolsFromSlices, dtype=float)
-    
+
     ## per-cell "reference radius" = radius of equal-volume sphere
     self.cellRefRadius = (3.0 * self.cellVolumeFromSlices / (4.0 * np.pi)) ** (1.0/3.0)
-    
+
     # reference radius for only interior cells
     inside = np.array([subObject.isInterior(c, 0.0) >= 0 for c in self.cellCentroid], dtype=bool)
-    
+
     # avoid empty slice
     if np.any(inside):
         self.avgRefRadiusInside = float(np.mean(self.cellRefRadius[inside]))
     else:
         self.avgRefRadiusInside = float("nan")
-    
+
     print("avg reference radius (inside):", self.avgRefRadiusInside)
-  
+
   def isInterior(self, pt, skinDepth):
       return self.object.isInterior(pt, skinDepth)
 
@@ -10559,13 +10521,13 @@ class layeredVoronoiWeibullWrapper(BaseWrapper):
   def _cellId(self, pt) -> int:
       x = np.asarray(pt[:self.dim], dtype=float)
       dist, idx = self.kdt.query(x.reshape(1, -1), k=5)  # show top-5 nearest
-  
+
       # print only a few times
       if not hasattr(self, "_dbg_cellid_calls"):
           self._dbg_cellid_calls = 0
       if self._dbg_cellid_calls < 20:
           self._dbg_cellid_calls += 1
-  
+
       return int(idx[0][0])   # closest seed = Voronoi cell id
 
   # ---------------------------
@@ -10646,6 +10608,7 @@ class voronoiWeibullBoxWrapper(BaseWrapper):
     self.dim = dim
     self.x0 = np.asarray(x0)
     self.x1 = np.asarray(x1)
+    queryZ = 0.5*(self.x0[2]+self.x1[2]) if self.x0.size>2 else 0.0
     self.dx = self.x1-self.x0
     self.x0 = self.x0[:self.dim]
     self.x1 = self.x1[:self.dim]
@@ -10667,6 +10630,8 @@ class voronoiWeibullBoxWrapper(BaseWrapper):
     v0 = np.prod(self.x1 - self.x0) / self.npts
     vor = self.voronoi
     vol = np.zeros(vor.npoints)
+    nativeAreas = np.zeros(vor.npoints)
+    nativeDraws = []
 
     for i, reg_num in enumerate(vor.point_region):
       indices = vor.regions[reg_num]
@@ -10680,25 +10645,31 @@ class voronoiWeibullBoxWrapper(BaseWrapper):
         numVertices = len(indices)
         for v in vor.vertices[indices]:
           if (dim==2):
-            v = np.append(v, np.array([0.0])) # TODO There could be situation where the user unintentionaly sets the domain depth so that it does not straddle the origin
+            v = np.append(v, np.array([queryZ]))
           if subObject.isInterior(v,0.0) >= 0:
             numInteriorVertices += 1
 
         vol[i] = vol[i]*numInteriorVertices/numVertices*(1.0 if self.dim==2 else self.dx[self.dim-1])
 
+      nativeAreas[i] = vol[i]
       vol[i] = max(vol[i], vMin)
 
     # Compute strength scale for each cell
     cellStrengthScale = []
     for i in range(self.npts):
-      s = ((weibullVolume / vol[i]) * 
-          (np.log(self.rng.uniform(1e-20, 1.0)) / np.log(0.5))) ** (1.0 / weibullModulus)
+      draw = self.rng.uniform(1e-20, 1.0)
+      nativeDraws.append(draw)
+      s = ((weibullVolume / vol[i]) *
+          (np.log(draw) / np.log(0.5))) ** (1.0 / weibullModulus)
       cellStrengthScale.append(s)
     self.cellStrengthScale = np.array(cellStrengthScale)
+    if self.dim == 2:
+      self._nativeWeibull = (nativeAreas, np.asarray(nativeDraws), float(weibullVolume),
+                            float(weibullModulus), float(vMin), 'cellStrengthScale')
 
     # cells can have random orientation or can inheret from subObject
     cellMatDir=[]
-    if ( self.randomMatDir ): 
+    if ( self.randomMatDir ):
       for i in range(0,self.npts):
         d = random_direction(dim=self.dim, rng=self.rng)
         if self.dim == 2:
@@ -10709,7 +10680,7 @@ class voronoiWeibullBoxWrapper(BaseWrapper):
     self.cellMatDir = np.array(cellMatDir)
 
   def getMatDir(self,pt):
-    if ( self.randomMatDir ):  
+    if ( self.randomMatDir ):
       x = np.asarray(pt[:self.dim])
       _, index = self.kdt.query(x.reshape(1,-1), k=1)
       matDir = self.cellMatDir[index[0][0]]
@@ -10746,7 +10717,7 @@ class pointwisePorosityWrapper(BaseWrapper):
                porosity):
     super().__init__(name,
                      subObject)
-    self.object = subObject # all properties will be inhereted from this subObject, except getDamage() 
+    self.object = subObject # all properties will be inhereted from this subObject, except getDamage()
     self.porosity = porosity
 
   def getMat(self, pt):
@@ -10780,7 +10751,7 @@ class voronoiMatDirBoxWrapper(BaseWrapper):
     self.x0 = self.x0[:self.dim]
     self.x1 = self.x1[:self.dim]
     self.seed = seed
-    
+
     self.vpts = poisson(flawSize, x0=self.x0, dx=self.dx[:self.dim], seed=self.seed, dim=self.dim)
     self.vpts = self.vpts[:,0:self.dim] # Remove spacing from points
     self.npts = self.vpts.shape[0]
@@ -10820,7 +10791,7 @@ class sizeEffectVoronoiWeibullBoxWrapper(BaseWrapper):
                periodic = [False, False, False]):
     super().__init__(name,
                      subObject)
-    self.object = subObject # all properties will be inhereted from this subObject, except getDamage() 
+    self.object = subObject # all properties will be inhereted from this subObject, except getDamage()
 
     self.x0 = np.asarray(x0) # [x0, y0] should define box bigger than subObject
     self.x1 = np.asarray(x1) # [x1, y1] should define box bigger than subObject
@@ -10828,7 +10799,7 @@ class sizeEffectVoronoiWeibullBoxWrapper(BaseWrapper):
     self.vel = subObject.vel
     self.mat = subObject.mat
     self.group = subObject.group
-    self.strengthScale = 'map'  
+    self.strengthScale = 'map'
     self.periodic = periodic
     self.gamma = gamma
     self.max_strength_scale = max_strength_scale
@@ -10837,17 +10808,17 @@ class sizeEffectVoronoiWeibullBoxWrapper(BaseWrapper):
     log2file("Creating sizeEffectVoronoiWeibullBox geometry object...")
 
     log2file("Creating max flaw radius field...")
-    self.maxFlawRadiusField = maxFlawRadius(flawfield_file, 
-                                            grid, 
-                                            grid, 
-                                            np.array([0.0,0.0,0.0]), 
-                                            np.array([1.0,1.0,1.0]), 
-                                            pores, 
+    self.maxFlawRadiusField = maxFlawRadius(flawfield_file,
+                                            grid,
+                                            grid,
+                                            np.array([0.0,0.0,0.0]),
+                                            np.array([1.0,1.0,1.0]),
+                                            pores,
                                             dim = 3,
-                                            periodic = self.periodic, 
+                                            periodic = self.periodic,
                                             readFromFile=True)
     log2file("Finished creating max flaw radius field")
-    
+
     num_lines = countFileLines(voronoi_file)
     line_range = np.ceil(num_lines*np.array([g_rank, g_rank+1])/g_num_ranks)
     file_pos = fileOffsetFromLineNum(voronoi_file, line_range[0])
@@ -10868,7 +10839,7 @@ class sizeEffectVoronoiWeibullBoxWrapper(BaseWrapper):
             c = np.array([float(j) for j in terms])
             c = np.multiply(c, self.dx) + self.x0
 
-            a = self.maxFlawRadiusField.getFlawSize(np.divide(np.array(c)-self.x0, self.dx))    
+            a = self.maxFlawRadiusField.getFlawSize(np.divide(np.array(c)-self.x0, self.dx))
             vcFlawSize[i] = self.gamma/(math.sqrt(a)*self.dx[0])
 
             pts[i,:] = np.append(c, 0.0)
@@ -10892,14 +10863,14 @@ class sizeEffectVoronoiWeibullBoxWrapper(BaseWrapper):
 
         vcFlawSize[int(data_range[0]):int(data_range[1])] = vcflaw_buffer[int(data_range[0]):int(data_range[1])]
         pts[int(data_range[0]):int(data_range[1]),:] = pts_buffer[int(data_range[0]):int(data_range[1]),:]
-        
+
     self.npts = len(pts)
     v0=np.prod(self.dx)/self.npts # average volume, will be assigned to edge cells.
 
     log2file("Adding images of voronoi cell centers...")
     pts = add_images(pts, dim=3, x0=self.x0, dx=self.dx, periodic=self.periodic)
     nipts = len(pts) # Update number of points to include those of images too
-    pts = pts[:,0:3] # Removes spacing from end of array  
+    pts = pts[:,0:3] # Removes spacing from end of array
     log2file("Finished adding images of voronoi cell centers")
 
     #voronoi tesselation of points
@@ -10924,7 +10895,7 @@ class sizeEffectVoronoiWeibullBoxWrapper(BaseWrapper):
     # vol = np.zeros(vor.npoints)
     vol = np.zeros(self.npts)
     self.cellStrengthScale=np.empty(self.npts, dtype=float)
-    
+
     pts_range = np.ceil(self.npts*np.array([g_rank, g_rank+1])/g_num_ranks)
 
     # for i in range(self.npts):
@@ -10944,13 +10915,13 @@ class sizeEffectVoronoiWeibullBoxWrapper(BaseWrapper):
       else:
         vol[i] = ConvexHull(vertices).volume
         numInteriorVertices = 0
-                
+
         for v in vertices:
           v3d = mapToRange(v, self.x0, self.x1)
 
           if subObject.isInterior(v3d, 0.0) >= 0:
             numInteriorVertices += 1
-        
+
         vol[i] = vol[i]*numInteriorVertices/numVertices
 
       vol[i] = max( vol[i], vMin )
@@ -10990,19 +10961,19 @@ class sizeEffectVoronoiWeibullBoxWrapper(BaseWrapper):
     # Define the value of strength scale that will be assigned to each cell's particles.
 
     # # Precompute inverse square of flaw field to speed up job setup?
-    # a = self.maxFlawRadiusField.getFlawSize(np.divide(np.array(pt)-self.x0, self.dx))    
+    # a = self.maxFlawRadiusField.getFlawSize(np.divide(np.array(pt)-self.x0, self.dx))
     # s_size = self.gamma/(math.sqrt(a)*self.dx[0]) # maxFlawRadius uses square unit domain, need to new domain size
 
     # Voronoi Weibull Strength Scale
     x = np.asarray(pt)
     _, index = self.kdt.query(x.reshape(1,-1), k=1)
-    # #KDT Tree includes image centers of cells so need to find cell volume 
+    # #KDT Tree includes image centers of cells so need to find cell volume
     index[0][0] = index[0][0] % self.npts # Ensure image indices are wrapped into interior cell indices
     s_weibull = self.cellStrengthScale[index[0][0]]
     # return min(self.max_strength_scale, max(s_weibull, s_size))*(np.log( self.rr[index[0][0]] )/np.log(0.5) )**(1.0/self.weibullModulus)
-    
+
     return s_weibull # CC debug trying strengh scale with size effect determined only by center of voronoi cell
-  
+
   def xMin(self):
     # This might be used for binning objects
     return self.object.xMin()
@@ -11027,13 +10998,13 @@ class surfaceFlagBoxWrapper(BaseWrapper):
     self.x0 = np.minimum(x0,x1)
     self.x1 = np.maximum(x0,x1)
     self.surfaceFlag = surfaceFlag
-  
+
   def isInterior(self, pt, skinDepth):
     x = np.asarray(pt)
     flag = self.subObject.isInterior(pt, skinDepth)
     if flag > 0 and np.all( np.logical_and(x > self.x0, x < self.x1)):
       return self.surfaceFlag
-    
+
     return flag
 
 #############################################
@@ -11056,15 +11027,15 @@ class damageBoxWrapper(BaseWrapper):
     x = np.asarray(pt)
     if np.all( np.logical_and(x > self.x0, x < self.x1)):
       return self.boxDamage
-    
+
     if hasattr(self.subObject, 'damage'):
       return self.subObject.damage
 
     if hasattr(self.subObject, 'getDamage'):
       return self.subObject.getDamage(pt)
-    
+
     return 0.0
-  
+
 
 class pennyShapedCrackWrapper(BaseWrapper):
   def __init__(self,
@@ -11081,24 +11052,24 @@ class pennyShapedCrackWrapper(BaseWrapper):
     self.r = r
     self.crackDamage = damage
     self.h = np.linalg.norm(self.x2-self.x1) # height of cylinder axis
-    self.axis = (self.x2-self.x1)/self.h    
+    self.axis = (self.x2-self.x1)/self.h
 
   def getDamage(self, pt) -> float:
     x = np.asarray(pt)-self.x1
     z = np.dot(x,self.axis)  # z-coordinate of test point
-    r = np.linalg.norm( x - z*self.axis )  # r coordinate of test point 
-    
+    r = np.linalg.norm( x - z*self.axis )  # r coordinate of test point
+
     if (z>0 and z<self.h and r<self.r ):
       return self.crackDamage
-    
+
     if hasattr(self.subObject, 'damage'):
       return self.subObject.damage
-    
+
     if hasattr(self.subObject, 'getDamage'):
       return self.subObject.getDamage(pt)
-  
+
     return 0.0
-  
+
 class layeredStrengthScaleBoxWrapper(BaseWrapper):
   # defines strength scale for a box based on layers relative to a direction
   # subObject isInterior is used to estimate true layer volume
@@ -11120,33 +11091,35 @@ class layeredStrengthScaleBoxWrapper(BaseWrapper):
                ):
     super().__init__(name,
                      subObject)
-    
+
+    self.dim = dim
+    self._explicitDomainThickness = domainThickness
     x1 = np.asarray(x1) # bounding box corner
     x2 = np.asarray(x2) # bounding box corner
     self.x0 = 0.5*(x1+x2) # box center.
-    
+
     # if specified define self.matDir, otherwise it will be inherited from subobject
     if matDir is None and layerNormal is None:
       raise "Must specify matDir and/or layerNormal for layeredStrengthScaleBoxWrapper"
-    
+
     self.matDir = np.asarray(matDir)
     matDir_sz = np.size(self.matDir)
     if (matDir_sz == 2):
       self.matDir = np.append(self.matDir, 0.0)
       matDir_sz = 3
-   
+
     # corner to corner vector for bounding box, used to define slices.
-    h = np.linalg.norm(x2[:dim]-x1[:dim]) 
-    
-    if ( dim == 2 and domainThickness is None):
-      print('ERROR you need to specify domain Thickness if dim=2')
-    else:
-      self.domainThickness = domainThickness
+    h = np.linalg.norm(x2[:dim]-x1[:dim])
+
+    # Bind the one domain-wide thickness after object construction. A unit
+    # provisional value permits eager objects in old pfw_input modules.
+    domainThickness = 1.0 if domainThickness is None else float(domainThickness)
+    self.domainThickness = domainThickness
 
     # layerNormal is single direction used to define slices.  but material may have
-    # multiple directions, matDirs that will be stored in the matDir variable 
-    # read by pfw.  By default we let layer normal be the first direction.    
-    if layerNormal is None:    
+    # multiple directions, matDirs that will be stored in the matDir variable
+    # read by pfw.  By default we let layer normal be the first direction.
+    if layerNormal is None:
       if (matDir_sz == 9):
         self.layerNormal = np.asarray(self.matDir[0])
       elif (matDir_sz == 3):
@@ -11175,50 +11148,59 @@ class layeredStrengthScaleBoxWrapper(BaseWrapper):
         m2 = m2 / np.linalg.norm(m2)
       m3 = np.cross(m1,m2)
     elif (dim == 2 ):
+      if abs(m1[2]) > 1e-12:
+        raise ValueError("Native 2D Weibull layer normal must lie in XY")
       m1[2] = 0.0
       m3 = np.array([0.0,0.0,1.0])
       m2 = np.cross(m3,m1)
       m2[2]=0.0
     else:
-      print( " Bad dim input to weibull layer wrapper.")        
-       
+      print( " Bad dim input to weibull layer wrapper.")
 
-    
+
+
     # define the value of strength1 scale that will be assigned to each cell's particles.
     sliceStrengthScale=[]
-    
+    nativeAreas, nativeDraws = [], []
+
     # test points in transverse plane.
     points = np.linspace( -0.5*h, 0.5*h, nIntegrationPoints)
-    
+
     np.random.seed(weibullSeed)
     for i in range(0,nslices):
       p0 = self.x0 + self.layerNormal*self.slicez[i]  # Position on layer normal axis of layer-center
-      count = 0     
+      count = 0
       if (dim == 3):
         for r2 in points:
           for r3 in points:
-            if ( subObject.isInterior( p0 + r2*m2 + r3*m3 , 0.0 ) >= 0 ):           
+            if ( subObject.isInterior( p0 + r2*m2 + r3*m3 , 0.0 ) >= 0 ):
               count += 1
         vol = max( weibullMinVolume, weibullLayerThickness * (count / nIntegrationPoints**2 ) * h**2 )
       if (dim == 2):
         for r2 in points:
-          if ( subObject.isInterior( p0 + r2*m2, 0.0 ) >= 0 ):           
+          if ( subObject.isInterior( p0 + r2*m2, 0.0 ) >= 0 ):
             count += 1
-        vol = max( weibullMinVolume, weibullLayerThickness * (count / nIntegrationPoints ) * domainThickness * h )
-                
+        area = weibullLayerThickness * (count / nIntegrationPoints) * h
+        nativeAreas.append(area)
+        vol = max(weibullMinVolume, area*domainThickness)
+
       R = np.random.uniform()
+      nativeDraws.append(R)
       s = ( ( weibullReferenceVolume / vol )*( np.log( R ) / np.log(0.5) ) )**(1.0/weibullModulus)
       sliceStrengthScale.append(s)
       print("slice ",i," has vol = ",vol,"minVol = ",weibullMinVolume," and strengthScale = ",s)
     self.sliceStrengthScale = np.array(sliceStrengthScale)
-    
+    if dim == 2:
+      self._nativeWeibull = (np.asarray(nativeAreas), np.asarray(nativeDraws), float(weibullReferenceVolume),
+                            float(weibullModulus), float(weibullMinVolume), 'sliceStrengthScale')
+
   def getStrengthScale(self, pt) -> float:
     # z-coordinate of test point relative to box-corner axis
     z = np.dot( np.asarray(pt) - self.x0, self.layerNormal )
-    
+
     # index of the slice containing the point.
     idx = np.argmin(np.abs(self.slicez - z ))
-    
+
     return self.sliceStrengthScale[idx]
 
 ##################################################################
@@ -11228,7 +11210,7 @@ class layeredStrengthScaleBoxWrapper(BaseWrapper):
 #   Voronoi tessellation + layered strengthScale inside each cell.
 
 #   **This may be deprecated.  The same can be achieved combining voronoi tesselation
-#   wrappers and layered strength scale wrappers, by using the same voronoi points for the 
+#   wrappers and layered strength scale wrappers, by using the same voronoi points for the
 #   two cases.**
 
 #   strengthScale(pt) = cellSliceStrengthScale[cellId(pt), layerId(pt)]
@@ -11239,7 +11221,7 @@ class layeredStrengthScaleBoxWrapper(BaseWrapper):
 #   Determine where the particle is along that direction      |  getStrengthScale (compute k)
 #   Determine which layer that particle is in                 | getStrengthScale (compute k)
 #   Determine Weibull strength for the cell and layer         | cellSliceStrengthScale[cellId, k]
-  
+
 #   """
 
 #   def __init__(self,
@@ -11260,12 +11242,12 @@ class layeredStrengthScaleBoxWrapper(BaseWrapper):
 #                randomMatDir: bool = False): # allows random distribution of strengthscale layers in the cells
 
 
-#     super().__init__(name, subObject)       # initialize base wrapper.  
+#     super().__init__(name, subObject)       # initialize base wrapper.
 #     self.object = subObject                 # wrapper “acts like” subObject, but override things like getStrengthScale() and getMatDir().
 #     self.dim = dim
 
 #     # Define the bounding box dimentions of the Voronoi Cells.
-#     #The Voronoi cells will be created inside this box, 
+#     #The Voronoi cells will be created inside this box,
 #     # their sizes will vary depending on the site distribution (vpts) and flawSize.
 #     self.x0_full = np.array(x0, dtype=float)     #store input box corners, x0 and x1 in arrays
 #     self.x1_full = np.array(x1, dtype=float)
@@ -11276,7 +11258,7 @@ class layeredStrengthScaleBoxWrapper(BaseWrapper):
 
 #     #assign other traits to object
 #     self.randomMatDir = bool(randomMatDir)    # assignes the flag for random layering directions in each cell
-#     self.seed = int(weibullSeed)              #converts the input seed to an integer | initialize the random number generator(s), 
+#     self.seed = int(weibullSeed)              #converts the input seed to an integer | initialize the random number generator(s),
 #                                               #so you get reproducible Voronoi patterns and Weibull draws.
 #     self.weibullLayerThickness = float(weibullLayerThickness) #assigns thickness of layers within each cell
 #                                               # later will be in k=⌊layerThickness(pt−layerOrigin)⋅m1​​⌋
@@ -11288,36 +11270,36 @@ class layeredStrengthScaleBoxWrapper(BaseWrapper):
 #       matDir = np.array([0.0, 0.0, 1.0]) #make horizontal layers
 #     self.globalMatDir = np.array(matDir, dtype=float) # convert what ever matDir is, to an array to use later
 #     self.globalMatDir /= np.linalg.norm(self.globalMatDir)
-#                               #normalize the direction vector to unit length 
+#                               #normalize the direction vector to unit length
 #                               # ensure that z measures distance in physical units along the direction
-#                               # will be needed for dot product with m1 later. 
+#                               # will be needed for dot product with m1 later.
 
 
 
 
 #     # Build Voronoi points~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-#     # the seeds points are not provided, created them. 
+#     # the seeds points are not provided, created them.
 #     # if they are provided, ensure they are in an array format
 #     if vpts is None:
 #       #us a posson distribution to define the seed points.
 #       vpts_raw = poisson(flawSize, x0=self.x0, dx=(self.x1 - self.x0), seed=self.seed, dim=self.dim)
 #     else:
 #       vpts_raw = np.array(vpts, dtype=float)
-    
+
 #     # helps with formatting if vpts varies in dimensions from one problem input to another
 #     self.vpts = np.asarray(vpts_raw, dtype=float)[:, :self.dim]
 #     self.npts = self.vpts.shape[0]               #number of voronoi points
-    
+
 #     # Create our look up structure ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~``
-#     # Even though the Voronoi diagram defines the cell boundaries, 
+#     # Even though the Voronoi diagram defines the cell boundaries,
 #     # it’s expensive to test “which polyhedron contains this point” directly.
 #     # So instead we use the key property of Voronoi tessellations:
 #     # A point belongs to the cell of the seed it is closest to.
 #     # KDTree makes that closest-seed query fast for millions of particles.
 #     # good reference for KDTree tutorial: https://www.youtube.com/watch?v=TLxWtXEbtFE
 #     self.kdt = KDTree(self.vpts, leaf_size=int(np.ceil(self.npts / 2)), metric='euclidean')
-    
-    
+
+
 #     # Build the Voronoi tessellation ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 #     # refer here for more information. https://docs.scipy.org/doc//scipy-1.6.3/reference/generated/scipy.spatial.Voronoi.html
 #     self.voronoi = Voronoi(self.vpts)
@@ -11329,9 +11311,9 @@ class layeredStrengthScaleBoxWrapper(BaseWrapper):
 #     # vol = np.zeros(vor.npoints)
 #     centroid = np.zeros(shape=(vor.npoints, self.dim))
 #     cellRadius = np.zeros(vor.npoints)
-        
+
 #     for i, reg_num in enumerate(vor.point_region):    # get the region id for each voronoi cell
-#       indices = vor.regions[reg_num]      
+#       indices = vor.regions[reg_num]
 #       if (-1 in indices) or (len(indices) < 1):        # for unbounded cells, set their volume to the average volume
 #         vol[i] = v0
 #       else:
@@ -11344,10 +11326,10 @@ class layeredStrengthScaleBoxWrapper(BaseWrapper):
 #         dist = np.linalg.norm( v - centroid[i,:self.dim] )
 #         if dist > cellRadius[i]:
 #           cellRadius[i] = dist
-      
+
 #     self.cellCentroid = centroid # (npts, dim)
 #     self.cellRadius = cellRadius
-    
+
 #     # Cell material directions (only used if randomMatDir=True)
 #     # Cell material directions (only used if randomMatDir=True)
 #     # --------------------------------------------------------
@@ -11360,12 +11342,12 @@ class layeredStrengthScaleBoxWrapper(BaseWrapper):
 #     # direction will come from:
 #     #   - either the wrapped subObject.getMatDir(pt) or
 #     #   - the wrapper's globalMatDir fallback.
-#     # ** will need to update if we want to assign differnt directions to cells 
+#     # ** will need to update if we want to assign differnt directions to cells
 #     # (like set 50% of directions to x normal and 50% to y normal)
 #     self.cellMatDir = None
 #     if self.randomMatDir:
 #       cellMatDir = []
-#       for i in range(self.npts):            # for each voronoi cell  
+#       for i in range(self.npts):            # for each voronoi cell
 #         d = random_direction(dim=self.dim)  # generate a random direction vector
 #         if self.dim == 2:                   # if 2d, append 0 to make it a 3d vector
 #           d = np.append(d, 0.0)
@@ -11377,13 +11359,13 @@ class layeredStrengthScaleBoxWrapper(BaseWrapper):
 #     # Decide number of layers in each voronoi cell ~~~~~~~~~~~~~~~~~~~~~~~~~~~
 #     # remember that we want layers of weibullLayerThickness.
 #     cellNumSlices = []
-#     for i in range(self.npts):            # for each voronoi cell  
-#       cellNumSlices[i] = np.ceil( 2.*self.cellRadius[i] / self.weibullLayerThickness ) 
+#     for i in range(self.npts):            # for each voronoi cell
+#       cellNumSlices[i] = np.ceil( 2.*self.cellRadius[i] / self.weibullLayerThickness )
 #     self.cellNumSlices = cellNumSlices
 
 #     # for each point, create an array of test points on a plane normal to matDir
 #     # estimate volume based on fraction of those points interior to subobject.
-#     for i in range(self.npts):            # for each voronoi cell  
+#     for i in range(self.npts):            # for each voronoi cell
 #       m1 = self.matDir[i]
 #       if abs(np.dot( m1, np.array([0.0,0.0,1.0]))-1) < 1e-12:
 #         m2 = np.cross(np.array([0.0,1.0,0.0]),m1)
@@ -11391,7 +11373,7 @@ class layeredStrengthScaleBoxWrapper(BaseWrapper):
 #         m2 = np.cross(np.array([0.0,0.0,1.0]),m1)
 #         m2 = m2 / np.linalg.norm(m2)
 #       m3 = np.cross(m1,m2)
-      
+
 #       # integration points
 #       slicez = np.linspace( -self.cellRadius[i] , self.cellRadius[i], self.cellNumSlices[i] )
 #       points = np.linspace( -self.cellRadius[i] , self.cellRadius[i], self.nIntegrationPoints )
@@ -11401,23 +11383,23 @@ class layeredStrengthScaleBoxWrapper(BaseWrapper):
 #       np.random.seed(weibullSeed)
 #       for j in range(0,self.nslices):
 #         count = 0
-#         p0 = self.cellCentroid[i] + slicez[j]*self.cellMatdir[i]  
+#         p0 = self.cellCentroid[i] + slicez[j]*self.cellMatdir[i]
 #         for r2 in points:
-#           for r3 in points: 
+#           for r3 in points:
 #             # if point is interior to subobject and is nearest to the voronoi cell i
 #             pt = p0 + r2*m2 + r3*m3 # test point
-#             if ( ( subObject.isInterior( pt , 0.0 ) >= 0 ) and (self._cellID( pt ) == i ) ):           
+#             if ( ( subObject.isInterior( pt , 0.0 ) >= 0 ) and (self._cellID( pt ) == i ) ):
 #               count += 1
-      
+
 #         vol = max( weibullMinVolume, weibullLayerThickness * (count / nIntegrationPoints**2 ) * (2.*self.cellRadius[i])**2 )
 #         R = np.random.uniform()
 #         s = ( ( weibullReferenceVolume / vol )*( np.log( R ) / np.log(0.5) ) )**(1.0/weibullModulus)
 #         sliceStrengthScale[j].append(s)
 #         print("cell", i,", slice ",j," has vol = ",vol,"minVol = ",weibullMinVolume," and strengthScale = ",s)
-        
+
 #       # slice strength scale is array of arrays
 #       self.cellSliceStrengthScale[i] = sliceStrengthScale
-        
+
 
   # # Establish which cell a point belongs to ~~~~~~~~~~~~~~~~~~~~~~~~
   # def _cellId(self, pt) -> int:
@@ -11430,7 +11412,7 @@ class layeredStrengthScaleBoxWrapper(BaseWrapper):
   # def voronoi_cell_centroid(vertices):
   #     """
   #     AI SLOP, check this.
-      
+
   #     Compute the centroid of a convex Voronoi cell in 2D or 3D
   #     given only its vertices.
 
@@ -11461,7 +11443,7 @@ class layeredStrengthScaleBoxWrapper(BaseWrapper):
   # def _centroid_2d(vertices, hull):
   #     """
   #     AI SLOP, check this.
-      
+
   #     Area centroid of a convex polygon from its hull
   #     """
   #     pts = vertices[hull.vertices]
@@ -11487,7 +11469,7 @@ class layeredStrengthScaleBoxWrapper(BaseWrapper):
   # def _centroid_3d(vertices, hull):
   #     """
   #     AI SLOP, check this.
-      
+
   #     Volume centroid of a convex polyhedron via tetrahedralization
   #     """
   #     centroid = np.zeros(3)
@@ -11512,7 +11494,7 @@ class layeredStrengthScaleBoxWrapper(BaseWrapper):
 
   # # # Helper function that gets the direction for the individual cell
   # # def _matDirVec_at(self, pt, cellId: int):
-  
+
   # #   # Priority rule (what to use if multiple options exist):
   # #   #   1) If doing random orientations per Voronoi cell, use the
   # #   #      precomputed random direction for this specific cell.
@@ -11524,8 +11506,8 @@ class layeredStrengthScaleBoxWrapper(BaseWrapper):
   # #   #      (e.g., a materialDirectionWrapper or something with getMatDir()).
   # #   if hasattr(self.object, "getMatDir"):
   # #     md = np.asarray(self.object.getMatDir(pt))
-      
-      
+
+
   # #     #correct for the different shape of MatDir that are in the input files
   # #     # Case 1: subObject returns a full 3x3 orthonormal basis matrix.: ex. (3,3)
   # #     if md.ndim == 2 and md.shape == (3,3):
@@ -11536,13 +11518,13 @@ class layeredStrengthScaleBoxWrapper(BaseWrapper):
   # #     #Case 3: subObject returned some other shape/type: ex. (1,3), (3,1)
   # #     else:
   # #       v = self.globalMatDir
-        
+
   # #     v = np.asarray(v, dtype=float)
-  # #     # Normalize the direction to unit length 
+  # #     # Normalize the direction to unit length
   # #     # then dot-products measure “distance along direction” consistent with length units.
   # #     return v / np.linalg.norm(v)
-    
-    
+
+
   # #   # made to handle matDir input
   # #   if hasattr(self.object, "matDir"):
   # #       # `matDir` might be:
@@ -11551,7 +11533,7 @@ class layeredStrengthScaleBoxWrapper(BaseWrapper):
   # #       # This line handles both cases:
   # #     md = self.object.matDir(self.object, pt) if callable(self.object.matDir) else self.object.matDir
   # #     md = np.asarray(md)
-      
+
   # #     # If in 3x3 basis matrix, first row is primary direction vector (a1). use for layering / orientation.
   # #     if md.ndim == 2 and md.shape == (3,3):
   # #       v = md[0]
@@ -11561,21 +11543,21 @@ class layeredStrengthScaleBoxWrapper(BaseWrapper):
   # #     # otherwise use single global direction.
   # #     else:
   # #       v = self.globalMatDir
-      
+
   # #     v = np.asarray(v, dtype=float)
   # #     return v / np.linalg.norm(v)
- 
+
   # #   #   3) Priority Rule 3: use the wrapper’s globalMatDir.
   # #   return self.globalMatDir
-  
 
-    
+
+
   # # finally turn “one direction / cell” into a 3×3 matrix of row directions that pfw can writes out~~~~~~~~~~~~~~~
   # #earlier,   In __init__, we estiblished the direction per Voronoi cell
-  # # In _matDirVec_at(pt, cellId) we established which vector to use r a direction at each point. 
+  # # In _matDirVec_at(pt, cellId) we established which vector to use r a direction at each point.
   # # either subObject.getMatDir | subObject.matDir | globalMatDir
   # # now we assign the directions to the rows
-    
+
   # def getMatDir(self, pt):
   #   cellId = self._cellId(pt)                           #establish  to which cell we belong
   #   return self.cellMatDir[cellId]
@@ -11583,7 +11565,7 @@ class layeredStrengthScaleBoxWrapper(BaseWrapper):
   #   # TODO: add support for prescribed list of matDir corresponding to prescribed voronoi points list.
   #   # TODO: add support for 3 material directions.
   #   # a1 = self._matDirVec_at(pt, cellId)                 # get direction vector. Either random, from bObject.getMatDIr , subObject.matDir, or global dir
-    
+
   #   # # now need to build: [[a1x a2x a3x], [a1y a2y a3y], [a1z a2z a3z]]
   #   # # where a1 is the primary direction vector, and a2, a3 are orthogonal to it.
   #   # # If a1 is nearly aligned with z-axis, use y-axis instead for better numerical stability.
@@ -11597,7 +11579,7 @@ class layeredStrengthScaleBoxWrapper(BaseWrapper):
 
   # # for a Voronoi cell, for a layer in that cell, determine the Weibull strength scale ~~~~~~~~~~~~~~~~~~~~~~~~~~
   # def getStrengthScale(self, pt):
-    
+
   #   i = self._cellId(pt)                         # get cellID from kdtree search
   #   m1 = self.cellMatDir[i]                      # get the material direction, either random, subObject.getMatDIr , subObject.matDir, or global dir
   #   # poistion along slice-normal axis
@@ -11633,7 +11615,7 @@ def translate(dx):
 def scale(ds):
   if len(ds) == 1:
     ds = np.array([ds,ds,ds])
-  
+
   return np.array([[ds[0], 0.0, 0.0, 0.0],
                    [0.0, ds[1], 0.0, 0.0],
                    [0.0, 0.0, ds[2], 0.0],
@@ -11660,8 +11642,8 @@ def rotate(alpha,a0=np.array([0.0,0.0,1.0]),x0=np.array([0.0,0.0,0.0])):
   x0 = np.asarray(x0)
   a0 = np.asarray(a0)
   aa = np.outer(a0,a0)
-  A = np.array([ [ 0,     -a0[2],      a0[1]], 
-                 [ a0[2],      0,     -a0[0]], 
+  A = np.array([ [ 0,     -a0[2],      a0[1]],
+                 [ a0[2],      0,     -a0[0]],
                  [-a0[1],  a0[0],          0] ])
   R = np.identity(4)
   R[:3,0:3] = np.cos(alpha)*np.identity(3) + (1-np.cos(alpha))*aa + np.sin(alpha)*A
@@ -11685,7 +11667,7 @@ class transform(BaseWrapper):
     pt = np.append(pt, 1.0)
     pt = np.matmul(self.transform, pt)
     return pt[:3]
-  
+
   def transformVector(self, vec):
     return np.matmul(self.inverse, np.asarray(vec))
 
@@ -11695,7 +11677,7 @@ class transform(BaseWrapper):
   def getSurfaceNormal(self, pt):
     surfaceNormal = super().getSurfaceNormal(self.transformPoint(pt))
     return self.transformVector(surfaceNormal)
-    
+
   def getSurfacePosition(self,pt):
     surfacePosition = super().getSurfacePosition(self.transformPoint(pt))
     return self.transformVector(surfacePosition)
@@ -11733,7 +11715,7 @@ class transform(BaseWrapper):
 
 # ===========================================
 # SET OPERATIONS
-# 
+#
 # ===========================================
 class SetOperation(Geometry):
   @abstractmethod
@@ -11790,7 +11772,7 @@ class SetOperation(Geometry):
           group = obj.group
         else:
           group = 0
-    
+
     return group
 
   @abstractmethod
@@ -11806,7 +11788,7 @@ class SetOperation(Geometry):
           damage = obj.damage
         else:
           damage = 0
-    
+
     return damage
 
   @abstractmethod
@@ -11822,7 +11804,7 @@ class SetOperation(Geometry):
           strengthScale = obj.strengthScale
         else:
           strengthScale = _defaultStrengthScale
-    
+
     return strengthScale
 
   @abstractmethod
@@ -11837,7 +11819,7 @@ class SetOperation(Geometry):
     subregions = self.subObjA.getSubregions()
     subregions.extend(self.subObjB.getSubregions())
     return subregions
-  
+
   @abstractmethod
   def getVelocity(self, pt):
     obj = self.subObjA
@@ -11893,7 +11875,7 @@ class union(SetOperation):
 
     if intA==0 or intB==0:
       return 0
-    
+
     if intA==2 or intB==2:
       return 2
 
@@ -11902,7 +11884,7 @@ class union(SetOperation):
   def getSurfaceNormal(self, pt):
     intA = self.intA
     intB = self.intB
-    
+
     surf_norm = np.array([0.0, 0.0, 0.0])
 
     if intA == 2 and intB == 2:
@@ -11919,7 +11901,7 @@ class union(SetOperation):
   def getSurfacePosition(self, pt):
     intA = self.intA
     intB = self.intB
-    
+
     surf_pos = np.array([0.0, 0.0, 0.0])
 
     if intA == 2 and intB == 2:
@@ -11953,7 +11935,7 @@ class intersection(SetOperation):
     sB = self.subObjB.isInterior(pt, skinDepth)
     if sA >= 0 and sB >= 0:
       return max(sA, sB) # Should work to always return correct surface flag
-    
+
     return -1
 
   def getSurfaceNormal(self, pt):
@@ -11962,7 +11944,7 @@ class intersection(SetOperation):
     # # Both A and B define surface normals
     # # Only one defines surface normals
     # # Both define a surface normal for the same voxel (use surface normal of )
-    
+
     sA = self.subObjA.getSurfacePosition(pt)
     sB = self.subObjB.getSurfacePosition(pt)
 
@@ -12775,3 +12757,83 @@ class granularCompactVoronoiWrapper(BaseWrapper):
   def yMax(self): return self._bbox()[3]
   def zMin(self): return self._bbox()[4]
   def zMax(self): return self._bbox()[5]
+
+
+def bind_plane_strain_thickness(objects, thickness):
+  """Apply one physical thickness to built-in 2D Weibull fields and custom hooks.
+
+  Stored Weibull minima/reference measures are physical volumes. Recompute
+  from area and the SAME random draw, rather than rescaling an already-clamped
+  strength. User-provided StrengthScale values remain user-defined. A custom
+  wrapper may implement setPlaneStrainThickness(thickness) for its own model.
+  """
+  thickness = float(thickness)
+  if not np.isfinite(thickness) or thickness <= 0:
+    raise ValueError('planeStrainThickness must be finite and positive')
+  seen = set()
+  def visit(obj):
+    if obj is None or id(obj) in seen:
+      return
+    seen.add(id(obj))
+    if isinstance(obj, (list, tuple)):
+      for child in obj: visit(child)
+      return
+    # Inspect owned fields so wrapper attribute delegation cannot bind a child
+    # repeatedly or overwrite its arrays on the parent wrapper.
+    fields = vars(obj) if hasattr(obj, '__dict__') else {}
+    state = fields.get('_nativeWeibull')
+    if state is not None:
+      explicit = fields.get('_explicitDomainThickness')
+      if explicit is not None and not np.isclose(float(explicit), thickness, rtol=1e-12, atol=0):
+        raise ValueError('Weibull domainThickness disagrees with pfw planeStrainThickness')
+      areas, draws, reference, modulus, floor, target = state
+      if not modulus > 0 or not reference > 0 or floor < 0:
+        raise ValueError('Weibull modulus/reference volume must be positive and minimum volume nonnegative')
+      def strength(area, draw):
+        volume = np.maximum(np.asarray(area)*thickness, floor)
+        if np.any(volume <= 0):
+          raise ValueError('Zero Weibull sample volume; set a positive minimum physical volume')
+        return ((reference/volume)*(np.log(draw)/np.log(0.5)))**(1.0/modulus)
+      value = [strength(a,r) for a,r in zip(areas,draws)] if target == 'cellSliceStrengthScale' else strength(areas,draws)
+      setattr(obj, target, value)
+      obj.domainThickness = thickness
+    hook = getattr(type(obj), 'setPlaneStrainThickness', None)
+    if hook is not None:
+      hook(obj, thickness)
+    for name in ('subObject', 'subObjects', 'objects', 'object', 'objA', 'objB', 'subObjA', 'subObjB'):
+      if name in fields: visit(fields[name])
+  visit(objects)
+
+
+def prepare_plane_strain_objects(objects):
+  """Adapt simple legacy extrusions before particle/surface queries.
+
+  Axis-aligned boxes and straight z cylinders are native XY shapes in a
+  PlaneStrain run, irrespective of their artificial z end positions. A tilted
+  cylinder, oblique cap, sphere, STL or custom object retains its 3D section.
+  Do not flatten children of a transform that mixes XY and z. Native disk,
+  polygon, foam(dim=2) and packedSphericalBed(dim=2) already ignore z.
+  """
+  seen = set()
+  def visit(obj):
+    if obj is None or id(obj) in seen: return
+    seen.add(id(obj))
+    if isinstance(obj, (list, tuple)):
+      for child in obj: visit(child)
+      return
+    fields = vars(obj) if hasattr(obj, '__dict__') else {}
+    if type(obj) is transform:
+      matrix = obj.transform[:3,:3]
+      if np.any(np.abs(matrix[:2,2]) > 1e-12) or np.any(np.abs(matrix[2,:2]) > 1e-12):
+        return
+    if type(obj) is box and obj.dim == 3:
+      obj.dim = 2
+      obj.x0, obj.x1 = obj.x0[:2], obj.x1[:2]
+      obj.xmin, obj.xmax = obj.xmin[:2], obj.xmax[:2]
+      obj.flaggedSurfaces = obj.flaggedSurfaces[[0,1,3,4]]
+    if type(obj) is cylinder and np.linalg.norm(obj.axis[:2]) < 1e-12 and np.linalg.norm(obj.n2[:2]) < 1e-12:
+      obj._planeStrainSection = disk(obj.name, obj.x1[:2], obj.r, ri=obj.ri,
+        flaggedSurfaces=[obj.flaggedSurfaces[2],obj.flaggedSurfaces[3]])
+    for name in ('subObject', 'subObjects', 'objects', 'object', 'objA', 'objB', 'subObjA', 'subObjB'):
+      if name in fields: visit(fields[name])
+  visit(objects)

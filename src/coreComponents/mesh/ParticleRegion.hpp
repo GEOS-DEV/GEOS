@@ -22,6 +22,8 @@
 #define GEOS_MESH_PARTICLEREGION_HPP_
 
 #include "ParticleRegionBase.hpp"
+#include <array>
+#include <vector>
 
 namespace geos
 {
@@ -106,10 +108,21 @@ public:
   ///@}
 
   /**
-   * @brief Calculate and return the locations of all particle corners
+   * @brief Disconnected material-domain mesh, reconstructed from minimal generators
    * @return The list of particle corner coordinates
    */
-  array2d< real64 > getParticleCorners() const;
+
+  struct ParticleDomainMesh
+  {
+    std::vector< std::array< real64, 3 > > points;
+    std::vector< localIndex > offsets; // nParticles+1; disconnected vertices
+    std::vector< integer > shape;
+    std::vector< int > ownerRank;
+  };
+
+  /// Geometry vertices are independent of mappedNodeCapacity().
+  ParticleDomainMesh getParticleDomainMesh() const;
+
 
   /**
    * @brief A struct to serve as a container for variable strings and keys.

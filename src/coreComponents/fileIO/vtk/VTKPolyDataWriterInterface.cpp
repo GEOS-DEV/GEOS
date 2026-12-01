@@ -153,7 +153,7 @@ static stdVector< int > getVtkConnectivity( ElementType const elementType, local
     case ElementType::Vertex:        return { 0 };
     case ElementType::Line:          return { 0, 1 };
     case ElementType::Triangle:      return { 0, 1, 2 };
-    case ElementType::Quadrilateral: return { 0, 1, 2, 3 };
+    case ElementType::Quadrilateral: return { 0, 1, 3, 2 };
     case ElementType::Polygon:       return { };  // TODO
     case ElementType::Tetrahedron:   return { 0, 1, 2, 3 };
     case ElementType::Pyramid:       return { 0, 1, 3, 2, 4 };
@@ -269,20 +269,15 @@ getVtkPoints( NodeManager const & nodeManager,
 static vtkSmartPointer< vtkPoints >
 getVtkPoints( ParticleRegion const & particleRegion ) // TODO: Loop over the subregions owned by this region and operate on them directly
 {
-  // Particles are plotted as polyhedron with the geometry determined by the particle
-  // type.  CPDI particles are parallelepiped (8 corners and 6 faces).
-  // TODO: add support for CPTI (tet) and single point (cube or sphere) geometries
 
-  localIndex const numCornersPerParticle = 8; // Each CPDI particle has 8 corners. TODO: add support for other particle types.
-  localIndex const numCorners = numCornersPerParticle * particleRegion.getNumberOfParticles();
-  auto points = vtkSmartPointer< vtkPoints >::New();
-  points->SetNumberOfPoints( numCorners );
-  array2d< real64 > const coord = particleRegion.getParticleCorners();
-  forAll< parallelHostPolicy >( numCorners, [=, pts = points.GetPointer()]( localIndex const k )
-  {
-    pts->SetPoint( k, coord[k][0], coord[k][1], coord[k][2] );
-  } );
-  return points;
+    auto const mesh = particleRegion.getParticleDomainMesh();
+    auto points = vtkSmartPointer< vtkPoints >::New();
+    points->SetDataTypeToDouble();
+    points->SetNumberOfPoints( static_cast< vtkIdType >( mesh.points.size() ) );
+    for( std::size_t i=0; i<mesh.points.size(); ++i )
+      points->SetPoint( static_cast< vtkIdType >( i ), mesh.points[i][0], mesh.points[i][1], mesh.points[i][2] );
+    return points;
+
 }
 
 struct ElementData
@@ -603,31 +598,27 @@ using ParticleData = std::pair< stdVector< int >, vtkSmartPointer< vtkCellArray 
 static ParticleData
 getVtkCells( ParticleRegion const & region )
 {
-  vtkSmartPointer< vtkCellArray > cellsArray = vtkCellArray::New();
-  cellsArray->SetNumberOfCells( region.getNumberOfParticles() );
-  stdVector< int > cellType;
-  cellType.reserve( region.getNumberOfParticles() );
 
-  vtkIdType nodeIndex = 0;
-
-  region.forParticleSubRegions< ParticleSubRegion >( [&]( ParticleSubRegion const & subRegion )
-  {
-    stdVector< int > vtkOrdering = getVtkToGeosxNodeOrdering( subRegion.getParticleType() );
-    stdVector< vtkIdType > connectivity( vtkOrdering.size() );
-    int vtkCellType = toVTKCellType( subRegion.getParticleType() );
-    for( localIndex c = 0; c < subRegion.size(); c++ )
+    // One zone per particle, in exactly the field-output order. There is no
+    // vertex welding or hidden tetrahedral subdivision of wedge particles.
+    auto const mesh = region.getParticleDomainMesh();
+    GEOS_ERROR_IF( mesh.shape.size() != static_cast< std::size_t >( region.getNumberOfParticles() ),
+                   "Native particle mesh/field count mismatch" );
+    auto cells = vtkSmartPointer< vtkCellArray >::New();
+    stdVector< int > types;
+    types.reserve( mesh.shape.size() );
+    for( std::size_t p=0; p<mesh.shape.size(); ++p )
     {
-      for( std::size_t i = 0; i < connectivity.size(); i++ )
-      {
-
-        connectivity[i] = vtkOrdering.size()*nodeIndex + vtkOrdering[i];
-      }
-      nodeIndex++;
-      cellType.push_back( vtkCellType );
-      cellsArray->InsertNextCell( vtkOrdering.size(), connectivity.data() );
+      integer const shape = mesh.shape[p];
+      int const count = particleGeometry::vertexCount( shape );
+      vtkIdType vertices[8];
+      for( int a=0; a<count; ++a ) vertices[a] = static_cast< vtkIdType >( mesh.offsets[p]+particleGeometry::vtkVertex( shape, a ) );
+      cells->InsertNextCell( count, vertices );
+      types.push_back( shape == 3 ? VTK_QUAD : ( shape == 4 ? VTK_TRIANGLE :
+        ( shape == 0 ? VTK_HEXAHEDRON : ( shape == 1 ? VTK_WEDGE : VTK_TETRA ) ) ) );
     }
-  } );
-  return std::make_pair( cellType, cellsArray );
+    return std::make_pair( types, cells );
+
 }
 
 /**

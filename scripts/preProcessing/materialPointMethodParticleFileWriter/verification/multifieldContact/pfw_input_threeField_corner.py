@@ -9,4 +9,3 @@ and competing normals at a triple junction.
 from pfw_three_field_contact_common import make_corner_case
 
 pfw = make_corner_case("threeField_corner")
-

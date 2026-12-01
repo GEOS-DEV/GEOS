@@ -38,11 +38,6 @@ def parse_args():
     p.add_argument("--output-prefix", required=True)
     p.add_argument("--python", dest="python_cmd", default=os.environ.get("PFW_PYTHON", "/usr/tce/bin/python3"))
     p.add_argument("--force", "-y", action="store_true")
-    p.add_argument(
-        "--skip-existing",
-        action="store_true",
-        help="Exit successfully without prompting when prior run/output files exist",
-    )
     p.add_argument("--prepare-only", action="store_true")
     p.add_argument("--no-visit", action="store_true")
     p.add_argument("--post-walltime", default='00:05:00')
@@ -77,13 +72,10 @@ def load_userdefs(pfw_root: Path):
     fail("verification", f"could not find userDefs_$USER.py in {pfw_root}")
 
 
-def prompt(case: str, run_dir: Path, output_dir: Path, force: bool, skip_existing: bool):
+def prompt(case: str, run_dir: Path, output_dir: Path, force: bool):
     exists = (run_dir.exists() and any(run_dir.iterdir())) or (output_dir.exists() and any(output_dir.iterdir()))
     if not exists or force:
         return
-    if skip_existing:
-        log(case, "SKIP: generated output already exists (use --force to rerun)")
-        raise SystemExit(0)
     if not sys.stdin.isatty():
         fail(case, "generated output already exists; rerun with --force")
     ans = input(f"Overwrite previous generated output for {case}? [y/N] ").strip().lower()
@@ -109,25 +101,32 @@ def clean_case(run_dir: Path, output_dir: Path, force: bool):
                 child.unlink(missing_ok=True)
 
 
+def copy_file_portable(src: Path, dst: Path):
+    """Copy without shutil's sendfile fast path, which can fail on Lustre."""
+    with src.open("rb") as fsrc, dst.open("wb") as fdst:
+        shutil.copyfileobj(fsrc, fdst, length=16 * 1024 * 1024)
+    shutil.copystat(src, dst)
+
+
 def copy_files(pfw_root: Path, source_dir: Path, input_file: str, run_dir: Path):
     patterns = ["particleFileWriter.py", "pfw_*.py", "mpm_vv_*.py"]
     for pattern in patterns:
         for src in sorted(pfw_root.glob(pattern)):
             if src.is_file():
-                shutil.copy2(src, run_dir / src.name)
+                copy_file_portable(src, run_dir / src.name)
     for src in sorted(source_dir.glob("*.py")):
         if src.is_file():
-            shutil.copy2(src, run_dir / src.name)
-    shutil.copy2(source_dir / input_file, run_dir / input_file)
+            copy_file_portable(src, run_dir / src.name)
+    copy_file_portable(source_dir / input_file, run_dir / input_file)
     for pattern in ["*.csv", "*.txt", "*.dat", "*.png", "*.stl", "*.STL", "*.tex"]:
         for src in sorted(source_dir.glob(pattern)):
             if src.is_file():
-                shutil.copy2(src, run_dir / src.name)
+                copy_file_portable(src, run_dir / src.name)
     copied_userdefs = []
     for src in sorted(pfw_root.glob("userDefs_*.py")):
         if src.is_file():
             dst = run_dir / src.name
-            shutil.copy2(src, dst)
+            copy_file_portable(src, dst)
             copied_userdefs.append(dst)
     if copied_userdefs:
         preferred = copied_userdefs[0]
@@ -135,7 +134,7 @@ def copy_files(pfw_root: Path, source_dir: Path, input_file: str, run_dir: Path)
             if name:
                 alias = run_dir / f"userDefs_{name}.py"
                 if not alias.exists():
-                    shutil.copy2(preferred, alias)
+                    copy_file_portable(preferred, alias)
 
 
 def append_overrides(path: Path, case: str, bank: str, walltime: str | None, submit: bool, ats_fast: bool = False):
@@ -317,9 +316,7 @@ def main():
     output_dir = source_dir / "output" / args.case_id
     test_root.mkdir(parents=True, exist_ok=True)
     default_root.mkdir(parents=True, exist_ok=True)
-    if args.force and args.skip_existing:
-        fail(args.case_id, "--force and --skip-existing are mutually exclusive")
-    prompt(args.case_id, run_dir, output_dir, args.force, args.skip_existing)
+    prompt(args.case_id, run_dir, output_dir, args.force)
     clean_case(run_dir, output_dir, args.force)
     copy_files(pfw_root, source_dir, args.input, run_dir)
     append_overrides(run_dir / args.input, args.case_id, bank, args.walltime, not args.no_submit, args.ats_fast)

@@ -17,6 +17,8 @@
  */
 
 #include "ParticleMeshGenerator.hpp"
+#include "mesh/AxisymmetricGeometry.hpp"
+#include "mesh/ParticleGeometry.hpp"
 
 #include "mainInterface/GeosxState.hpp"
 #include "common/initializeEnvironment.hpp"
@@ -30,6 +32,7 @@
 #include "physicsSolvers/solidMechanics/MPMSolverEnums.hpp"
 
 #include <cmath>
+#include <algorithm>
 
 namespace geos
 {
@@ -174,9 +177,14 @@ void ParticleMeshGenerator::fillParticleBlockManager( ParticleBlockManager & par
   requireColumn( ParticleColumnHeaders::ID );
   requireColumn( ParticleColumnHeaders::PositionX );
   requireColumn( ParticleColumnHeaders::PositionY );
-  requireColumn( ParticleColumnHeaders::PositionZ );
-  requireColumn( ParticleColumnHeaders::RVectorXX ); // For single point we currently use this to input particle volume 
-  // I don't like that we should optionally check if particleVolume field is defined and use that regardless of rvectors if instead, and warn if the user tries specifying both
+  int const dimensions = partition.spatialDimension();
+  if( dimensions == 3 ) requireColumn( ParticleColumnHeaders::PositionZ );
+  // Schema 2 is mandatory. PFW owns compatibility with old Python inputs.
+  requireColumn(ParticleColumnHeaders::GeometryVersion);
+  requireColumn(ParticleColumnHeaders::GeometryShape);
+  requireColumn(ParticleColumnHeaders::ParticleVolume);
+  for(int a=0; a<dimensions; ++a) for(int i=0; i<dimensions; ++i)
+    requireColumn(static_cast<ParticleColumnHeaders>(static_cast<int>(ParticleColumnHeaders::GeometryXX)+3*a+i));
 
   // Read in particle data
   int lineNumber = 1; // Since column header takes one line
@@ -204,7 +212,7 @@ void ParticleMeshGenerator::fillParticleBlockManager( ParticleBlockManager & par
     // If particle is inside partition add to particleData otherwise ignore and continue parsing file
     bool inPartition = partition.isCoordInPartition( lineData[ columnHeaderMap.at( static_cast< int >( ParticleColumnHeaders::PositionX ) ) ], 0 ) &&
                        partition.isCoordInPartition( lineData[ columnHeaderMap.at( static_cast< int >( ParticleColumnHeaders::PositionY ) ) ], 1 ) &&
-                       partition.isCoordInPartition( lineData[ columnHeaderMap.at( static_cast< int >( ParticleColumnHeaders::PositionZ ) ) ], 2 );
+                       ( dimensions == 2 || partition.isCoordInPartition( lineData[ columnHeaderMap.at( static_cast< int >( ParticleColumnHeaders::PositionZ ) ) ], 2 ) );
     if( !inPartition )
     {
       continue;
@@ -237,6 +245,7 @@ void ParticleMeshGenerator::fillParticleBlockManager( ParticleBlockManager & par
         case ParticleColumnHeaders::ParticleType:
           defaultValue = 2.0;
           break;
+        case ParticleColumnHeaders::PositionZ:
         case ParticleColumnHeaders::CZTag:
         case ParticleColumnHeaders::SurfaceFlag:
         case ParticleColumnHeaders::MaterialType:
@@ -262,7 +271,21 @@ void ParticleMeshGenerator::fillParticleBlockManager( ParticleBlockManager & par
         case ParticleColumnHeaders::SurfaceTractionX:
         case ParticleColumnHeaders::SurfaceTractionY:
         case ParticleColumnHeaders::SurfaceTractionZ:
+        case ParticleColumnHeaders::ConvectionCoefficient:
+        case ParticleColumnHeaders::SurfaceArea:
+        case ParticleColumnHeaders::SurfacePressureTag:
         case ParticleColumnHeaders::TemperatureRate:
+        case ParticleColumnHeaders::GeometryShape:
+        case ParticleColumnHeaders::ParticleVolume:
+        case ParticleColumnHeaders::GeometryXX:
+        case ParticleColumnHeaders::GeometryXY:
+        case ParticleColumnHeaders::GeometryXZ:
+        case ParticleColumnHeaders::GeometryYX:
+        case ParticleColumnHeaders::GeometryYY:
+        case ParticleColumnHeaders::GeometryYZ:
+        case ParticleColumnHeaders::GeometryZX:
+        case ParticleColumnHeaders::GeometryZY:
+        case ParticleColumnHeaders::GeometryZZ:
           defaultValue = 0.0;
           break;
         default:
@@ -272,6 +295,10 @@ void ParticleMeshGenerator::fillParticleBlockManager( ParticleBlockManager & par
 
       lineDataInside.push_back( defaultValue );
     }
+
+    real64 const geometryVersion = lineDataInside[static_cast< int >( ParticleColumnHeaders::GeometryVersion )];
+    GEOS_ERROR_IF( !std::isfinite( geometryVersion ) || std::abs( geometryVersion - 2.0 ) > 1.0e-12,
+                   "Unsupported particle geometry schema: regenerate particles and XML with current PFW" );
 
     int materialTypeIndex = lineDataInside[static_cast< int >( ParticleColumnHeaders::MaterialType )];
     int particleTypeIndex = lineDataInside[static_cast< int >( ParticleColumnHeaders::ParticleType )];
@@ -315,11 +342,17 @@ void ParticleMeshGenerator::fillParticleBlockManager( ParticleBlockManager & par
     array1d< real64 > particleTemperatureRate( npInBlock );
     array1d< real64 > particleVolume( npInBlock );
     array1d< real64 > particleStrengthScale( npInBlock );
-    array3d< real64 > particleRVectors( npInBlock, 3, 3 ); // TODO: Flatten the r-vector array into a 1x9 for each particle
+    array3d< real64 > particleGeometryCurrent( npInBlock, dimensions, dimensions ); // Full edge generators, stored by rows.
+    array2d< real64 > particleReferenceSurfaceAreaVector( npInBlock, 3 );
+    array2d< real64 > particleSurfaceAreaVector( npInBlock, 3 );
+    array1d< real64 > particleConvectionCoefficient( npInBlock );
+    array1d< integer > particleSurfacePressureTag( npInBlock );
     array2d< real64 > particleSurfaceNormal( npInBlock, 3 );
     array2d< real64 > particleSurfacePosition( npInBlock, 3 );
     array2d< real64 > particleSurfaceTraction( npInBlock, 3 );
     array1d< int > particleCZTag( npInBlock );
+
+    array1d< integer > referenceGeometry(npInBlock);
 
     // Populate particle fields with data
     for( localIndex i = 0; i < npInBlock; i++ )
@@ -342,7 +375,7 @@ void ParticleMeshGenerator::fillParticleBlockManager( ParticleBlockManager & par
       // Group
       particleGroup[i] = particleData[b][i][static_cast< int >( ParticleColumnHeaders::ContactGroup )];
 
-      // Rigid body color. This is intentionally separate from the contact group.
+      // Visualization color label, independent of the contact group.
       particleColor[i] = particleData[b][i][static_cast< int >( ParticleColumnHeaders::ParticleColor )];
 
       // surfaceFlag
@@ -366,94 +399,44 @@ void ParticleMeshGenerator::fillParticleBlockManager( ParticleBlockManager & par
       // Cohesive Zone ID
       particleCZTag[i] = particleData[b][i][static_cast< int >( ParticleColumnHeaders::CZTag )];
 
-      // Volume and R-Vectors
-      switch( particleBlock.getParticleType() )
+      // Material shape is independent of interpolation. Store full edges once.
+      particleVolume[i]=particleData[b][i][static_cast<int>(ParticleColumnHeaders::ParticleVolume)];
+      real64 const tag=particleData[b][i][static_cast<int>(ParticleColumnHeaders::GeometryShape)];
+      GEOS_ERROR_IF( !std::isfinite(tag) || tag < 0 || tag > 4 || tag > ::floor(tag), "Invalid GeometryShape" );
+      GEOS_ERROR_IF( particleGeometry::affine::dimension(static_cast<particleGeometry::Shape>(static_cast<int>(tag))) != dimensions,
+                    "Particle geometry dimension must match the native mesh" );
+      for(int a=0;a<dimensions;++a) for(int j=0;j<dimensions;++j)
+        particleGeometryCurrent[i][a][j]=particleData[b][i][static_cast<int>(ParticleColumnHeaders::GeometryXX)+3*a+j];
+      real64 const measureScale=partition.axisymmetric()
+        ? axisymmetric::twoPi*particleCenter[i][0] : partition.planeStrainThickness();
+      GEOS_ERROR_IF(partition.axisymmetric() && !(particleCenter[i][0]>0),
+                    "Axisymmetric particle centers must have positive radius");
+      auto const error=particleGeometry::affine::validateFileGeometry(tag,particleVolume[i],particleGeometryCurrent[i],measureScale);
+      GEOS_ERROR_IF(error!=particleGeometry::affine::InputError::None,
+                    "Particle " << particleID[i] << ": " << particleGeometry::affine::inputErrorMessage(error));
+      if(partition.axisymmetric())
       {
-        case ParticleType::SinglePoint:
+        auto const domain=particleGeometry::affine::Domain::fromGenerators(
+          static_cast<particleGeometry::Shape>(static_cast<int>(tag)),particleGeometryCurrent[i]);
+        for(int vertex=0;vertex<domain.verticesCount();++vertex)
         {
-          particleVolume[i] = particleData[b][i][static_cast< int >( ParticleColumnHeaders::RVectorXX )];
+          real64 offset[3]; domain.vertexOffset(vertex,offset);
+          GEOS_ERROR_IF(particleCenter[i][0]+offset[0]<-1e-12*std::max(1.0,particleCenter[i][0]),
+                        "Initial axisymmetric material domain crosses r=0");
+        }
+      }
+      referenceGeometry[i]=static_cast<integer>(tag);
+      ParticleType const type=particleBlock.getParticleType();
+      GEOS_ERROR_IF(type==ParticleType::CPDI2, "CPDI2 mapping is not implemented");
+      GEOS_ERROR_IF(type==ParticleType::CPDI && referenceGeometry[i]!=(dimensions==2 ? 3 : 0),
+                    "CPDI requires quad geometry in 2D or hex geometry in 3D");
+      GEOS_ERROR_IF(type==ParticleType::CPTI && referenceGeometry[i]!=(dimensions==2 ? 4 : 2),
+                    "CPTI requires triangle geometry in 2D or tetrahedron geometry in 3D");
 
-          GEOS_ERROR_IF( !std::isfinite( particleVolume[i] ) || particleVolume[i] <= 0.0,
-               "MPM particle volume must be finite and positive." );
-
-          real64 a = LvArray::math::pow( particleVolume[i], 1.0/3.0 );
-          particleRVectors[i][0][0] = a;
-          particleRVectors[i][0][1] = 0.0;
-          particleRVectors[i][0][2] = 0.0;
-          particleRVectors[i][1][0] = 0.0;
-          particleRVectors[i][1][1] = a;
-          particleRVectors[i][1][2] = 0.0;
-          particleRVectors[i][2][0] = 0.0;
-          particleRVectors[i][2][1] = 0.0;
-          particleRVectors[i][2][2] = a;
-          break;
-        }
-        case ParticleType::SinglePointBSpline:
-        {
-          // SinglePointBSpline uses particle centers for MPM interpolation.
-          // CPDI-style r-vectors are retained for particle-domain output and
-          // the existing particle-volume initialization convention.
-          double x1, y1, z1, x2, y2, z2, x3, y3, z3;
-          x1 = particleData[b][i][static_cast< int >( ParticleColumnHeaders::RVectorXX )];
-          y1 = particleData[b][i][static_cast< int >( ParticleColumnHeaders::RVectorXY )];
-          z1 = particleData[b][i][static_cast< int >( ParticleColumnHeaders::RVectorXZ )];
-          x2 = particleData[b][i][static_cast< int >( ParticleColumnHeaders::RVectorYX )];
-          y2 = particleData[b][i][static_cast< int >( ParticleColumnHeaders::RVectorYY )];
-          z2 = particleData[b][i][static_cast< int >( ParticleColumnHeaders::RVectorYZ )];
-          x3 = particleData[b][i][static_cast< int >( ParticleColumnHeaders::RVectorZX )];
-          y3 = particleData[b][i][static_cast< int >( ParticleColumnHeaders::RVectorZY )];
-          z3 = particleData[b][i][static_cast< int >( ParticleColumnHeaders::RVectorZZ )];
-          particleRVectors[i][0][0] = x1;
-          particleRVectors[i][0][1] = y1;
-          particleRVectors[i][0][2] = z1;
-          particleRVectors[i][1][0] = x2;
-          particleRVectors[i][1][1] = y2;
-          particleRVectors[i][1][2] = z2;
-          particleRVectors[i][2][0] = x3;
-          particleRVectors[i][2][1] = y3;
-          particleRVectors[i][2][2] = z3;
-          particleVolume[i] = 8.0*LvArray::math::abs( -(x3*y2*z1) + x2*y3*z1 + x3*y1*z2 - x1*y3*z2 - x2*y1*z3 + x1*y2*z3 );
-          break;
-        }
-        case ParticleType::CPDI:
-        {
-          double x1, y1, z1, x2, y2, z2, x3, y3, z3;
-          x1 = particleData[b][i][static_cast< int >( ParticleColumnHeaders::RVectorXX )];
-          y1 = particleData[b][i][static_cast< int >( ParticleColumnHeaders::RVectorXY )];
-          z1 = particleData[b][i][static_cast< int >( ParticleColumnHeaders::RVectorXZ )];
-          x2 = particleData[b][i][static_cast< int >( ParticleColumnHeaders::RVectorYX )];
-          y2 = particleData[b][i][static_cast< int >( ParticleColumnHeaders::RVectorYY )];
-          z2 = particleData[b][i][static_cast< int >( ParticleColumnHeaders::RVectorYZ )];
-          x3 = particleData[b][i][static_cast< int >( ParticleColumnHeaders::RVectorZX )];
-          y3 = particleData[b][i][static_cast< int >( ParticleColumnHeaders::RVectorZY )];
-          z3 = particleData[b][i][static_cast< int >( ParticleColumnHeaders::RVectorZZ )];
-          particleRVectors[i][0][0] = x1;
-          particleRVectors[i][0][1] = y1;
-          particleRVectors[i][0][2] = z1;
-          particleRVectors[i][1][0] = x2;
-          particleRVectors[i][1][1] = y2;
-          particleRVectors[i][1][2] = z2;
-          particleRVectors[i][2][0] = x3;
-          particleRVectors[i][2][1] = y3;
-          particleRVectors[i][2][2] = z3;
-          particleVolume[i] = 8.0*LvArray::math::abs( -(x3*y2*z1) + x2*y3*z1 + x3*y1*z2 - x1*y3*z2 - x2*y1*z3 + x1*y2*z3 );
-          break;
-        }
-        case ParticleType::CPTI:
-        {
-          GEOS_ERROR( "CPTI particle type is not implemented!" );
-          break;
-        }
-        case ParticleType::CPDI2:
-        {
-          GEOS_ERROR( "CPDI2 particle type is not implemented!" );
-          break;
-        }
-        default:
-        {
-          GEOS_ERROR( "Invalid particle type: " << particleBlock.getParticleType() );
-          break;
-        }
+      if( dimensions == 2 )
+      {
+        GEOS_ERROR_IF( std::abs(particleCenter[i][2]) > 1.0e-12 || std::abs(particleVelocity[i][2]) > 1.0e-12,
+                      "Native 2D particle positions and velocities must have zero z components" );
       }
 
       // Material Direction
@@ -471,15 +454,47 @@ void ParticleMeshGenerator::fillParticleBlockManager( ParticleBlockManager & par
       particleSurfaceNormal[i][0] = particleData[b][i][static_cast< int >( ParticleColumnHeaders::SurfaceNormalX )];
       particleSurfaceNormal[i][1] = particleData[b][i][static_cast< int >( ParticleColumnHeaders::SurfaceNormalY )];
       particleSurfaceNormal[i][2] = particleData[b][i][static_cast< int >( ParticleColumnHeaders::SurfaceNormalZ )];
+      real64 const area = particleData[b][i][static_cast< int >( ParticleColumnHeaders::SurfaceArea )];
+      real64 const surfaceTagValue = particleData[b][i][static_cast< int >( ParticleColumnHeaders::SurfacePressureTag )];
+      GEOS_ERROR_IF( !std::isfinite( surfaceTagValue ) || surfaceTagValue < 0.0 ||
+                     surfaceTagValue > 2147483647.0 ||
+                     std::floor( surfaceTagValue ) < surfaceTagValue,
+                     "SurfacePressureTag must be a nonnegative integer." );
+      particleSurfacePressureTag[i] = static_cast< integer >( surfaceTagValue );
+      particleConvectionCoefficient[i] = particleData[b][i][static_cast< int >( ParticleColumnHeaders::ConvectionCoefficient )];
+      GEOS_ERROR_IF( !std::isfinite( area ) || area < 0.0 ||
+                     !std::isfinite( particleConvectionCoefficient[i] ) || particleConvectionCoefficient[i] < 0.0,
+                     "Particle surface area and convection coefficient must be finite and nonnegative." );
+      real64 norm = 0.0;
+      for( int k = 0; k < 3; ++k ) norm += particleSurfaceNormal[i][k]*particleSurfaceNormal[i][k];
+      norm = std::sqrt( norm );
+      GEOS_ERROR_IF( area > 0.0 && !( norm > 0.0 ), "A nonzero particle surface area requires a nonzero surface normal." );
+      for( int k = 0; k < 3; ++k )
+        particleReferenceSurfaceAreaVector[i][k] = particleSurfaceAreaVector[i][k] =
+          norm > 0.0 ? area*particleSurfaceNormal[i][k]/norm : 0.0;
 
       particleSurfacePosition[i][0] = particleData[b][i][static_cast< int >( ParticleColumnHeaders::SurfacePositionX )];
       particleSurfacePosition[i][1] = particleData[b][i][static_cast< int >( ParticleColumnHeaders::SurfacePositionY )];
       particleSurfacePosition[i][2] = particleData[b][i][static_cast< int >( ParticleColumnHeaders::SurfacePositionZ )];
 
+      if( partition.axisymmetric() && particleSurfaceFlag[i] >= 3 )
+      {
+        real64 const normalLength = std::hypot(particleSurfaceNormal[i][0],particleSurfaceNormal[i][1]);
+        GEOS_ERROR_IF( !(std::isfinite(normalLength) && normalLength > 0) ||
+                       !(std::abs(particleSurfaceNormal[i][2]) <= 1e-12) ||
+                       !(std::abs(particleSurfacePosition[i][2]) <= 1e-12) ||
+                       !std::isfinite(particleSurfacePosition[i][0]) || !std::isfinite(particleSurfacePosition[i][1]),
+                       "Axisymmetric CZ requires a nonzero meridional normal and meridional surface-position vector." );
+        GEOS_ERROR_IF( particleGroup[i] < 0 || particleGroup[i] > 1,
+                       "Axisymmetric CZ particles require contact group 0 or 1." );
+      }
+
       particleSurfaceTraction[i][0] = particleData[b][i][static_cast< int >( ParticleColumnHeaders::SurfaceTractionX )];
       particleSurfaceTraction[i][1] = particleData[b][i][static_cast< int >( ParticleColumnHeaders::SurfaceTractionY )];
       particleSurfaceTraction[i][2] = particleData[b][i][static_cast< int >( ParticleColumnHeaders::SurfaceTractionZ )];
     }
+
+    particleBlock.registerWrapper<array1d<integer>>(particleGeometry::shapeKey()).reference()=referenceGeometry;
 
     particleBlock.setParticleID( particleID );
     particleBlock.setParticleCenter( particleCenter );
@@ -494,7 +509,11 @@ void ParticleMeshGenerator::fillParticleBlockManager( ParticleBlockManager & par
     particleBlock.setParticleTemperatureRate( particleTemperatureRate );
     particleBlock.setParticleStrengthScale( particleStrengthScale );
     particleBlock.setParticleVolume( particleVolume );
-    particleBlock.setParticleRVectors( particleRVectors );
+    particleBlock.setParticleGeometryCurrent( particleGeometryCurrent );
+    particleBlock.setParticleReferenceSurfaceAreaVector( particleReferenceSurfaceAreaVector );
+    particleBlock.setParticleSurfaceAreaVector( particleSurfaceAreaVector );
+    particleBlock.setParticleConvectionCoefficient( particleConvectionCoefficient );
+    particleBlock.setParticleSurfacePressureTag( particleSurfacePressureTag );
     particleBlock.setParticleSurfaceNormal( particleSurfaceNormal );
     particleBlock.setParticleSurfacePosition( particleSurfacePosition );
     particleBlock.setParticleSurfaceTraction( particleSurfaceTraction );

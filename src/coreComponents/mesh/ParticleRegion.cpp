@@ -21,6 +21,8 @@
 #include "common/TimingMacros.hpp"
 #include "LvArray/src/SparsityPattern.hpp"
 #include "common/MpiWrapper.hpp"
+#include "physicsSolvers/solidMechanics/MPMSolverFields.hpp"
+#include <cmath>
 
 namespace geos
 {
@@ -31,6 +33,7 @@ ParticleRegion::ParticleRegion( string const & name, Group * const parent ):
 {
   registerWrapper( viewKeyStruct::sourceParticleBlockNamesString(), &m_particleBlockNames ).
     setInputFlag( InputFlags::OPTIONAL );
+
 }
 
 ParticleRegion::~ParticleRegion()
@@ -52,62 +55,45 @@ void ParticleRegion::generateMesh( Group & particleBlocks )
     int const mpiRank = MpiWrapper::commRank( MPI_COMM_GEOS );
     subRegion.setParticleRank( mpiRank );
 
-    // Set the number of vertices of the particles on each subregion
-    subRegion.setNumberOfVerticesPerParticle( subRegion.getParticleType() );
   }
 }
 
-// TODO This should be changed to call a ParticleSubRegion::getParticleCoordinates (and/or getParticleCorners) on each subregion such that
-// we can access those functions directly if needed
-array2d< real64 > ParticleRegion::getParticleCorners() const
+ParticleRegion::ParticleDomainMesh ParticleRegion::getParticleDomainMesh() const
 {
-  int const size = 8 * ( this->getNumberOfParticles() );
-  array2d< real64 > coords( size, 3 );
-  int index = 0;
-  int const signs[8][3] = { { 1, 1, 1},   // These have to be in the order VTK wants
-    { 1, 1, -1},
-    { 1, -1, 1},
-    { 1, -1, -1},
-    {-1, 1, 1},
-    {-1, 1, -1},
-    {-1, -1, 1},
-    {-1, -1, -1} };
-  this->forParticleSubRegions( [&]( auto & subRegion )
+  ParticleDomainMesh mesh;
+  mesh.offsets.push_back( 0 );
+  forParticleSubRegions( [&]( auto const & subRegion )
   {
-    arrayView2d< real64 const > const particleCenter = subRegion.getParticleCenter();
-    if( !subRegion.hasRVectors() ) // if no r-vectors, return coordinates of a cube centered at the particle with side length = volume^(1/3)
+    // Output is host-side. This is synchronization, not a mechanical mutation.
+    // WrapperBase::move updates the allocation's memory residency and timestamp.
+    auto & hostSubRegion = const_cast< ParticleSubRegion & >( subRegion );
+    auto move = [&]( char const * key )
+    { hostSubRegion.getWrapperBase( key ).move( LvArray::MemorySpace::host, false ); };
+    move( ParticleSubRegion::viewKeyStruct::particleCenterString() );
+    move( ParticleSubRegion::viewKeyStruct::particleRankString() );
+    // Output needs current material geometry only; avoid staging G0 or F.
+    move( particleGeometry::shapeKey() );
+    move( particleGeometry::currentKey() );
+    auto const shapes = subRegion.getParticleGeometryShape();
+    auto const generators = subRegion.getParticleGeometryCurrent();
+    auto const center = subRegion.getParticleCenter();
+    auto const rank = subRegion.getParticleRank();
+    for( localIndex p=0; p<subRegion.size(); ++p )
     {
-      arrayView1d< real64 const > const particleVolume = subRegion.getParticleVolume();
-      forAll< serialPolicy >( subRegion.size(), [=, &coords, &index] GEOS_HOST ( localIndex const p )
-        {
-          real64 a = 0.5 * pow( particleVolume[p], 1.0/3.0 ); // cube half-side-length
-          for( int corner=0; corner<8; corner++ )
-          {
-            for( int i=0; i<3; i++ )
-            {
-              coords[index][i] = particleCenter[p][i] + signs[corner][i] * a;
-            }
-            index++;
-          }
-        } );
-    }
-    else
-    {
-      arrayView3d< real64 const > const particleRVectors = subRegion.getParticleRVectors();
-      forAll< serialPolicy >( subRegion.size(), [=, &coords, &index] GEOS_HOST ( localIndex const p )
-        {
-          for( int corner=0; corner<8; corner++ )
-          {
-            for( int i=0; i<3; i++ )
-            {
-              coords[index][i] = particleCenter[p][i] + signs[corner][0] * particleRVectors[p][0][i] + signs[corner][1] * particleRVectors[p][1][i] + signs[corner][2] * particleRVectors[p][2][i];
-            }
-            index++;
-          }
-        } );
+      auto const domain = particleGeometry::affine::Domain::fromGenerators(
+        static_cast<particleGeometry::Shape>(shapes[p]), generators[p] );
+      integer const shape = static_cast< integer >( domain.shape );
+      GEOS_ERROR_IF( particleGeometry::vertexCount( shape ) == 0, "Invalid particle reference geometry in output" );
+      real64 v[8][3] = {};
+      domain.vertices( center[p], v );
+      for( int k=0; k<particleGeometry::vertexCount( shape ); ++k )
+        mesh.points.push_back( {{ v[k][0], v[k][1], v[k][2] }} );
+      mesh.shape.push_back( shape );
+      mesh.ownerRank.push_back( rank[p] );
+      mesh.offsets.push_back( static_cast< localIndex >( mesh.points.size() ) );
     }
   } );
-  return coords;
+  return mesh;
 }
 
 REGISTER_CATALOG_ENTRY( ObjectManagerBase, ParticleRegion, string const &, Group * const )

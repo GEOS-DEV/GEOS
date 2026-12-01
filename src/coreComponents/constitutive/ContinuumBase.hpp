@@ -459,7 +459,7 @@ public:
    */
   virtual string getCatalogName() const override { return catalogName(); }
 
-  /// Mechanical identity is preserved by compositional thermal decorators.
+  /// Preserve mechanical dispatch identity for thermal-decorated constitutive models.
   virtual string getMechanicalCatalogName() const { return getCatalogName(); }
 
   /// Keys for data in this class

@@ -70,8 +70,8 @@ public:
   virtual array1d< int > getParticleGroup() const = 0;
 
   /**
-   * @brief Get the list of particle rigid-body color numbers in this subregion.
-   * @return the list of particle rigid-body colors in this subregion.
+   * @brief Get the list of particle color labels in this subregion.
+   * @return the list of particle color labels in this subregion.
    */
   virtual array1d< int > getParticleColor() const = 0;
 
@@ -139,19 +139,24 @@ public:
    * @brief Get the list of particle r-vectors in this subregion.
    * @return the list of particle r-vectors in this subregion.
    */
-  virtual array3d< real64 > getParticleRVectors() const = 0;
+  virtual array3d< real64 > getParticleGeometryCurrent() const = 0;
 
   /**
    * @brief Query whether this subregion has particles of a type that have r-vectors that depend on the deformation gradient
    * @return a bool indicating whether particles on this subregion have r-vectors that depend on the deformation gradient
    */
-  virtual bool hasRVectors() const = 0;
 
   /**
    * @brief Get the list of particle surface normal in this subregion.
    * @return the list of particle surface normal in this subregion.
    */
   virtual array2d< real64 > getParticleSurfaceNormal() const = 0;
+
+  // Physical reference/current oriented area and optional convection coefficient.
+  virtual array2d< real64 > getParticleReferenceSurfaceAreaVector() const = 0;
+  virtual array2d< real64 > getParticleSurfaceAreaVector() const = 0;
+  virtual array1d< real64 > getParticleConvectionCoefficient() const = 0;
+  virtual array1d< integer > getParticleSurfacePressureTag() const = 0;
 
   /**
    * @brief Get the list of particle surface position in this subregion.

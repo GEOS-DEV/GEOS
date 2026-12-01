@@ -29,7 +29,8 @@ namespace geos
 /**
  * @class ReferenceCohesiveZonesMPMEvent
  *
- * This class implements the material swap mpm event for the solid mechanics material point method solver
+ * Activates a cohesive reference configuration once, then retains it until
+ * the event ends. The activation state is saved in restart files.
  */
 class ReferenceCohesiveZonesMPMEvent : public MPMEventBase
 {
@@ -65,21 +66,22 @@ public:
     static constexpr char const * regionNamesString() { return "regionNames"; }
     static constexpr char const * constitutiveModelsString() { return "constitutiveModels"; }
     static constexpr char const * czTagsString() { return "czTags"; }
-    static constexpr char const * startedString() { return "started"; }
     static constexpr char const * czVolumeNormalizationString() { return "czVolumeNormalization"; }
     static constexpr char const * computeNormalsAndPositionsString() { return "computeNormalsAndPositions"; }
     static constexpr char const * normalsAndPositionsMethodString() { return "normalsAndPositionsMethod"; }
     static constexpr char const * czSurfaceDisplacementUpdateString() { return "czSurfaceDisplacementUpdate"; }
+    static constexpr char const * referenceAppliedString() { return "referenceApplied"; }
   } CohesiveZoneMPMEventViewKeys;
   /// @endcond
-
-  void setStarted( int started ) { m_started = started; }
-  int getStarted() const { return m_started; }
 
   int getCZVolumeNormalization() const { return m_czVolumeNormalization; }
   int getComputeNormalsAndPositions() const { return m_computeNormalsAndPositions; }
   mpm::NormalsAndPositionsMethodOption getNormalsAndPositionsMethod() const { return m_normalsAndPositionsMethod; }
   mpm::CohesiveSurfaceDisplacementUpdateOption getCZSurfaceDisplacementUpdate() const { return m_czSurfaceDisplacementUpdate; }
+
+  /// Whether this event has already requested its cohesive reference state.
+  int referenceApplied() const { return m_referenceApplied; }
+  void setReferenceApplied( int const applied ) { m_referenceApplied = applied; }
 
 private:
 
@@ -88,12 +90,13 @@ protected:
 
   string_array m_regionNames;
 
-  int m_started;
-
   int m_czVolumeNormalization;
   int m_computeNormalsAndPositions;
   mpm::NormalsAndPositionsMethodOption m_normalsAndPositionsMethod;
   mpm::CohesiveSurfaceDisplacementUpdateOption m_czSurfaceDisplacementUpdate;
+  // Separate from hasStarted: dependent events set hasStarted when scheduled,
+  // which can precede activation by the configured delay.
+  int m_referenceApplied;
 };
 
 } /* namespace geos */

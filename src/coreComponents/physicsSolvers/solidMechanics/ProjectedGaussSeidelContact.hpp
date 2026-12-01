@@ -21,7 +21,8 @@
 #define GEOS_PHYSICSSOLVERS_SOLIDMECHANICS_PROJECTEDGAUSSSEIDELCONTACT_HPP_
 
 #include "common/DataTypes.hpp"
-#include "common/format/EnumStrings.hpp"
+#include "codingUtilities/Utilities.hpp" // isZero() is used by the guarded contact arithmetic.
+#include "MPMSolverEnums.hpp"
 
 #include <algorithm>
 #include <array>
@@ -34,19 +35,6 @@ namespace geos
 {
 namespace mpm
 {
-
-/** @brief Available nodal material-contact algorithms. */
-enum struct ContactSolverOption : integer
-{
-  Pairwise,
-  ProjectedGaussSeidel,
-  NewtonRaphson
-};
-
-ENUM_STRINGS( ContactSolverOption,
-              "Pairwise",
-              "ProjectedGaussSeidel",
-              "NewtonRaphson" );
 
 /**
  * @brief One node-local constraint used by a coupled contact solve.

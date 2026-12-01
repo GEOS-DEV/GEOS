@@ -35,28 +35,33 @@
 
 #include "MPMSolverFields.hpp"
 #include "MPMThermalSettings.hpp"
-#include "ProjectedGaussSeidelContact.hpp"
+#include "MPMTimeScaling.hpp"
 #include "physicsSolvers/solidMechanics/SolidMechanicsFields.hpp"
 #include "physicsSolvers/solidMechanics/MPMSolverEnums.hpp"
 
 namespace geos
 {
+namespace axisymmetricSurface
+{
+struct Support;
+}
 
 class SpatialPartition;
 class SetInitialTemperatureAndPressureMPMEvent;
 
 /**
- * @class SolidMechanicsMPM
+ * @brief Explicit material point method solver for deforming solids.
  *
- * This class implements a material point method solution to the equations of motion.
+ * Supports point, B-spline, CPDI, and CPTI particle mappings, multi-field contact,
+ * cohesive interfaces, and Cartesian or axisymmetric kinematics.
  */
 class SolidMechanicsMPM : public PhysicsSolverBase
 {
 public:
   /**
-   * Constructor
-   * @param name The name of the solver instance
-   * @param parent the parent group of the solver
+   * @brief Constructs an MPM solver in the supplied repository group.
+   * @param name Solver instance name.
+   * @param parent Owning parent group.
    */
   SolidMechanicsMPM( const string & name,
                      Group * const parent );
@@ -67,55 +72,52 @@ public:
   SolidMechanicsMPM & operator=( SolidMechanicsMPM const & ) = delete;
   SolidMechanicsMPM & operator=( SolidMechanicsMPM && ) = delete;
 
-  /**
-   * destructor
-   */
+  /// @brief Destroys the solver instance.
   virtual ~SolidMechanicsMPM() override {}
 
-  /**
-   * @return The string that may be used to generate a new instance from the
-   * PhysicsSolverBase::CatalogInterface::CatalogType
-   */
+  /// @brief Returns the registered solver catalog key.
   static string catalogName() { return "SolidMechanics_MPM"; }
 
-  /**
-   * @copydoc PhysicsSolverBase::getCatalogName()
-   */
+  /// @copydoc PhysicsSolverBase::getCatalogName()
   string getCatalogName() const override { return catalogName(); }
 
+  /// @brief MPM computes particle interpolation directly, without cell-quadrature gradients.
+  bool requiresCellShapeFunctionGradients() const override { return false; }
+
+  /// @brief Creates solver-owned event and cohesive-zone subgroups before input registration.
   virtual void initializePreSubGroups() override;
 
+  /// @brief Registers solver particle, nodal, and constitutive fields on the mesh.
   virtual void registerDataOnMesh( Group & meshBodies ) override final;
 
-  /**
-   * @defgroup Solver Interface Functions
-   *
-   * These functions provide the primary interface that is required for derived classes
-   */
-  /**@{*/
+  /** @name Time stepping and event interface */
+  /** @{ */
+
+  /// @brief Runs one solver time step and returns the time increment selected for continuation.
   virtual
   real64 solverStep( real64 const & time_n,
                      real64 const & dt,
                      integer const cycleNumber,
                      DomainPartition & domain ) override;
 
+  /// @brief Advances the explicit MPM sequence, including mapping, contact, constitutive updates, and output.
   virtual
   real64 explicitStep( real64 const & time_n,
                        real64 const & dt,
                        integer const cycleNumber,
                        DomainPartition & domain ) override;
 
+  /// @brief No separate state update is required outside the explicit step.
   virtual void updateState( DomainPartition & domain ) override final
   {
-    // There should be nothing to update
+    // All state changes occur during the explicit step.
     GEOS_UNUSED_VAR( domain );
   };
 
-  /**@}*/
+  /** @} */
 
-  /**
-   * This method is called when its host event is triggered
-   */
+
+  /// @brief Runs the solver when the containing event is triggered.
   virtual bool execute( real64 const time_n,
                         real64 const dt,
                         integer const cycleNumber,
@@ -123,6 +125,7 @@ public:
                         real64 const eventProgress,
                         DomainPartition & domain ) override;
 
+  /// @brief Dispatches an explicit element kernel over selected mesh regions.
   template< typename ... PARAMS >
   real64 explicitKernelDispatch( MeshLevel & mesh,
                                  string_array const & targetRegions,
@@ -130,12 +133,14 @@ public:
                                  real64 const dt,
                                  std::string const & elementListName );
 
+  /// Repository keys for MPM-owned auxiliary groups.
   struct groupKeyStruct : PhysicsSolverBase::groupKeyStruct
   {
     static constexpr char const * cohesiveZoneManagerString() { return "CohesiveZoneManager"; };
     static constexpr char const * mpmEventManagerString() { return "MPMEvents"; };
   };
 
+  /// Registered grid-field and solver-option names used by data repository views.
   struct viewKeyStruct : PhysicsSolverBase::viewKeyStruct
   {
     // Boundary conditions / loading
@@ -193,7 +198,7 @@ public:
     static constexpr char const * bufferNodesString() { return "bufferNodes"; }
     static constexpr char const * cflFactorString() { return "cflFactor"; }
     static constexpr char const * gridAccelerationString() { return "gridAcceleration"; }
-    // Per-step active grid-field mask, computed once from post-P2G mass and synchronized.
+    // Shared active field mask computed from post-P2G nodal mass.
     static constexpr char const * gridActiveString() { return "gridActive"; }
     static constexpr char const * gridBackgroundStressString() { return "gridBackgroundStress"; }
     static constexpr char const * gridBasedSurfaceNormalString() { return "gridBasedSurfaceNormal"; }
@@ -208,6 +213,7 @@ public:
     static constexpr char const * gridExternalForceString() { return "gridExternalForce"; }
     static constexpr char const * gridMassString() { return "gridMass"; }
     static constexpr char const * gridMaterialVolumeString() { return "gridMaterialVolume"; }
+    static constexpr char const * gridSurfaceMaterialVolumeString() { return "gridSurfaceMaterialVolume"; }
     static constexpr char const * gridMomentumString() { return "gridMomentum"; }
     static constexpr char const * gridPrincipalExplicitSurfaceNormalString() { return "gridPrincipalExplicitSurfaceNormal"; }
     static constexpr char const * gridSurfaceAreaString() { return "gridSurfaceArea"; }
@@ -225,6 +231,7 @@ public:
     dataRepository::ViewKey timeIntegrationOption = { timeIntegrationOptionString() };
   } solidMechanicsViewKeys;
 
+  /// Non-owning references to the grid, particle, and partition managers for one explicit step.
   struct ExplicitStepManagers
   {
     SpatialPartition & partition;
@@ -234,10 +241,12 @@ public:
     NodeManager & nodeManager;
   };
 
+  /// @brief Initializes background-grid and particle state for the selected spatial partition.
   void initialize( NodeManager & nodeManager,
                    ParticleManager & particleManager,
                    SpatialPartition & partition );
 
+  /// @brief Selects a particle's nodal velocity field from contact-group and damage-side information.
   static GEOS_FORCE_INLINE
   GEOS_HOST_DEVICE
   localIndex partitionField( int numContactGroups,
@@ -247,6 +256,7 @@ public:
                              arraySlice1d< real64 const > const particleSurfaceNormal,
                              arraySlice1d< real64 const > const gridDamageGradient );
 
+  /// @brief Measures directional coherence of two mapped surface-normal tensors for DFG contact.
   static GEOS_FORCE_INLINE
   GEOS_HOST_DEVICE
   real64 computeSurfaceQualityFromMappingNormalTensor( int const & planeStrain,
@@ -255,28 +265,30 @@ public:
                                                        real64 const & materialVolumeA,
                                                        real64 const & materialVolumeB );
 
+  /// @brief Applies MPM events scheduled for the current time step.
   void triggerEvents( const real64 dt,
                       const real64 time_n,
                       ParticleManager & particleManager,
                       SpatialPartition & partition );
 
+  /// @brief Initializes particle thermodynamic state from a prescribed event.
   void setInitialTemperatureAndPressure( ParticleManager & particleManager,
                                          SetInitialTemperatureAndPressureMPMEvent const & event );
 
+  /// @brief Updates completion state for events following time advancement.
   void checkEventCompletion( const real64 time_n );
 
-  real64 computeRigidBodyJammingStress() const;
-
-  real64 computeRigidBodyContactLengthScale() const;
-
+  /// @brief Transfers a selected particle population to another constitutive material.
   void performMaterialSwap( ParticleManager & particleManager,
                             string sourceRegionName,
                             string destinationRegionName );
 
+  /// @brief Updates structured-grid extents and spacing for prescribed domain deformation.
   void resizeGrid( SpatialPartition & partition,
                    NodeManager & nodeManager,
                    real64 const dt );
 
+  /// @brief Reduces selected nodal fields across MPI-shared nodes with the supplied operator.
   void syncGridFields( stdVector< std::string > const & fieldNames,
                        DomainPartition & domain,
                        NodeManager & nodeManager,
@@ -284,49 +296,45 @@ public:
                        MPI_Op op,
                        bool syncGridOnDevice = false );
 
+  /// @brief Copies finalized nodal field values from owners to ghost replicas.
   void replaceGridFieldsOwnerToGhost( stdVector< std::string > const & fieldNames,
                                       DomainPartition & domain,
                                       NodeManager & nodeManager,
                                       MeshLevel & mesh );
 
+  /// @brief Synchronizes constrained nodal kinematics before the final grid-to-particle gather.
   void synchronizePostBoundaryKinematicFieldsForG2P( DomainPartition & domain,
                                                      NodeManager & nodeManager,
                                                      MeshLevel & mesh );
 
-  /**
-   * @brief Computes a per-step active grid-field mask from synchronized grid mass.
-   *
-   * This avoids repeated mass-threshold decisions after P2G. The mask is
-   * synchronized with MPI_MAX so all partitions make the same active/inactive
-   * decision for shared grid nodes during the rest of the step.
-   */
+  /// @brief Builds a shared active-field mask from synchronized nodal mass.
   void computeActiveGridFieldsForExplicitStep( DomainPartition & domain,
                                                NodeManager & nodeManager,
                                                MeshLevel & mesh );
 
-  // void singleFaceVectorFieldSymmetryBC( const int face,
-  //                                       arrayView3d< real64 > const & vectorMultiField,
-  //                                       arrayView3d< real64 > const & dVectorMultiField,
-  //                                       arrayView2d< real64 const, nodes::REFERENCE_POSITION_USD > const gridPosition,
-  //                                       Group & nodeSets );
-
+  /// @brief Enforces symmetry constraints on a nodal vector field.
   void enforceGridVectorFieldSymmetryBC( arrayView3d< real64 > const & vectorMultiField,
                                          arrayView2d< real64 const, nodes::REFERENCE_POSITION_USD > const gridPosition,
                                          Group & nodeSets );
 
+  /// @brief Applies prescribed nodal velocity and displacement boundary conditions.
   void applyEssentialBCs( const real64 dt,
                           const real64 time_n,
                           NodeManager & nodeManager );
 
+  /// @brief Collects non-owning references to the managers used during explicit stepping.
   ExplicitStepManagers getExplicitStepManagers( DomainPartition & domain );
 
+  /// @brief Checks whether any coordinate direction uses a periodic boundary.
   bool hasPeriodicBoundary( arrayView1d< int const > const periodic ) const;
 
+  /// @brief Initializes step-local storage and clears grid accumulators.
   void initializeAndResetExplicitStepState( int const cycleNumber,
                                             NodeManager & nodeManager,
                                             ParticleManager & particleManager,
                                             SpatialPartition & partition );
 
+  /// @brief Prepares particle populations and geometry for the subsequent interpolation pass.
   void prepareParticleTopologyForExplicitStep( real64 const dt,
                                                real64 const time_n,
                                                int const cycleNumber,
@@ -335,54 +343,45 @@ public:
                                                SpatialPartition & partition,
                                                arrayView1d< int const > const periodic );
 
+  /// @brief Refreshes neighbor, damage, and contact state before particle-to-grid mapping.
   void buildNeighborhoodAndContactStateForExplicitStep( real64 const dt,
                                                         real64 const time_n,
                                                         int const cycleNumber,
                                                         ParticleManager & particleManager );
 
+  /// @brief Builds valid particle-to-node interpolation arrays for active particles.
   void populateParticleGridMappingForExplicitStep( ParticleManager & particleManager,
                                                   NodeManager & nodeManager );
 
+  /// @brief Updates damage-gradient and surface fields used by contact and cohesive laws.
   void updateDamageAndSurfaceFieldsForExplicitStep( DomainPartition & domain,
                                                     ParticleManager & particleManager,
                                                     NodeManager & nodeManager,
                                                     MeshLevel & mesh );
 
+  /// @brief Assembles particle loads and optional background-stress data.
   void computeParticleLoadsAndBackgroundFieldsForExplicitStep( real64 const time_n,
                                                                ParticleManager & particleManager,
                                                                NodeManager & nodeManager );
 
+  /// @brief Advances trial nodal dynamics and resolves material contact.
   void updateGridDynamicsAndContactForExplicitStep( real64 const dt,
                                                     ParticleManager & particleManager,
                                                     NodeManager & nodeManager );
 
-  /**
-   * @brief Applies already-computed essential boundary constraints to the FMPM uncontacted seed velocity.
-   *
-   * The uncontacted seed is saved before material contact, then constrained after the usual essential-boundary
-   * pass so Net contact can distinguish prescribed boundary motion from material-contact impulse.
-   */
+  /// @brief Constrains the uncontacted FMPM velocity seed without adding material-contact impulse.
   void applyFMPMUncontactedVelocityBoundaryConditions( NodeManager & nodeManager );
 
-  /**
-   * @brief Applies homogeneous moving/symmetry boundary constraints to one FMPM velocity increment.
-   *
-   * The first-order FMPM seed contains the prescribed boundary velocity. Higher-order increments must therefore
-   * have zero constrained components so the accumulated FMPM velocity preserves the prescribed motion.
-   */
+  /// @brief Imposes homogeneous constraints on higher-order FMPM velocity increments.
   void applyFMPMVelocityIncrementBoundaryConditions( NodeManager & nodeManager,
                                                     arrayView3d< real64 > const velocityIncrement );
 
-  /**
-   * @brief Copies constrained boundary components from one FMPM grid velocity field to another.
-   *
-   * Unconstrained components are left unchanged in the destination field. Buffer-node values are rebuilt from the
-   * destination interior field with the same moving-grid mirror relation used by the explicit boundary update.
-   */
+  /// @brief Copies prescribed components between FMPM velocity fields and rebuilds buffer values.
   void copyConstrainedFMPMBoundaryVelocity( NodeManager & nodeManager,
                                             arrayView3d< real64 > const destinationVelocity,
                                             arrayView3d< real64 const > const sourceVelocity );
 
+  /// @brief Applies prescribed domain deformation and grid-boundary motion.
   void applyPrescribedDeformationAndBoundaryConditionsForExplicitStep( real64 const dt,
                                                                        real64 const time_n,
                                                                        int const cycleNumber,
@@ -390,19 +389,23 @@ public:
                                                                        NodeManager & nodeManager,
                                                                        SpatialPartition & partition );
 
+  /// @brief Gathers grid motion and updates particle positions and deformation state.
   void updateParticleKinematicsForExplicitStep( real64 const dt,
                                                 real64 const time_n,
                                                 ParticleManager & particleManager,
                                                 SpatialPartition & partition );
 
+  /// @brief Updates constitutive response and optional thermodynamic fields.
   void updateConstitutiveAndThermalStateForExplicitStep( real64 const dt,
                                                          ParticleManager & particleManager );
 
+  /// @brief Writes scheduled diagnostics and computes the next stability-limited time step.
   real64 writeOutputsAndComputeStableTimeStepForExplicitStep( real64 const time_n,
                                                               real64 const dt,
                                                               int const cycleNumber,
                                                               ParticleManager & particleManager );
 
+  /// @brief Updates the grid and removes particles marked invalid or out of bounds.
   void resizeGridAndCleanParticlesForExplicitStep( real64 const dt,
                                                    DomainPartition & domain,
                                                    ParticleManager & particleManager,
@@ -410,96 +413,108 @@ public:
                                                    SpatialPartition & partition,
                                                    arrayView1d< int const > const periodic );
 
+  /// @brief Records an explicitly labeled stage in the solver performance log.
   void logAndProfile( std::string const & label );
 
+  /// @brief Records a labeled performance stage with particle/grid diagnostics.
   void logAndProfile( std::string const & label,
                       ParticleManager & particleManager,
                       NodeManager & nodeManager );
 
-  void logMomentumSum( std::string const & label, // For tagging code location of output
+  /// @brief Logs particle/grid momentum diagnostics at a named step stage.
+  void logMomentumSum( std::string const & label,
                        ParticleManager & particleManager,
                        NodeManager & nodeManager );
 
-  void logMomentumSum( std::string const & label, // For tagging code location of output
+  /// @brief Logs momentum with an explicitly supplied diagnostic nodal velocity field.
+  void logMomentumSum( std::string const & label,
                        ParticleManager & particleManager,
                        NodeManager & nodeManager,
                        arrayView3d< real64 const > const diagnosticVelocity,
                        std::string const & diagnosticVelocityName );
 
+  /// @brief Makes particle wrappers available for host-side diagnostics and output.
   void moveParticleWrappersToHost( ParticleManager & particleManager );
 
+  /// @brief Updates ghost particle data required by local mapping and neighborhoods.
   void performExplicitStepParticleGhosting( DomainPartition & domain,
                                             ParticleManager & particleManager,
                                             SpatialPartition & partition );
 
+  /// @brief Builds the active-particle ordinal map used by compact mapping arrays.
   void setActiveParticleIndices( ParticleManager & particleManager );
 
+  /// @brief Incorporates boundary-condition settings into the contact flags.
   void updateContactFlagsFromBoundaryConditions();
 
+  /// @brief Disables surface reconstruction data on sufficiently damaged particles.
   void disableSurfaceDataOnDamagedParticles( ParticleManager & particleManager );
 
+  /// @brief Disables surface reconstruction data on melted particles.
   void disableSurfaceDataOnMeltedParticles( ParticleManager & particleManager );
 
+  /// @brief Determines whether the current options require a nodal neighbor list.
   void updateNodalNeighborListRequirement();
 
+  /// @brief Clears particle cohesive-force accumulators before traction assembly.
   void zeroParticleCohesiveForces( ParticleManager & particleManager );
 
+  /// @brief Resets surface tags used during cohesive-zone initialization and updates.
   void resetCohesiveSurfaceFlags( ParticleManager & particleManager );
 
-  void updateCohesiveZonesForExplicitStep( real64 const time_n,
-                                           real64 const dt,
-                                           int const cycleNumber,
+  /// @brief Builds reference cohesive data and evaluates cohesive tractions for the step.
+  void updateCohesiveZonesForExplicitStep( real64 const dt,
                                            DomainPartition & domain,
                                            ParticleManager & particleManager,
                                            NodeManager & nodeManager,
                                            MeshLevel & mesh );
 
+  /// @brief Checks interpolation consistency and particle mapping diagnostics.
   void shapeFunctionDiagnostics( ParticleManager & particleManager );
 
-  /**
-   * @brief Checks runtime-selected grid and particle fields for nonfinite or excessive values.
-   * @param[in] stage Label identifying the call site in diagnostic output.
-   * @param[in,out] particleManager Particle fields and global particle identifiers.
-   * @param[in,out] nodeManager Grid fields and global node identifiers.
-   */
-  void fieldDiagnostics( char const * stage,
-                         ParticleManager & particleManager,
-                         NodeManager & nodeManager );
-
+  /// @brief Scatters particle momentum, mass, stresses, and related fields to the grid.
   void performParticleToGridForExplicitStep( real64 const time_n,
                                              integer const cycleNumber,
                                              ParticleManager & particleManager,
                                              NodeManager & nodeManager );
 
+  /// @brief Synchronizes primary nodal accumulators after particle-to-grid mapping.
   void syncGridFieldsForExplicitStep( DomainPartition & domain,
                                       NodeManager & nodeManager,
                                       MeshLevel & mesh );
 
+  /// @brief Synchronizes nodal capillary-force contributions across partitions.
   void syncSurfaceTensionForcesForExplicitStep( DomainPartition & domain,
                                                 NodeManager & nodeManager,
                                                 MeshLevel & mesh );
 
+  /// @brief Assembles diffuse-interface capillary forces and synchronizes them.
   void computeAndSyncSurfaceTensionForcesForExplicitStep( ParticleManager & particleManager,
                                                           DomainPartition & domain,
                                                           NodeManager & nodeManager,
                                                           MeshLevel & mesh );
 
+  /// @brief Applies nodal symmetry and normalizes mapped grid fields.
   void enforceGridFieldSymmetryAndNormalize( NodeManager & nodeManager );
 
+  /// @brief Updates prescribed particle and domain kinematics for the current time.
   void updatePrescribedKinematicsForExplicitStep( real64 const dt,
                                                   real64 const time_n,
                                                   ParticleManager & particleManager,
                                                   SpatialPartition & partition );
 
+  /// @brief Migrates particles to the spatial partitions owning their updated positions.
   void repartitionParticlesForExplicitStep( DomainPartition & domain,
                                             ParticleManager & particleManager,
                                             SpatialPartition & partition,
                                             arrayView1d< int const > const periodic );
 
+  /// @brief Applies a prescribed background velocity gradient to particle motion.
   void applySuperimposedVelocityGradient( const real64 dt,
                                           ParticleManager & particleManager,
                                           SpatialPartition & partition );
 
+  /// @brief Estimates nodal surface area by direct sampling of a local surface patch.
   GEOS_HOST_DEVICE
   GEOS_FORCE_INLINE
   real64 bruteForceNodalAreaIntegration( real64 const (&hEl)[3],
@@ -509,6 +524,7 @@ public:
                                          arraySlice1d< real64 const > const surfaceNormal,
                                          arraySlice1d< real64 const > const surfacePosition );
 
+  /// @brief Integrates nodal surface area over neighboring particle-domain geometry.
   GEOS_HOST_DEVICE
   GEOS_FORCE_INLINE
   real64 meshNodalAreaIntegration( real64 const (&hEl)[3],
@@ -518,105 +534,69 @@ public:
                                   arraySlice1d< localIndex const > const neighborSubRegions,
                                   arraySlice1d< localIndex const > const neighborIndices,
                                   ParticleManager::ParticleViewConst< arrayView2d< real64 const > > const particleCenter,
-                                  ParticleManager::ParticleViewConst< arrayView3d< real64 const > > const particleRVectors,
+                                  ParticleManager::ParticleViewConst< arrayView3d< real64 const > > const particleGeometryCurrent,
                                   arraySlice1d< real64 const > const surfaceNormal,
                                   arraySlice1d< real64 const > const surfacePosition );
 
+  /// @brief Estimates nodal surface area from a neighboring-particle convex hull.
   GEOS_HOST_DEVICE
   GEOS_FORCE_INLINE
   real64 convexHullAreaIntegration( real64 const (& hEl)[3],
-                                                     real64 const (& nodePosition)[3],
-                                                     integer const & maxNodalNeighbors,
-                                                     integer const & numSurfaceIntegrationPoints,
-                                                     localIndex const & numNeighbors,
-                                                     arraySlice1d< localIndex const > const neighborRegions,
-                                                     arraySlice1d< localIndex const > const neighborSubRegions,
-                                                     arraySlice1d< localIndex const > const neighborIndices,
-                                                     ParticleManager::ParticleViewConst< arrayView2d< real64 const > > const particleCenter,
-                                                     ParticleManager::ParticleViewConst< arrayView3d< real64 const > > const particleRVectors,
-                                                     arraySlice1d< real64 const > const surfaceNormal,
-                                                     arraySlice1d< real64 const > const surfacePosition );
+                                    real64 const (& nodePosition)[3],
+                                    integer const & maxNodalNeighbors,
+                                    integer const & numSurfaceIntegrationPoints,
+                                    localIndex const & numNeighbors,
+                                    arraySlice1d< localIndex const > const neighborRegions,
+                                    arraySlice1d< localIndex const > const neighborSubRegions,
+                                    arraySlice1d< localIndex const > const neighborIndices,
+                                    ParticleManager::ParticleViewConst< arrayView2d< real64 const > > const particleCenter,
+                                    ParticleManager::ParticleViewConst< arrayView3d< real64 const > > const particleGeometryCurrent,
+                                    arraySlice1d< real64 const > const surfaceNormal,
+                                    arraySlice1d< real64 const > const surfacePosition );
 
+  /// @brief Evaluates nodal surface areas using the selected integration method.
   void computeNodalAreas( NodeManager & nodeManager );
 
+  /// @brief Normalizes mapped surface normals and surface-location accumulators.
   void normalizeGridSurfaceNormalsAndPositions( NodeManager & nodeManager );
 
+  /// @brief Forms nodal normal weights from nearby particle surface information.
   void computeGridSurfaceNormalWeights( ParticleManager & particleManager,
                                         NodeManager & nodeManager );
 
+  /// @brief Assembles pairwise nodal contact forces, including normal and frictional responses.
   void computeContactForces( real64 const dt,
                              ParticleManager & particleManager,
                              NodeManager & nodeManager );
 
-  /**
-   * @brief Solve all material-contact constraints at each node with a coupled solver.
-   *
-   * @param dt Time step used to convert impulses to forces and for gap bias.
-   * @param particleManager Particle data used by logistic-regression normals.
-   * @param nodeManager Grid fields used to construct the constraints.
-   * @param trialVelocity Velocity on which the simultaneous contact solve acts.
-   * @param contactOutput Contact impulse multiplied by @p outputScale.
-   * @param outputScale Use 1/dt for force or 1 for momentum.
-   */
-  void computeCoupledContact( real64 const dt,
-                              ParticleManager & particleManager,
-                              NodeManager & nodeManager,
-                              arrayView3d< real64 const > const trialVelocity,
-                              arrayView3d< real64 > const contactOutput,
-                              real64 const outputScale );
-
-  void enforceWeakInterfaceTraceProjection( real64 const dt,
-                                            DomainPartition & domain,
-                                            NodeManager & nodeManager,
-                                            MeshLevel & mesh );
-
-  void zeroWeakInterfaceTraceProjectionFields( NodeManager & nodeManager );
-
-  void computeWeakInterfaceTraceProjectionForces( real64 const dt,
-                                                  NodeManager & nodeManager );
-
-  void applyWeakInterfaceTraceProjectionForces( real64 const dt,
-                                                NodeManager & nodeManager );
-
-  void computeWeakInterfaceTraceProjectionPostVelocityJump( NodeManager & nodeManager );
-
+  /// @brief Records the selected contact or cohesive interface mechanism and jump measures.
   void updateInterfaceMechanismDiagnostics( NodeManager & nodeManager );
 
-  /**
-   * @brief Computes the cumulative material-contact impulse target for FMPM Net contact.
-   *
-   * The target is evaluated from the accumulated uncorrected FMPM velocity. The caller applies only the
-   * difference between this target and the previously applied cumulative impulse to the current increment.
-   */
+  /// @brief Forms the cumulative contact-impulse target for an uncorrected FMPM trial velocity.
+  /// The caller converts the change in the cumulative target into an increment.
   void computeFMPMNetContactMomentumTarget( real64 const dt,
                                             ParticleManager & particleManager,
                                             NodeManager & nodeManager,
                                             arrayView3d< real64 const > const vUncorrectedTotal,
                                             arrayView3d< real64 > const contactMomentumTarget );
 
+  /// @brief Initializes global and contact-group-pair friction coefficients.
   void initializeFrictionCoefficients();
 
-  /**
-   * @brief Computes the impulse form of the pairwise nodal contact law.
-   *
-   * This helper mirrors computePairwiseNodalContactForce, but returns contact impulse directly so FMPM Net
-   * contact can accumulate and compare total momentum corrections between FMPM orders.
-   */
+  /// @brief Evaluates the impulse form of the two-field nodal contact law for FMPM.
   static GEOS_FORCE_INLINE
   GEOS_HOST_DEVICE
   void computePairwiseNodalContactImpulse( mpm::ContactGapCorrectionOption const & contactGapCorrection,
-                                           real64 const contactGapActivationRelativeTolerance,
                                            mpm::OverlapCorrectionOption const & overlapCorrection,
                                            real64 const overlapThreshold1,
                                            real64 const overlapThreshold2,
                                            real64 const maxParticleVelocitySquared,
                                            real64 const (&hEl) [3],
+                                           real64 const cellVolume,
                                            int const & planeStrain,
                                            real64 const & smallMass,
                                            int const & useSurfacePositionForContact,
                                            int const & useCohesiveTangentialForces,
-                                           real64 const rigidBodyPenetrationPenaltyBeta,
-                                           real64 & contactPenetration,
                                            bool & separable,
                                            real64 const & dt,
                                            real64 const & frictionCoefficient,
@@ -642,21 +622,20 @@ public:
                                            arraySlice1d< real64 > const jA,
                                            arraySlice1d< real64 > const jB );
 
+  /// @brief Evaluates normal and tangential contact forces between two nodal fields.
   static GEOS_FORCE_INLINE
   GEOS_HOST_DEVICE
   void computePairwiseNodalContactForce( mpm::ContactGapCorrectionOption const & contactGapCorrection,
-                                         real64 const contactGapActivationRelativeTolerance,
                                          mpm::OverlapCorrectionOption const & overlapCorrection,
                                          real64 const overlapThreshold1,
                                          real64 const overlapThreshold2,
                                          real64 const maxParticleVelocitySquared,
                                          real64 const (&hEl) [3],
+                                         real64 const cellVolume,
                                          int const & planeStrain,
                                          real64 const & smallMass,
                                          int const & useSurfacePositionForContact,
                                          int const & useCohesiveTangentialForces,
-                                         real64 const rigidBodyPenetrationPenaltyBeta,
-                                         real64 & contactPenetration,
                                          bool & separable,
                                          real64 const & dt,
                                          real64 const & frictionCoefficient,
@@ -673,68 +652,82 @@ public:
                                          real64 const spmB,
                                          arraySlice1d< real64 const > const sA,
                                          arraySlice1d< real64 const > const sB,
-                                         arraySlice1d< real64 const > const xA, // Position of field A
-                                         arraySlice1d< real64 const > const xB, // Position of field B
+                                         arraySlice1d< real64 const > const xA,
+                                         arraySlice1d< real64 const > const xB,
                                          arraySlice1d< real64 const > const centerOfVolumeA,
                                          arraySlice1d< real64 const > const centerOfVolumeB,
                                          arraySlice1d< real64 > const fA,
                                          arraySlice1d< real64 > const fB );
 
+  /// @brief Builds two tangential unit vectors orthogonal to a supplied normal.
   static GEOS_FORCE_INLINE
   GEOS_HOST_DEVICE
-  void computeOrthonormalBasis( const real64 * e1,  // input "normal" unit vector.
-                                real64 * e2,        // output "tangential" unit vector.
-                                real64 * e3 );      // output "tangential" unit vector.
+  void computeOrthonormalBasis( const real64 * e1,
+                                real64 * e2,
+                                real64 * e3 );
 
+  /// @brief Assigns readable labels to nodal multifield data for output.
   void setGridFieldLabels( NodeManager & nodeManager );
 
+  /// @brief Builds particle-neighbor lists using the active neighborhood radius.
   real64 computeNeighborList( ParticleManager & particleManager );
 
+  /// @brief Builds nodal particle-neighborhood relations needed by surface/contact algorithms.
   void generateNodalNeighborList( ParticleManager & particleManager,
                                   NodeManager & nodeManager );
 
+  /// @brief Organizes particles into spatial bins for efficient neighborhood queries.
   void optimizeBinSort( ParticleManager & particleManager );
 
+  /// @brief Evaluates the radial smoothing kernel at a particle-query distance.
   GEOS_HOST_DEVICE
   GEOS_FORCE_INLINE
-  real64 kernel( real64 const & r ); // distance from particle to query point
+  real64 kernel( real64 const & r );
 
+  /// @brief Computes the inverse radial-kernel relation used by surface estimation.
   GEOS_HOST
   GEOS_FORCE_INLINE
   real64 inverseKernel( real64 const & d );
 
+  /// @brief Evaluates the dimension-aware radial kernel on host or device.
   GEOS_HOST_DEVICE
   GEOS_FORCE_INLINE
   real64 kernelDevice( real64 const & r,
                        real64 const & neighborRadius,
-                       int const & planeStrain ); // distance from particle to query point
+                       int const & planeStrain );
 
-  void kernelGradient( arraySlice1d< real64 const > const & x,  // query point
-                       arraySlice1d< real64 const > const & xp, // particle location
-                       real64 const & r,                        // distance from particle to query point
+  /// @brief Evaluates the spatial gradient of the radial smoothing kernel.
+  /// @param x Query point; xp source particle position; r their separation.
+  void kernelGradient( arraySlice1d< real64 const > const & x,
+                       arraySlice1d< real64 const > const & xp,
+                       real64 const & r,
                        real64 ( &result )[3] );
 
+  /// @brief Evaluates the dimension-aware smoothing-kernel gradient on host or device.
   GEOS_HOST_DEVICE
   GEOS_FORCE_INLINE
-  void kernelGradientDevice( arraySlice1d< real64 const > const & x,  // query point
-                             real64 const (&xp)[3],  //arraySlice1d< real64 const > const & xp, // particle location
-                             real64 const & r,                        // distance from particle to query point
+  void kernelGradientDevice( arraySlice1d< real64 const > const & x,
+                             real64 const (&xp)[3],
+                             real64 const & r,
                              real64 const & neighborRadius,
                              int const & planeStrain,
                              real64 ( &result )[3] );
 
+  /// @brief Interpolates a scalar field from volume-weighted neighboring particles.
+  /// Neighbor inputs xp, Vp, and fp contain positions, volumes, and scalar samples.
   GEOS_HOST
   GEOS_FORCE_INLINE
-  real64 computeKernelField( arraySlice1d< real64 const > const x,    // query point
+  real64 computeKernelField( arraySlice1d< real64 const > const x,
                              localIndex const numNeighbors,
-                             arrayView2d< real64 const > const & xp,    // List of neighbor particle locations.
-                             arrayView1d< real64 const > const & Vp,    // List of neighbor particle volumes.
-                             arrayView1d< real64 const > const & fp );  // scalar field values (e.g. damage) at neighbor particles
+                             arrayView2d< real64 const > const & xp,
+                             arrayView1d< real64 const > const & Vp,
+                             arrayView1d< real64 const > const & fp );
 
+  /// @brief Interpolates a particle scalar field through region/subregion neighbor indices.
   template< typename DAMAGE >
   GEOS_HOST_DEVICE
   GEOS_FORCE_INLINE
-  real64 computeKernelFieldDevice( arraySlice1d< real64 const > const x,  // query point
+  real64 computeKernelFieldDevice( arraySlice1d< real64 const > const x,
                                    real64 const & neighborRadius,
                                    int const & planeStrain,
                                    localIndex const & numNeighbors,
@@ -745,20 +738,22 @@ public:
                                    ParticleManager::ParticleView< arrayView2d< real64 const > > particlePositionView,
                                    DAMAGE const & damage );
 
+  /// @brief Evaluates the spatial gradient of a smoothed particle scalar field.
+  /// Neighbor inputs xp, Vp, and fp contain positions, volumes, and scalar samples.
   GEOS_HOST
   GEOS_FORCE_INLINE
-  void computeKernelFieldGradient( arraySlice1d< real64 const > const x, // query point
+  void computeKernelFieldGradient( arraySlice1d< real64 const > const x,
                                    localIndex const numNeighbors,
-                                   arrayView2d< real64 const > const & xp,           // List of neighbor particle locations.
-                                   arrayView1d< real64 const > const & Vp,           // List of neighbor particle volumes.
-                                   arrayView1d< real64 const > const & fp,           // scalar field values (e.g. damage) at neighbor
-                                                                                     // particles
+                                   arrayView2d< real64 const > const & xp,
+                                   arrayView1d< real64 const > const & Vp,
+                                   arrayView1d< real64 const > const & fp,
                                    arraySlice1d< real64 > const result );
 
+  /// @brief Evaluates a particle scalar-field gradient using host/device neighbor views.
   template< typename DAMAGE >
   GEOS_HOST_DEVICE
   GEOS_FORCE_INLINE
-  void computeKernelFieldGradientDevice( arraySlice1d< real64 const > const x, // query point
+  void computeKernelFieldGradientDevice( arraySlice1d< real64 const > const x,
                                          real64 const & neighborRadius,
                                          int const & planeStrain,
                                          localIndex const & numNeighbors,
@@ -770,9 +765,10 @@ public:
                                          DAMAGE const & damage,
                                          real64 ( &result )[3] );
 
+  /// @brief Evaluates the divergence of a smoothed particle vector field.
   GEOS_HOST_DEVICE
   GEOS_FORCE_INLINE
-  void computeKernelFieldDivergenceDevice( arraySlice1d< real64 const > const x, // query point
+  void computeKernelFieldDivergenceDevice( arraySlice1d< real64 const > const x,
                                            real64 const & neighborRadius,
                                            int const & planeStrain,
                                            localIndex const & numNeighbors,
@@ -784,18 +780,21 @@ public:
                                            ParticleManager::ParticleView< arrayView2d< real64 const > > particleVectorView,
                                            real64 & result );
 
+  /// @brief Evaluates the gradient tensor of a smoothed particle vector field.
+  /// Neighbor inputs xp, Vp, and fp contain positions, volumes, and vector samples.
   GEOS_HOST
   GEOS_FORCE_INLINE
-  void computeKernelVectorGradient( arraySlice1d< real64 const > const x,       // query point
+  void computeKernelVectorGradient( arraySlice1d< real64 const > const x,
                                     localIndex const numNeighbors,
-                                    arrayView2d< real64 const > const & xp,  // List of neighbor particle locations.
-                                    arrayView1d< real64 const > const & Vp,                 // List of neighbor particle volumes.
-                                    arrayView2d< real64 const > const & fp,  // vector field values (e.g. velocity) at neighbor particles
+                                    arrayView2d< real64 const > const & xp,
+                                    arrayView1d< real64 const > const & Vp,
+                                    arrayView2d< real64 const > const & fp,
                                     arraySlice2d< real64 > const result );
 
+  /// @brief Evaluates a particle vector-field gradient using host/device neighbor views.
   GEOS_HOST_DEVICE
   GEOS_FORCE_INLINE
-  void computeKernelVectorGradientDevice( arraySlice1d< real64 const > const x,       // query point
+  void computeKernelVectorGradientDevice( arraySlice1d< real64 const > const x,
                                           real64 const & neighborRadius,
                                           int const & planeStrain,
                                           localIndex const numNeighbors,
@@ -807,179 +806,191 @@ public:
                                           ParticleManager::ParticleView< arrayView2d< real64 const > > particleDisplacementView,
                                           arraySlice2d< real64 > const result );
 
+  /// @brief Tests whether a surface classification marks a damage-generated surface.
   GEOS_HOST_DEVICE
   GEOS_FORCE_INLINE
   bool markSurfaceAsDamage( integer const & surfaceFlag );
 
+  /// @brief Reconstructs local particle damage gradients from neighboring particles.
   void computeDamageFieldGradient( ParticleManager & particleManager );
 
+  /// @brief Estimates distance from particles to a detected crack tip.
   void computeDistanceToCrackTip( ParticleManager & particleManager );
 
+  /// @brief Estimates particle surface points from local surface information.
   void estimateParticleSurfacePosition( ParticleManager & particleManager );
 
+  /// @brief Updates overloaded damage/interior flags while preserving explicit surface tags.
   void updateSurfaceFlagOverload( ParticleManager & particleManager );
 
+  /// @brief Scatters particle damage gradients to nodal fields for DFG partitioning.
   void projectDamageFieldGradientToGrid( DomainPartition & domain,
                                          ParticleManager & particleManager,
                                          NodeManager & nodeManager,
                                          MeshLevel & mesh );
 
-  void computeParticleFieldMappings( DomainPartition & domain,
-                                     ParticleManager & particleManager,
-                                     NodeManager & nodeManager,
-                                     MeshLevel & mesh );
+  /// @brief Assigns effective nodal fields to each mapped particle contribution.
+  void computeParticleFieldMappings( ParticleManager & particleManager,
+                                     NodeManager & nodeManager );
 
-  void computeRigidBodyColorFieldMappings( DomainPartition & domain,
-                                           ParticleManager & particleManager,
-                                           NodeManager & nodeManager,
-                                           MeshLevel & mesh );
-
-  void rigidBodyParticleUpdate( real64 const time_n,
-                                real64 const dt,
-                                ParticleManager & particleManager,
-                                NodeManager & nodeManager,
-                                SpatialPartition & partition );
-
-  void resetRigidBodyMPIState();
-
-  void initializeRigidBodyMPIState( ParticleManager & particleManager,
-                                    SpatialPartition & partition );
-
-  real64 computeRigidBodyStableTimeStep( real64 localMaximumParticleSpeed,
-                                         real64 localMinimumCellLength ) const;
-
-  static GEOS_FORCE_INLINE
-  GEOS_HOST_DEVICE
-  bool isRigidBodySurfaceFlag( integer const surfaceFlag )
-  {
-    return surfaceFlag == mpm::toInteger( mpm::SurfaceFlag::Surface ) ||
-           surfaceFlag == mpm::toInteger( mpm::SurfaceFlag::Cohesive ) ||
-           surfaceFlag == mpm::toInteger( mpm::SurfaceFlag::DamagedCohesive ) ||
-           surfaceFlag == mpm::toInteger( mpm::SurfaceFlag::WeakDiscontinuity );
-  }
-
+  /// @brief Advances particle deformation gradients using the reconstructed velocity gradient.
   void updateDeformationGradient( real64 dt,
                                   ParticleManager & particleManager );
 
+  /// @brief Computes prescribed domain deformation rates from the stress-control options.
   void stressControl( const real64 dt,
                       ParticleManager & particleManager,
                       SpatialPartition & partition );
 
+  /// @brief Runs the adaptive stress-seeking feedback controller and its state transitions.
   void adaptiveSeekStressControl( const real64 dt,
                                   real64 const (& targetStress)[3],
                                   arrayView1d< real64 const > const currentStress,
                                   real64 const boxMaterialVolume,
                                   real64 const maximumBulkModulus );
 
+  /// @brief Allocates and initializes particle mechanical and geometry fields.
   void initializeParticleFields( ParticleManager & particleManager );
 
+  /// @brief Copies optional particle strength-scale data into constitutive-model fields.
   void initializeConstitutiveModelDependencies( ParticleManager & particleManager );
 
+  /// @brief Transfers current particle kinematics and state into constitutive wrappers.
   void updateConstitutiveModelDependencies( ParticleManager & particleManager );
+
+  /// @brief Evaluates constitutive stress updates for active particle materials.
+  // Optional thermal transport and coupled constitutive integration.
+  bool thermalEnabled() const;
+  void updateThermomechanicalStress( real64 dt, ParticleManager & particleManager );
+  void registerThermalParticleFields( ParticleSubRegion & subRegion );
+  void registerThermalGridFields( NodeManager & nodeManager );
+  void advanceThermalState( real64 time, real64 dt, DomainPartition & domain,
+                            ParticleManager & particleManager, NodeManager & nodeManager, MeshLevel & mesh );
 
   void updateStress( real64 dt,
                      ParticleManager & particleManager );
 
+  /// @brief Updates particle kinematics and geometry from grid-to-particle mapping.
   void particleKinematicUpdate( const real64 dt,
                                 ParticleManager & particleManager );
 
+  /// @brief Reduces and writes selected box-averaged particle quantities.
   void computeAndWriteBoxAverage( const real64 dt,
                                   const real64 time_n,
                                   ParticleManager & particleManager );
 
+  /// @brief Writes particle diagnostics and optional history output.
   void writeParticleData( const real64 time_n,
                           ParticleManager & particleManager );
 
+  /// @brief Reduces total material volume and stress measures over the configured box.
   void computeBoxMetrics( ParticleManager & particleManager,
                           arrayView1d< real64 > boxStress,
                           real64 & boxMaterialVolume );
 
+  /// @brief Clears step-local nodal field arrays while retaining persistent grid state.
   void initializeGridFields( NodeManager & nodeManager );
 
+  /// @brief Updates time-dependent prescribed boundary conditions.
   void boundaryConditionUpdate( real64 dt, real64 time_n );
 
+  /// @brief Maps particle surface normals to grid nodes for contact and geometry recovery.
   void projectParticleSurfaceNormalsToGrid( DomainPartition & domain,
                                             ParticleManager & particleManager,
                                             NodeManager & nodeManager,
                                             MeshLevel & mesh );
 
+  /// @brief Constructs reference nodal and particle data for cohesive interfaces.
   void initializeCohesiveReferenceConfiguration( DomainPartition & domain,
                                                  ParticleManager & particleManager,
                                                  NodeManager & nodeManager,
                                                  MeshLevel & mesh );
 
-  bool interiorToParticleProjectedArea( ParticleManager & particleManager,
-                                        globalIndex const GEOS_UNUSED_PARAM( gridIndex ),
-                                        int const gridFieldIndex,
-                                        real64 const (&gridSurfaceNormal)[3],
-                                        real64 const (&gridSurfacePoint)[3] );
 
+  /// @brief Removes a vector's component along a specified plane normal.
   void projectToPlane( real64 const (&vector)[3],
                        real64 const (&normal)[3],
                        real64 ( &projection )[3] );
 
-  void enforceCohesiveLaw( real64 const time_n,
-                           real64 const dt,
-                           int const cycleNumber,
+  /// @brief Evaluates cohesive tractions and maps the resulting forces to particles.
+  void enforceCohesiveLaw( real64 dt,
                            ParticleManager & particleManager,
                            NodeManager & nodeManager,
                            SpatialPartition & partition );
 
+  /// @brief Constructs optional background-stress data on the grid.
   GEOS_HOST_DEVICE
-  real64 computeDistanceToParticleSurface( real64 ( &normal )[3],
-                                           arraySlice2d< real64 const > const rVectors );
-
   void updateGridBackgroundStress( NodeManager & nodeManager );
 
+  /// @brief Assembles nodal mass, momentum, forces, and surface fields from effective particle stencils.
   void particleToGrid( real64 const time_n,
                        integer const cycleNumber,
                        ParticleManager & particleManager,
                        NodeManager & nodeManager );
 
-  // XXX Legacy P2G performance variants were usually worse than atomics.
-  // XXX Retained only as inactive reference; delete when the archive is no longer useful.
-
-/**
-   * @brief Assembles diffuse-interface surface-tension forces with a weak-form P2G pass.
-   *
-   * The method uses synchronized gridMaterialVolume as a partitioned phase color field,
-   * gathers the color gradient to particles with shape-function gradients, builds a
-   * continuum surface stress at each particle, and scatters -V_p tau_s grad N into
-   * gridSurfaceTensionForce.
-   */
+  /// @brief Assembles diffuse-interface capillary force from mapped phase-color gradients.
   void computePartitionedSurfaceTensionForces( ParticleManager & particleManager,
                                                NodeManager & nodeManager );
 
+  /// @brief Computes trial nodal velocities from mass, momentum, and forces.
   void gridTrialUpdate( real64 dt,
                         NodeManager & nodeManager );
 
+  /// @brief Applies the configured multifield nodal contact response.
   void enforceContact( real64 dt,
-                       //  DomainPartition & domain,
                        ParticleManager & particleManager,
-                       NodeManager & nodeManager
-                       //  MeshLevel & mesh
-                       );
+                       NodeManager & nodeManager );
 
+  /// @brief Constructs particle and grid surface normals and positions for contact.
   void computeParticleSurfaceNormalsAndPositions( ParticleManager & particleManager,
-                                                  NodeManager & nodeManager );
+                                                  NodeManager & nodeManager,
+                                                  DomainPartition & domain,
+                                                  MeshLevel & mesh );
 
+  /// @brief Projects ring-weighted meridional surface geometry with Q1 interpolation.
+  void projectAxisymmetricSurfaceGeometry( ParticleManager & particleManager,
+                                           NodeManager & nodeManager,
+                                           DomainPartition & domain,
+                                           MeshLevel & mesh,
+                                           bool const computeNormals );
+
+  /// @brief Reconstructs axisymmetric nodal surfaces from projected geometric fields.
+  void reconstructAxisymmetricGridSurfaces( ParticleManager & particleManager,
+                                            NodeManager & nodeManager );
+
+  /// @brief Returns the axisymmetric projection support for a grid location.
+  axisymmetricSurface::Support axisymmetricSurfaceSupport(
+    arraySlice1d< real64 const, nodes::REFERENCE_POSITION_USD - 1 > const position ) const;
+
+  /// @brief Maps a grid node to the corresponding axisymmetric color-field node.
+  localIndex axisymmetricSurfaceColorNode(
+    localIndex const node,
+    arrayView2d< real64 const, nodes::REFERENCE_POSITION_USD > const position ) const;
+
+  /// @brief Fits pairwise interface normals and positions from particle neighborhoods.
   void computePairwiseLogisticRegressionSurfaceNormalsAndPositions( ParticleManager & particleManager,
                                                                     NodeManager & nodeManager );
 
+  /// @brief Estimates nodal interface positions from mapped material volumes.
   void computeGridSurfacePositionFromVolume( NodeManager & nodeManager );
 
+  /// @brief Integrates the nodal support volume on one side of a planar surface.
   static GEOS_HOST_DEVICE GEOS_FORCE_INLINE
   real64 computeVolumeFromSurfacePosition( real64 const (&n)[3],
                                            real64 const offset,
-                                           real64 const (&hEl) [3] );
+                                           real64 const (&hEl) [3],
+                                           int const numDims,
+                                           real64 const cellVolume );
 
+  /// @brief Returns the maximum plane offset supported by a cell for a given normal.
   static GEOS_HOST_DEVICE GEOS_FORCE_INLINE
   real64 computeMaximumSurfacePositionOffset( real64 ( &n )[3],
                                               real64 const (&hEl)[3] );
 
+  /// @brief Fits a separating interface to particles assigned to two nodal fields.
+  /// Defined out of line because coupled contact calls it from a separate TU.
   static GEOS_HOST_DEVICE
-  GEOS_FORCE_INLINE
-  mpm::LogisticRegressionResultFlag logisticRegression( int const & planeStrain,
+  void logisticRegression( int const & planeStrain,
                            integer const & numContactGroups,
                            integer const & damageFieldPartitioning,
                            integer const & maxLRIterations,
@@ -1001,16 +1012,19 @@ public:
                            real64 ( &normal )[3],
                            real64 ( &surfacePosition )[3] );
 
+  /// @brief Gathers reconstructed nodal surface geometry back to particles.
   void mapSurfaceNormalsAndPositionsToParticles( ParticleManager & particleManager,
                                                  NodeManager & nodeManager );
 
+  /// @brief Interpolates a time-history table and its rate using the selected interpolation method.
   void interpolateTable( real64 x,
                          real64 dx,
                          arrayView2d< real64 const > const & table,
                          arrayView1d< real64 > output,
                          arrayView1d< real64 > outputRate,
                          mpm::InterpolationOption const & interpolationType );
-  
+
+  /// @brief Interpolates one scalar between given bounds with the configured rule.
   void interpolateValueInRange( real64 const & x,
                                 real64 const & xmin,
                                 real64 const & xmax,
@@ -1019,49 +1033,45 @@ public:
                                 real64 & output,
                                 mpm::InterpolationOption interpolationType );
 
+  /// @brief Evaluates the prescribed deformation-gradient history.
   void interpolateFTable( real64 dt, real64 time_n );
 
+  /// @brief Evaluates the prescribed stress history.
   void interpolateStressTable( real64 dt, real64 time_n );
 
+  /// @brief Dispatches the selected grid-to-particle update scheme.
   void gridToParticle( real64 dt,
                        ParticleManager & particleManager,
                        NodeManager & nodeManager,
                        DomainPartition & domain,
                        MeshLevel & mesh );
 
+  /// @brief Advances particles using nodal velocity increments and a grid-based position update.
   void performFLIPUpdate( real64 dt,
                           ParticleManager & particleManager,
                           NodeManager & nodeManager );
 
+  /// @brief Advances particle velocity and position directly from nodal values.
   void performPICUpdate( real64 dt,
                          ParticleManager & particleManager,
                          NodeManager & nodeManager );
 
+  /// @brief Performs the selected-order XPIC recursive velocity projection and particle update.
   void performXPICUpdate( real64 dt,
                           ParticleManager & particleManager,
                           NodeManager & nodeManager,
                           DomainPartition & domain,
                           MeshLevel & mesh );
 
-  /**
-   * @brief Performs the revised incremental FMPM particle update.
-   *
-   * The method builds v^{+(k)} from round-trip grid-particle-grid velocity increments, constrains each
-   * higher-order increment on moving/symmetry boundaries, optionally applies FMPM Net material contact, and maps
-   * the corrected velocity back to particles for velocity, position, and velocity-gradient updates.
-   */
+  /// @brief Advances particles with recursive FMPM velocity increments and optional Net contact.
   void performFMPMUpdate( real64 dt,
                           ParticleManager & particleManager,
                           NodeManager & nodeManager,
                           DomainPartition & domain,
                           MeshLevel & mesh );
 
-  /**
-   * @brief Applies one FMPM Net material-contact correction to the current velocity increment.
-   *
-   * The update is Delta v <- Delta v + ( J_target - J_previous ) / M. After the correction, J_previous is replaced
-   * by J_target.
-   */
+  /// @brief Applies the change in cumulative contact impulse to an FMPM velocity increment.
+  /// Applies (target - prior cumulative impulse) / nodal mass.
   void applyFMPMNetContactCorrection( real64 const dt,
                                       ParticleManager & particleManager,
                                       NodeManager & nodeManager,
@@ -1070,33 +1080,48 @@ public:
                                       arrayView3d< real64 > const contactMomentumTarget,
                                       arrayView3d< real64 > const velocityIncrement );
 
+  /// @brief Transfers constitutive response and damage fields back to particle wrappers.
   void updateSolverDependencies( ParticleManager & particleManager );
 
-  bool thermalEnabled() const;
-  void updateThermomechanicalStress( real64 dt, ParticleManager & particleManager );
-  void registerThermalParticleFields( ParticleSubRegion & subRegion );
-  void registerThermalGridFields( NodeManager & nodeManager );
-  void advanceThermalState( real64 time, real64 dt, DomainPartition & domain,
-                            ParticleManager & particleManager, NodeManager & nodeManager, MeshLevel & mesh );
-
+  /// @brief Computes the stability-limited time increment from the active physical criteria.
   real64 getStableTimeStep( ParticleManager & particleManager );
 
+  /// @brief Removes particles previously flagged for deletion.
   void deleteBadParticles( ParticleManager & particleManager );
 
+  /// @brief Checks particle mapping arrays for invalid grid nodes and weights.
   void validateParticleMappings( ParticleManager & particleManager, NodeManager & nodeManager );
-  void dumpMappingDataToFile( ParticleManager & particleManager, int const cycleNumbder, std::string label);
-  void dumpGridDataToFile(NodeManager & nodeManager, int const cycleNumber, std::string label);
-  void dumpModelDataToFile(ParticleManager & particleManager, int const cycleNumbder, std::string label);
-  void dumpParticleDataToFile(ParticleManager & particleManager, int const cycleNumber, std::string label);
 
-  // void checkParticlesForNan( ParticleManager & particleManager, std::string label );
+  /// @brief Writes particle mapping data for debugging.
+  void dumpMappingDataToFile( ParticleManager & particleManager,
+                              int const cycleNumbder,
+                              std::string label );
 
+  /// @brief Writes selected grid fields for debugging.
+  void dumpGridDataToFile( NodeManager & nodeManager,
+                           int const cycleNumber,
+                           std::string label );
+
+  /// @brief Writes constitutive-model data for debugging.
+  void dumpModelDataToFile( ParticleManager & particleManager,
+                            int const cycleNumbder,
+                            std::string label );
+
+  /// @brief Writes particle data for debugging.
+  void dumpParticleDataToFile( ParticleManager & particleManager,
+                               int const cycleNumber,
+                               std::string label );
+
+  /// @brief Reports accumulated solver profiling measurements.
   void printProfilingResults();
 
+  /// @brief Classifies particle surfaces based on current geometry and damage.
   void computeSurfaceFlags( ParticleManager & particleManager );
 
+  /// @brief Computes smoothed deformation-gradient information from particle neighbors.
   void computeSphF( ParticleManager & particleManager );
 
+  /// @brief Decides whether two nodal fields may separate under the configured DFG criteria.
   static GEOS_FORCE_INLINE
   GEOS_HOST_DEVICE
   bool evaluateSeparabilityCriterion( int const & numContactGroups,
@@ -1116,258 +1141,209 @@ public:
                                      real64 const & surfaceQuality,
                                      real64 const & singleFieldStateFraction );
 
+  /// @brief Marks particles whose centers or integration domains leave the supported grid.
   void flagOutOfRangeParticles( ParticleManager & particleManager,
                                 SpatialPartition & partition );
 
-  void computeRVectors( ParticleManager & particleManager );
 
+  /// @brief Limits overly distorted CPDI integration domains according to the selected policy.
   void cpdiDomainScaling( ParticleManager & particleManager );
 
+  /// @brief Resolves automatic subdivision settings from particle and run configuration.
   void resolveParticleSubdivisionDefault( ParticleManager & particleManager );
 
+  /// @brief Splits eligible particle domains and transfers state to the resulting children.
   bool subdivideParticles( ParticleManager & particleManager,
                            localIndex const rankParticleCountForSplitDecision );
 
+  /// @brief Resizes per-subregion mapping and effective-stencil storage.
   void resizeMappingArrays( ParticleManager & particleManager );
 
+  /// @brief Maps active particles and populates shape values and gradients.
   bool populateMappingArraysForActiveParticles( ParticleManager & particleManager,
                                                 NodeManager & nodeManager );
 
+  /// @brief Flags invalid mappings and compacts their active-particle row indices.
   bool flagParticlesWithBadMappingArraysAndCompactActiveOrdinalState( ParticleManager & particleManager,
                                                                       stdVector< array1d< int > > & badMappingRows );
 
+  /// @brief Compacts mapping arrays after invalid active rows are removed.
   void compactActiveOrdinalMappingArrays( localIndex const subRegionIndex,
                                           ParticleSubRegion & subRegion,
                                           arrayView1d< int const > const badMappingRows );
 
-  GEOS_FORCE_INLINE
-  GEOS_HOST_DEVICE
-  void invalidateShapeFunctionRow( localIndex const numberOfMappedNodesPerParticle,
-                                   arraySlice1d< int > const mappedNodes,
-                                   arraySlice1d< real64 > const shapeFunctionValues,
-                                   arraySlice2d< real64 > const shapeFunctionGradientValues );
+  /// @brief Projects simplex CPTI geometry into an admissible integration configuration.
+  /// @return Status bits: 1 scaled, 2 integration measure relaxed, 4 invalid.
+  template< int DIM = 3 >
+  GEOS_HOST_DEVICE int projectCPTIIntegrationGeometry(
+    arraySlice2d< real64 const > const geometry, real64 ( &projected )[3][3] ) const;
 
-  GEOS_FORCE_INLINE
-  GEOS_HOST_DEVICE
-  int computeLocalCellIndexWithBoundaryTolerance( real64 const u,
-                                                  int const minCell,
-                                                  int const maxCell,
-                                                  real64 & cellCoordinate ) const;
+  /// @brief Prepares a temporary admissible domain for particle interpolation.
+  /// @return Status bits: 1 changed, 2 measure relaxed, 4 invalid.
+  template< int DIM >
+  GEOS_HOST_DEVICE int prepareIntegrationGeometry(
+    ParticleType const type, arraySlice1d< real64 const > const center,
+    arraySlice2d< real64 const > const geometry, real64 ( &integration )[3][3] ) const;
 
-  GEOS_FORCE_INLINE
-  GEOS_HOST_DEVICE
-  bool computeSinglePointShapeFunctions( arrayView2d< real64 const, nodes::REFERENCE_POSITION_USD > const gridPosition,
-                                         arraySlice1d< real64 const > const particlePosition,
-                                         arrayView3d< int const > const ijkMap,
-                                         real64 const (&xLocalMin)[3],
-                                         real64 const (&hEl)[3],
-                                         localIndex const (&nEl)[3],
-                                         arraySlice1d< int > const mappedNodes,
-                                         arraySlice1d< real64 > const shapeFunctionValues,
-                                         arraySlice2d< real64 > const shapeFunctionGradientValues );
+  /// @brief Builds a particle stencil using its type, current geometry, and active dimension.
+  /// Uses an on-demand projected geometry for CPDI/CPTI; physical geometry is unchanged.
+  /// @return True only when a valid nodal stencil was constructed.
+  template< int DIM, class NODES, class VALUES, class GRADIENTS >
+  GEOS_HOST_DEVICE bool computeParticleMapping(
+    ParticleType const type, arraySlice1d< real64 const > const center,
+    arraySlice2d< real64 const > const geometry, arrayView3d< localIndex const > const map,
+    real64 const (&origin)[3], real64 const (&spacing)[3], localIndex const (&cells)[3],
+    NODES nodes, VALUES values, GRADIENTS gradients ) const;
 
-  GEOS_FORCE_INLINE
-  GEOS_HOST_DEVICE
-  bool computeSinglePointBSplineShapeFunctions( arrayView2d< real64 const, nodes::REFERENCE_POSITION_USD > const gridPosition,
-                                                arraySlice1d< real64 const > const particlePosition,
-                                                arrayView3d< int const > const ijkMap,
-                                                real64 const (&xLocalMin)[3],
-                                                real64 const (&hEl)[3],
-                                                localIndex const (&nEl)[3],
-                                                arraySlice1d< int > const mappedNodes,
-                                                arraySlice1d< real64 > const shapeFunctionValues,
-                                                arraySlice2d< real64 > const shapeFunctionGradientValues );
+  /// @brief Projects a box-type particle domain to a feasible integration configuration.
+  /// @return Status bits distinguish scaled/relaxed/invalid geometry.
+  template< int DIM = 3 >
+  GEOS_HOST_DEVICE int projectIntegrationGeometry(
+    arraySlice2d< real64 const > const geometry, real64 ( &projected )[3][3]) const;
 
-  GEOS_FORCE_INLINE
-  GEOS_HOST_DEVICE
-  bool computeCPDIShapeFunctions( arrayView2d< real64 const, nodes::REFERENCE_POSITION_USD > const gridPosition,
-                                  arraySlice1d< real64 const > const particlePosition,
-                                  arraySlice2d< real64 const > const particleRVectors,
-                                  arrayView3d< int const > const ijkMap,
-                                  real64 const (&xLocalMin)[3],
-                                  real64 const (&hEl)[3],
-                                  localIndex const (&nEl)[3],
-                                  arraySlice1d< int > const mappedNodes,
-                                  arraySlice1d< real64 > const shapeFunctionValues,
-                                  arraySlice2d< real64 > const shapeFunctionGradientValues );
-
+  /// @brief Fills nodal indices, shape values, and gradients for one particle.
+  template< int DIM >
   GEOS_FORCE_INLINE
   GEOS_HOST_DEVICE
   void mapNodesAndComputeShapeFunctionsForSingleParticle( arrayView3d< localIndex const > const ijkMap,
-                                         real64 const (&xLocalMin)[3],
-                                         real64 const (&hEl)[3],
-                                         localIndex const (&nEl)[3],
-                                         ParticleType particleType,
-                                         arraySlice1d< real64 const > const particlePosition,
-                                         arraySlice2d< real64 const > const particleRVectors,
-                                         arrayView2d< real64 const, nodes::REFERENCE_POSITION_USD > const gridPosition,
-                                         localIndex * const mappedNode,
-                                         real64 * const shapeFunctionValues,
-                                         real64 shapeFunctionGradientValues[][3] );
+                                                         real64 const (&xLocalMin)[3],
+                                                         real64 const (&hEl)[3],
+                                                         localIndex const (&nEl)[3],
+                                                         ParticleType particleType,
+                                                         arraySlice1d< real64 const > const particlePosition,
+                                                         arraySlice2d< real64 const > const particleGeometryCurrent,
+                                                         arrayView2d< real64 const, nodes::REFERENCE_POSITION_USD > const gridPosition,
+                                                         localIndex * const mappedNode,
+                                                         real64 * const shapeFunctionValues,
+                                                         real64 shapeFunctionGradientValues[][3] );
 
-  GEOS_FORCE_INLINE
-  GEOS_HOST_DEVICE
-  void computeSinglePointParticleShapeFunctions( arrayView2d< real64 const, nodes::REFERENCE_POSITION_USD > const gridPosition,
-                                                 arraySlice1d< real64 const > const particlePosition,
-                                                 arrayView3d< int const > const ijkMap,
-                                                 real64 const (&xLocalMin)[3],
-                                                 real64 const (&hEl)[3],
-                                                 localIndex const (&nEl)[3],
-                                                 localIndex * const mappedNodes,
-                                                 real64 * const shapeFunctionValues,
-                                                 real64 shapeFunctionGradientValues[][3] );
-
-  GEOS_FORCE_INLINE
-  GEOS_HOST_DEVICE
-  void computeSinglePointBSplineParticleShapeFunctions( arrayView2d< real64 const, nodes::REFERENCE_POSITION_USD > const gridPosition,
-                                                        arraySlice1d< real64 const > const particlePosition,
-                                                        arrayView3d< int const > const ijkMap,
-                                                        real64 const (&xLocalMin)[3],
-                                                        real64 const (&hEl)[3],
-                                                        localIndex const (&nEl)[3],
-                                                        localIndex * const mappedNodes,
-                                                        real64 * const shapeFunctionValues,
-                                                        real64 shapeFunctionGradientValues[][3] );
-
-  GEOS_FORCE_INLINE
-  GEOS_HOST_DEVICE
-  void computeCPDIParticleShapeFunctions( arrayView2d< real64 const, nodes::REFERENCE_POSITION_USD > const gridPosition,
-                                          arraySlice1d< real64 const > const particlePosition,
-                                          arraySlice2d< real64 const > const particleRVectors,
-                                          arrayView3d< int const > const ijkMap,
-                                          real64 const (&xLocalMin)[3],
-                                          real64 const (&hEl)[3],
-                                          localIndex const (&nEl)[3],
-                                          localIndex * const mappedNodes,
-                                          real64 * const shapeFunctionValues,
-                                          real64 shapeFunctionGradientValues[][3] );
-
-  #ifdef USEOLDSHAPEFUNCTIONFUNCTIONS
-  GEOS_FORCE_INLINE
-  GEOS_HOST_DEVICE
-  void computeSinglePointParticleShapeFunctionsSlower( arrayView2d< real64 const, nodes::REFERENCE_POSITION_USD > const gridPosition,
-                                                 arraySlice1d< real64 const > const particlePosition,
-                                                 arrayView3d< int const > const ijkMap,
-                                                 real64 const (&xLocalMin)[3],
-                                                 real64 const (&hEl)[3],
-                                                 localIndex * const mappedNodes,
-                                                 real64 * const shapeFunctionValues,
-                                                 real64 shapeFunctionGradientValues[][3] );
-
-  GEOS_FORCE_INLINE
-  GEOS_HOST_DEVICE
-  void computeCPDIParticleShapeFunctionsSlower( arrayView2d< real64 const, nodes::REFERENCE_POSITION_USD > const gridPosition,
-                                          arraySlice1d< real64 const > const particlePosition,
-                                          arraySlice2d< real64 const > const particleRVectors,
-                                          arrayView3d< int const > const ijkMap,
-                                          real64 const (&xLocalMin)[3],
-                                          real64 const (&hEl)[3],
-                                          localIndex * const mappedNodes,
-                                          real64 * const shapeFunctionValues,
-                                          real64 shapeFunctionGradientValues[][3] );
-  #endif
-
-  /**
-   * @brief Applies TransformParticles events that must run after deformation-gradient updates.
-   *
-   * @param time_n Beginning-of-step time.
-   * @param dt Time-step size.
-   * @param particleManager Particle manager containing active particle subregions.
-   */
+  /// @brief Applies particle-transform events after deformation-gradient updates.
   void transformParticlesForTriggeredEvents( real64 const time_n,
                                              real64 const dt,
                                              ParticleManager & particleManager );
 
+  /// @brief Assembles particle body forces from the configured accelerations and loading.
   void computeBodyForce( ParticleManager & particleManager );
 
+  /// @brief Computes neighborhood-smoothed Jacobian measures for overlap correction.
   void computeSPHJacobian( ParticleManager & particleManager );
 
+  /// @brief Applies the configured SPH-based particle-overlap correction.
   void sphOverlapCorrection( real64 const dt,
                              ParticleManager & particleManager );
 
+  /// @brief Updates particle thermal energy and temperature when enabled.
   void computeInternalEnergyAndTemperature( const real64 dt,
                                             ParticleManager & particleManager );
 
+  /// @brief Evaluates the body-force field for the generalized-vortex verification problem.
   void computeGeneralizedVortexMMSBodyForce( real64 const time_n,
                                              ParticleManager & particleManager );
 
+  /// @brief Shifts periodic ghost particle centers into the local image used by mapping.
   void correctGhostParticleCentersAcrossPeriodicBoundaries( ParticleManager & particleManager,
                                                             SpatialPartition & partition );
 
+  /// @brief Wraps owned particle centers across periodic global boundaries.
   void correctParticleCentersAcrossPeriodicBoundaries( ParticleManager & particleManager,
                                                        SpatialPartition & partition );
 
+  /// @brief Rebases deformed particles and associated geometry when deformation gradients are reset.
   void resetDeformationGradient( ParticleManager & particleManager );
 
-  void unscaleCPDIVectors( ParticleManager & particleManager );
 
+  /// @brief Reduces particle kinetic energy for diagnostics.
   void computeKineticEnergy( ParticleManager & particleManager );
 
+  /// @brief Converts the configured profile axis to a coordinate index.
   int getProfileDirectionIndex() const;
 
+  /// @brief Determines the profile slice count for a chosen coordinate direction.
   int getProfileNumSlices( int const direction ) const;
 
+  /// @brief Tests the cycle/time conditions for writing a profile sample.
   bool shouldWriteProfiles( real64 const outputTime,
                             int const cycleNumber ) const;
 
+  /// @brief Advances the scheduled profile output time.
   void updateNextProfileWriteTime( real64 const outputTime );
 
+  /// @brief Creates profile output files and their column headers.
   void initializeProfileFiles();
 
+  /// @brief Reduces particle/grid quantities into profile slices and writes them.
   void computeAndWriteProfiles( int const cycleNumber,
                                 real64 const time,
                                 real64 const dt,
                                 ParticleManager & particleManager,
                                 NodeManager & nodeManager );
 
+  /// @brief Estimates second spatial derivatives of the particle damage field.
   void computeDamageHessian( ParticleManager & particleManager );
 
+  /// @brief Updates cohesive-related surface classifications.
   void czSurfaceFlagUpdate( ParticleManager & particleManager );
 
+  /// @brief Marks candidate cohesive interfaces adjacent to binder material.
   void tagBinderCZSurfaces( ParticleManager & particleManager,
                             NodeManager & nodeManager );
+
+  /// @brief Tests the cycle/time conditions for writing tracer data.
   bool shouldWriteTracers( real64 const outputTime,
                            int const cycleNumber ) const;
 
+  /// @brief Advances the scheduled tracer output time.
   void updateNextTracerWriteTime( real64 const outputTime );
 
+  /// @brief Selects the persistent particle IDs used for tracer histories.
   void initializeTracerParticleIDs( ParticleManager & particleManager );
 
+  /// @brief Creates tracer data files and their column headers.
   void initializeTracerFiles( ParticleManager & particleManager );
 
+  /// @brief Gathers selected tracer quantities across ranks and writes history records.
   void computeAndWriteTracers( int const cycleNumber,
                                real64 const time,
                                real64 const dt,
                                ParticleManager & particleManager );
 
+  /// @brief Returns mathematical modulo, including nonnegative wrap for negative arguments.
   GEOS_HOST_DEVICE
   GEOS_FORCE_INLINE
   real64 Mod( real64 num, real64 denom );
 
+  /// @brief Computes the binomial coefficient for integer arguments.
   GEOS_HOST_DEVICE
   GEOS_FORCE_INLINE
   int combinations( int n,
                     int k );
 
+  /// @brief Computes the factorial for a nonnegative integer argument.
   GEOS_HOST_DEVICE
   GEOS_FORCE_INLINE
   int factorial( int n );
 
 protected:
+  /// @brief Extends recursive input parsing for MPM-specific XML sections.
   void processInputFileRecursive( xmlWrapper::xmlDocument & xmlDocument,
                                   xmlWrapper::xmlNode & targetNode ) override;
 
+  /// @brief Continues recursive parsing from an explicitly supplied XML node position.
   void processInputFileRecursive( xmlWrapper::xmlDocument & xmlDocument,
                                   xmlWrapper::xmlNode & targetNode,
                                   xmlWrapper::xmlNodePos const & targetNodePos ) override;
 
+  /// @brief Validates selected solver options after input parsing.
   virtual void postInputInitialization() override final;
 
+  /// @brief Restores solver state and derived storage after a restart.
   virtual void postRestartInitialization() override final;
 
+  /// @brief Registers constitutive names for a particle subregion through the base interface.
   virtual void setConstitutiveNamesCallSuper( ParticleSubRegionBase & subRegion ) const override;
 
-  // Member fields are ordered alphabetically by member name to match the constructor initializer list.
+  // Solver configuration, restartable state, and transient mapping data.
+  // Maintain this declaration order when editing constructor initialization.
   mpm::AreaIntegrationOption m_areaIntegrationMethod;
   localIndex m_batchSize;
   array2d< real64 > m_bcTable;
@@ -1381,7 +1357,7 @@ protected:
   int m_boxAverageHistory;
   array1d< real64 > m_boxAverageMax;
   array1d< real64 > m_boxAverageMin;
-  int m_boxAverageResizeWithDomain;  // 0 use constant box_average domain, 1: resize with domainL
+  int m_boxAverageResizeWithDomain; // 0 fixed sampling box, 1 follow domain stretch.
   real64 m_boxAverageWriteInterval;
   int m_computeInternalEnergyAndTemperature;
   int m_computeNodalArea;
@@ -1389,57 +1365,42 @@ protected:
   int m_computeSPHJacobian;
   array1d< real64 > m_confiningPressureBoxMax;
   array1d< real64 > m_confiningPressureBoxMin;
+  real64 m_confiningPressureSphereRadius;
+  int m_uniformConfiningPressure;
   array1d< real64 > m_confiningStress;
-  real64 m_contactGapActivationRelativeTolerance;
-  real64 m_contactMinimumMass;
-  real64 m_contactMinimumMassFraction;
+  // Restartable pressure table indexed by explicit PFW surface tag, not contact group.
+  // Entry i stores a compressive positive pressure for surfacePressureTags[i].
+  array1d< integer > m_surfacePressureTags;
+  array1d< real64 > m_surfacePressureValues;
+  // Contact gap, normal, overlap, and field-partition controls.
   mpm::ContactGapCorrectionOption m_contactGapCorrection;
   real64 m_contactNormalExponent;
   mpm::ContactNormalTypeOption m_contactNormalType;
-  real64 m_contactNRFiniteDifferenceRelativeStep;
-  real64 m_contactNRLineSearchMinimumScale;
-  integer m_contactNRMaximumIterations;
-  real64 m_contactNRRegularization;
-  int m_contactNRRequireConvergence;
-  real64 m_contactNRVelocityTolerance;
-  integer m_contactPGSMaximumIterations;
-  real64 m_contactPGSRelaxation;
-  int m_contactPGSRequireConvergence;
-  int m_contactPGSUseLogisticRegressionForMultifield;
-  real64 m_contactPGSVelocityTolerance;
-  mpm::ContactSolverOption m_contactSolver;
-  integer m_contactSolverDiagnosticMaxNodes;
-  int m_contactSolverDiagnostics;
-  integer m_contactSolverFailureDiagnosticMaxNodes;
-  int m_contactSolverFailureDiagnostics;
   int m_cpdiDomainScaling;
   mpm::CPDIDomainScalingTypeOption m_cpdiDomainScalingType;
   real64 m_crackTipDetectionThreshold;
   int m_damageFieldPartitioning;
   real64 m_damageHessianSurfaceThreshold;
   int m_computeCZInterfacesFromDamage;
-  int m_deformationGradientDiagnostics;
-  real64 m_deformationGradientMinReciprocalCondition;
-  string_array m_fieldDiagnosticGridFields;
-  string_array m_fieldDiagnosticParticleFields;
-  real64 m_fieldDiagnosticMaximumAbsoluteValue;
-  integer m_fieldDiagnosticMaxReportsPerField;
   int m_directionalOverlapCorrection;
-  int m_disableSurfaceNormalsAndPositionsOnCPDIScaling; // Turns off surface normals and positions for highly deformed particles
-  int m_disableSurfaceNormalsAndPositionsOnDamage; // Turns off surface normals and positions for highly damaged particles
-  int m_disableSurfaceNormalsAndPositionsOnMelt; // Turns off surface normals and positions for melted particles
-  int m_disableSurfaceNormalsAndPositionsOnOversizedDomainReset; // Turns off surface normals and positions after oversized-domain F reset
-  int m_disableSurfaceTractionsOnDamage; // Turns off surface tractions for highly damaged particles
-  int m_disableSurfaceTractionsOnMelt; // Turns off surface tractions for melted particles
-  array1d< real64 > m_domainExtent;       // Length of each edge of global domain excluding buffer cells
+  int m_disableSurfaceNormalsAndPositionsOnCPDIScaling; // Suppress surface geometry after severe CPDI scaling.
+  int m_disableSurfaceNormalsAndPositionsOnDamage; // Suppress surface geometry after severe damage.
+  int m_disableSurfaceNormalsAndPositionsOnMelt; // Suppress surface geometry for melted particles.
+  int m_disableSurfaceNormalsAndPositionsOnOversizedDomainReset; // Suppress surface geometry after F reset.
+  int m_disableSurfaceTractionsOnDamage; // Suppress surface tractions after severe damage.
+  int m_disableSurfaceTractionsOnMelt; // Suppress surface tractions for melted particles.
+  array1d< real64 > m_domainExtent; // Global domain extents without buffers.
   array1d< real64 > m_domainF;
-  // Step-local finite grid map; derived from domainF and not written to restart.
+  // Step-local domain stretch derived from domainF; not checkpointed.
   array1d< real64 > m_domainIncrementalStretch;
   array1d< real64 > m_domainL;
   mpm::DomainResetTypeOption m_domainResetType;
+  integer m_geometryRestartVersion = 0;
+  mpm::GeometryResetOption m_geometryReset = mpm::GeometryResetOption::FOnly;
   array1d< real64 > m_domainStress;
   real64 m_domainTemperature;
   real64 m_domainTemperatureRate;
+  // Effective/coalesced stencils use active-particle ordinals, not storage indices.
   stdVector< array2d< integer > > m_effectiveMappedFields;
   stdVector< array2d< localIndex > > m_effectiveMappedNodes;
   stdVector< array3d< real64 > > m_effectiveShapeFunctionGradientValues;
@@ -1447,14 +1408,12 @@ protected:
   int m_enableBoreholePressure;
   int m_enableConfiningPressure;
   int m_enableContact;
-  int m_enableWeakInterfaceTraceProjection;
   array1d< int > m_enablePrescribedBoundaryTransverseVelocities;
   int m_enableSurfaceTension;
   int m_eventReporting;
   // Deprecated compatibility input; endpoint split always advances scalar volume.
   int m_exactJIntegration;
   real64 m_explicitSurfaceNormalInfluence;
-  int m_floatingPointDiagnostics;
   real64 m_frictionCoefficient;
   array2d< real64 > m_frictionCoefficientTable;
   // Deprecated compatibility input; the fixed-L exponential uses internal scaling and squaring.
@@ -1466,8 +1425,8 @@ protected:
   array1d< real64 > m_globalFaceReactions;
   mpm::GPUSchemeOption m_gpuScheme;
   int m_hasContact;
-  array1d< real64 > m_hEl;                // Grid spacing in x-y-z
-  array3d< localIndex > m_ijkMap;        // Map from indices in each spatial dimension to local node ID
+  array1d< real64 > m_hEl; // Cartesian background-grid spacing.
+  array3d< localIndex > m_ijkMap; // Structured (i,j,k) indices to local node IDs.
   int m_LBar;
   real64 m_LBarScale;
   int m_logMomentum;
@@ -1478,8 +1437,8 @@ protected:
   bool m_momentumHistoryInitialized;
   real64 m_LRtolerance;
   stdVector< array2d< integer > > m_mappedFields;
-  stdVector< array2d< localIndex > > m_mappedNodes; // mappedNodes[subregion index][particle index][node index]. dims = {# of subregions,
-                                                    // # of particles, # of nodes a particle on the subregion maps to}
+  // Raw particle-to-node indices, arranged as [subregion][particle][stencil entry].
+  stdVector< array2d< localIndex > > m_mappedNodes;
   integer m_maxLRIterations;
   integer m_maxNodalNeighbors;
   real64 m_maxParticleJacobian;
@@ -1489,12 +1448,11 @@ protected:
   int m_needsNeighborList;
   int m_needsNodalNeighborList;
   real64 m_neighborRadius;
-  array1d< integer > m_nEl;                   // Number of elements in each grid direction including buffer and ghost cells
+  array1d< integer > m_nEl; // Cells per direction, including buffer/ghost cells.
   real64 m_nextBoxAverageWriteTime;
   real64 m_nextParticleDataWriteTime;
   real64 m_nextProfileWriteTime;
   real64 m_nextReactionWriteTime;
-  real64 m_nextRigidBodyHistoryWriteTime;
   real64 m_nextTracerWriteTime;
   OrderedVariableToManyParticleRelation m_nodalNeighborList;
   mpm::NormalsAndPositionsMethodOption m_normalAndPositionMethod;
@@ -1516,55 +1474,48 @@ protected:
   int m_profileNumSlices;
   string_array m_profileVariables;
   real64 m_profileWriteInterval;
-  array1d< real64 > m_partitionExtent;    // Length of each edge of partition including buffer and ghost cells
-  int m_planeStrain;
+  array1d< real64 > m_partitionExtent; // Local extents including buffer/ghost cells.
+  int m_planeStrain; // Legacy selector for native 2D, including axisymmetry.
+  bool m_axisymmetric = false;
+  string m_formulation = "Cartesian3D";
+  // Physical 2D thickness, cached from the partition rather than solver input.
+  real64 m_planeStrainThickness = 1.0;
+
+  /// @brief Converts extents to physical Cartesian volume, including 2D thickness.
+  /// Axisymmetric volume is handled separately by physicalDomainVolume().
+  template< class EXTENTS >
+  GEOS_HOST_DEVICE
+  real64 physicalVolume( EXTENTS const & extent ) const
+  {
+    return extent[0] * extent[1] *
+           ( m_numDims == 2 ? m_planeStrainThickness : extent[2] );
+  }
+
+  /// @brief Returns physical global volume; axisymmetry uses a revolved annulus.
+  real64 physicalDomainVolume() const
+  {
+    return m_axisymmetric ?
+           3.14159265358979323846 *
+           ( m_xGlobalMax[0] * m_xGlobalMax[0] - m_xGlobalMin[0] * m_xGlobalMin[0] ) * m_domainExtent[1] :
+           physicalVolume( m_domainExtent );
+  }
+
   int m_plotGridFields;
   string_array m_plottableFields;
   SortedArray< string > m_plottableFieldsSorted;
-  int m_plotUnscaledParticles;
   real64 m_polymerCZThickness;
+
+  /// @brief Rejects boundary controls incompatible with the symmetry axis.
+  void validateAxisymmetricBoundaryControls() const;
   int m_prescribedBcTable;
   int m_prescribedBoundaryFTable;
-  array2d< real64 > m_prescribedBoundaryTransverseVelocities; // 2 in-plane directions * 6 faces
+  array2d< real64 > m_prescribedBoundaryTransverseVelocities; // Two tangential components per face.
   int m_prescribedFTable;
   int m_preventCZInterpenetration;
   stdVector< std::string > m_profilingLabels;
   stdVector< real64 > m_profilingTimes;
   int m_reactionHistory;
   real64 m_reactionWriteInterval;
-  int m_czPairDump;
-  int m_czPairDumpCycleInterval;
-  real64 m_czPairDumpTimeInterval;
-  real64 m_czPairDumpStartTime;
-  real64 m_czPairDumpEndTime;
-  int m_czPairDumpRank;
-  string m_czPairDumpFilePrefix;
-  real64 m_nextCzPairDumpTime;
-  int m_lastCzPairDumpCycle;
-  string m_rigidBodyActiveEventName;
-  array1d< globalIndex > m_rigidBodyAnchorParticleIDs;
-  real64 m_rigidBodyAngularDamping;
-  array1d< integer > m_rigidBodyColors;
-  array1d< integer > m_rigidBodyContactGroups;
-  real64 m_rigidBodyContactCFL;
-  real64 m_rigidBodyContactLengthScale;
-  int m_rigidBodyHistory;
-  real64 m_rigidBodyHistoryWriteInterval;
-  real64 m_rigidBodyKineticEnergy;
-  real64 m_rigidBodyLinearDamping;
-  int m_rigidBodyMaxGridFields;
-  real64 m_rigidBodyMaxForce;
-  real64 m_rigidBodyMaxTimeStep;
-  int m_rigidBodyMode;
-  real64 m_rigidBodyObservedJammingStress;
-  real64 m_rigidBodyObservedMaxForce;
-  real64 m_rigidBodyObservedMaxPenetration;
-  real64 m_rigidBodyPenetrationPenaltyBeta;
-  array1d< integer > m_rigidBodyPeriodicDirections;
-  int m_rigidBodyRegistryInitialized;
-  int m_rigidBodyRegistrySynchronized;
-  real64 m_rigidBodyStopKineticEnergy;
-  array1d< real64 > m_rigidBodyUnwrappedCenters;
   int m_resetDefGradForFullyDamagedParticles;
   int m_resetDefGradForMeltedParticles;
   int m_resetDefGradForScaledSurfaceParticles;
@@ -1572,20 +1523,24 @@ protected:
   mpm::OversizedParticleTreatmentOption m_oversizedParticleTreatment;
   integer m_oversizedParticleResetRankParticleCountThreshold;
   real64 m_defGradResetMaxParticleDomainToGridCellRatio;
+  // Rigid-body contact metadata read by the thermal-interface selection path.
+  // Full rigid-body coupling remains a separate unresolved solver merge.
+  array1d< integer > m_rigidBodyColors;
+  array1d< integer > m_rigidBodyContactGroups;
+  int m_rigidBodyMode = 0;
+
   real64 m_separabilityMinDamage;
   real64 m_maxSingleFieldStateFractionForSeparability;
   int m_setDomainTemperature;
   int m_setDomainTemperatureRate;
   int m_shapeFunctionDiagnostics;
-  stdVector< array3d< real64 > > m_shapeFunctionGradientValues; // mappedNodes[subregion][particle][nodal shape function gradient
-                                                                // value][direction]. dims = {# of subregions, # of
-                                                                // particles, # of nodes
-                                                                // a particle on the subregion maps to, 3}
-  stdVector< array2d< real64 > > m_shapeFunctionValues; // mappedNodes[subregion][particle][nodal shape function value]. dims = {# of
-                                                        // subregions, # of particles, # of nodes a particle on the
-                                                        // subregion maps to}
+  // Raw, pre-coalescence gradients [subregion][particle][entry][component].
+  stdVector< array3d< real64 > > m_shapeFunctionGradientValues;
+  // Raw, pre-coalescence weights [subregion][particle][entry].
+  stdVector< array2d< real64 > > m_shapeFunctionValues;
   real64 m_smallMass;
   int m_solverProfiling;
+  // Stress-control inputs and persistent adaptive-seeking history.
   array1d< int > m_stressControl;
   int m_stressControlAdaptiveSeek;
   int m_stressControlAdaptiveInitialized;
@@ -1630,19 +1585,23 @@ protected:
   array2d< real64 > m_stressTable;
   mpm::InterpolationOption m_stressTableInterpType;
   int m_applyVelocityGradientWhenSplittingParticles;
-  int m_subdivideParticles; // -1 automatic, 0 disabled, 1 enabled.
-  int m_subdivideParticlesAutomatic; // True after resolving the automatic subdivision default.
+  int m_subdivideParticles; // -1 auto, 0 off, 1 on.
+  int m_subdivideParticlesAutomatic; // Resolved auto-subdivision flag.
   localIndex m_subdivisionRankParticleCountAtStepStart;
   int m_surfaceDetection;
   int m_surfaceHealing;
   real64 m_surfaceNormalAndPositionDamageThreshold;
-  real64 m_surfaceQualityThreshold;  // value [0,1]; same-group DFG surfaces require mapping-normal tensor quality >= this threshold.
+  real64 m_surfaceQualityThreshold; // [0,1] minimum mapped-normal coherence for same-group DFG.
   real64 m_surfaceTensionForceSign;
   real64 m_surfaceTensionGradientTolerance;
   array2d< real64 > m_surfaceTensionPairs;
   real64 m_thinFeatureDFGThreshold;
+  // Integration and grid-to-particle update selection.
   mpm::TimeIntegrationOption m_timeIntegrationOption;
+  // Physical seconds represented by one numerical second for slow processes.
+  real64 m_timeScaleFactor;
   int m_tracerCycleInterval;
+  // Particle tracer selection and output scheduling.
   array2d< real64 > m_tracerCoordinates;
   int m_tracerHistory;
   string m_tracerOutputPrefix;
@@ -1654,27 +1613,22 @@ protected:
   mpm::UpdateMethodOption m_updateMethod;
   integer m_updateOrder;
   int m_useCrackTipDetection;
-  int m_useEvents;                   // Events flag
+  int m_useEvents; // Enable MPM event processing.
   int m_useInternalForceAsFaceReaction;
   int m_useNodePosForArea;
   int m_useReferenceVectorsForParticleUpdate;
   int m_useSurfacePositionForContact;
-  real64 m_weakInterfaceTraceGapStabilization;
-  real64 m_weakInterfaceTraceMaxGapCorrectionVelocity;
-  real64 m_weakInterfaceTraceMinWeight;
-  array2d< int > m_weakInterfaceTracePairs;
-  int m_weakInterfaceTraceProjectionIterations;
-  real64 m_weakInterfaceTraceProjectionScale;
-  int m_weakInterfaceTraceSuppressNodalContact;
   int m_writeParticleData;
-  array1d< real64 > m_xGlobalMax;         // Maximum global grid coordinate excluding buffer nodes
-  array1d< real64 > m_xGlobalMin;         // Minimum global grid coordinate excluding buffer nodes
-  array1d< real64 > m_xLocalMax;          // Maximum local grid coordinate including ghost nodes
-  array1d< real64 > m_xLocalMaxNoGhost;   // Maximum local grid coordinate EXCLUDING ghost nodes
-  array1d< real64 > m_xLocalMin;          // Minimum local grid coordinate including ghost nodes
-  array1d< real64 > m_xLocalMinNoGhost;   // Minimum local grid coordinate EXCLUDING ghost nodes
+  // Global extents exclude buffers; local extents distinguish ghost inclusion.
+  array1d< real64 > m_xGlobalMax;
+  array1d< real64 > m_xGlobalMin;
+  array1d< real64 > m_xLocalMax;
+  array1d< real64 > m_xLocalMaxNoGhost;
+  array1d< real64 > m_xLocalMin;
+  array1d< real64 > m_xLocalMinNoGhost;
 
 private:
+  /// Spatial-bin identity, scoped to particle region and subregion.
   struct BinKey
   {
     localIndex regionIndex;
@@ -1683,10 +1637,13 @@ private:
 
     bool operator==( BinKey const & other ) const
     {
-      return (regionIndex == other.regionIndex && subRegionIndex == other.subRegionIndex && binIndex == other.binIndex);
+      return ( regionIndex == other.regionIndex &&
+               subRegionIndex == other.subRegionIndex &&
+               binIndex == other.binIndex );
     }
   };
 
+  /// Hash adapter for the three-component spatial-bin key.
   struct BinKeyHash
   {
     std::size_t operator()( BinKey const & k ) const
@@ -1694,30 +1651,137 @@ private:
       using std::size_t;
       using std::hash;
 
-      // Compute individual hash values for first,
-      // second and third and combine them using XOR
-      // and bit shifting:
+      // Mix the region, subregion, and spatial-bin components of the key.
       return ((std::hash< localIndex >()( k.regionIndex )
                ^ (std::hash< localIndex >()( k.subRegionIndex ) << 1)) >> 1)
              ^ (std::hash< localIndex >()( k.binIndex ) << 1);
     }
   };
 
+  /// @brief Assigns constitutive material names to a particle subregion.
   void setParticlesConstitutiveNames( ParticleSubRegionBase & subRegion ) const;
+
+  // Integrated simultaneous multifield contact and rigid-body event state.
+  void computeCoupledContact( real64 const dt,
+                              ParticleManager & particleManager,
+                              NodeManager & nodeManager,
+                              arrayView3d< real64 const > const trialVelocity,
+                              arrayView3d< real64 > const contactOutput,
+                              real64 const outputScale );
+  void computeRigidBodyColorFieldMappings( DomainPartition & domain,
+                                           ParticleManager & particleManager,
+                                           NodeManager & nodeManager,
+                                           MeshLevel & mesh );
+  real64 computeRigidBodyContactLengthScale() const;
+  real64 computeRigidBodyJammingStress() const;
+  real64 computeRigidBodyStableTimeStep( real64 localMaximumParticleSpeed,
+                                         real64 localMinimumCellLength ) const;
+  void initializeRigidBodyMPIState( ParticleManager & particleManager,
+                                    SpatialPartition & partition );
+  static GEOS_FORCE_INLINE
+  GEOS_HOST_DEVICE
+  bool isRigidBodySurfaceFlag( integer const surfaceFlag )
+  {
+    return surfaceFlag == mpm::toInteger( mpm::SurfaceFlag::Surface ) ||
+           surfaceFlag == mpm::toInteger( mpm::SurfaceFlag::Cohesive ) ||
+           surfaceFlag == mpm::toInteger( mpm::SurfaceFlag::DamagedCohesive );
+  }
+  void resetRigidBodyMPIState();
+  void rigidBodyParticleUpdate( real64 const time_n,
+                                real64 const dt,
+                                ParticleManager & particleManager,
+                                NodeManager & nodeManager,
+                                SpatialPartition & partition );
+  real64 m_contactGapActivationRelativeTolerance = 1.0e-10;
+  real64 m_contactMinimumMass = 0.0;
+  real64 m_contactMinimumMassFraction = 0.0;
+  real64 m_contactNRFiniteDifferenceRelativeStep = 1.0e-6;
+  real64 m_contactNRLineSearchMinimumScale = 1.0e-4;
+  integer m_contactNRMaximumIterations = 50;
+  real64 m_contactNRRegularization = 1.0e-12;
+  int m_contactNRRequireConvergence = 1;
+  real64 m_contactNRVelocityTolerance = 1.0e-10;
+  integer m_contactPGSMaximumIterations = 200;
+  real64 m_contactPGSRelaxation = 1.0;
+  int m_contactPGSRequireConvergence = 1;
+  int m_contactPGSUseLogisticRegressionForMultifield = 0;
+  real64 m_contactPGSVelocityTolerance = 1.0e-10;
+  mpm::ContactSolverOption m_contactSolver = mpm::ContactSolverOption::Pairwise;
+  integer m_contactSolverDiagnosticMaxNodes = 20;
+  int m_contactSolverDiagnostics = 0;
+  integer m_contactSolverFailureDiagnosticMaxNodes = 20;
+  int m_contactSolverFailureDiagnostics = 0;
+  int m_deformationGradientDiagnostics;
+  real64 m_deformationGradientMinReciprocalCondition = 1.0e-12;
+  string_array m_fieldDiagnosticGridFields;
+  string_array m_fieldDiagnosticParticleFields;
+  real64 m_fieldDiagnosticMaximumAbsoluteValue;
+  integer m_fieldDiagnosticMaxReportsPerField = 100;
+  int m_enableWeakInterfaceTraceProjection = 0;
+  int m_floatingPointDiagnostics = 0;
+  real64 m_nextRigidBodyHistoryWriteTime = 0.0;
+  int m_plotUnscaledParticles = 0;
+  int m_czPairDump = 0;
+  int m_czPairDumpCycleInterval = 1;
+  real64 m_czPairDumpTimeInterval = 0.0;
+  real64 m_czPairDumpStartTime = 0.0;
+  real64 m_czPairDumpEndTime = DBL_MAX;
+  int m_czPairDumpRank = 0;
+  string m_czPairDumpFilePrefix = "czPairDump";
+  real64 m_nextCzPairDumpTime = 0.0;
+  int m_lastCzPairDumpCycle = -1;
+  string m_rigidBodyActiveEventName;
+  array1d< globalIndex > m_rigidBodyAnchorParticleIDs;
+  real64 m_rigidBodyAngularDamping = 0.0;
+  real64 m_rigidBodyContactCFL = -1.0;
+  real64 m_rigidBodyContactLengthScale = 0.0;
+  int m_rigidBodyHistory = 0;
+  real64 m_rigidBodyHistoryWriteInterval = 0.0;
+  real64 m_rigidBodyKineticEnergy = 0.0;
+  real64 m_rigidBodyLinearDamping = 0.0;
+  int m_rigidBodyMaxGridFields = 0;
+  real64 m_rigidBodyMaxForce = -1.0;
+  real64 m_rigidBodyMaxTimeStep = -1.0;
+  real64 m_rigidBodyObservedJammingStress = 0.0;
+  real64 m_rigidBodyObservedMaxForce = 0.0;
+  real64 m_rigidBodyObservedMaxPenetration = 0.0;
+  real64 m_rigidBodyPenetrationPenaltyBeta = 0.0;
+  array1d< integer > m_rigidBodyPeriodicDirections;
+  int m_rigidBodyRegistryInitialized = 0;
+  int m_rigidBodyRegistrySynchronized = 0;
+  real64 m_rigidBodyStopKineticEnergy = -1.0;
+  array1d< real64 > m_rigidBodyUnwrappedCenters;
+  real64 m_weakInterfaceTraceGapStabilization = 0.0;
+  real64 m_weakInterfaceTraceMaxGapCorrectionVelocity = 0.0;
+  real64 m_weakInterfaceTraceMinWeight = 1.0e-12;
+  array2d< int > m_weakInterfaceTracePairs;
+  int m_weakInterfaceTraceProjectionIterations = 1;
+  real64 m_weakInterfaceTraceProjectionScale = 1.0;
+  int m_weakInterfaceTraceSuppressNodalContact = 1;
 };
 
-// These host/device inline helpers are shared by the mechanical and thermal
-// translation units. Keep their definitions visible to every caller.
 
+// Inline helpers shared by mechanical MPM and MPM thermal transport.
+// Definitions must remain visible in both translation units and device compilation.
 /**
- * @brief Computes the DFG surface quality from the mapping-normal orientation tensor.
+ * @brief Scores the coverage and directional coherence of a two-field DFG interface.
  *
- * The tensor stores a volume-weighted sum of normalized mapping normals,
- * M = sum Vp N np np^T.  Its dominant-eigenvalue coherence is one for a
- * single well-defined normal axis and zero for an isotropic normal cloud.  The
- * coherence is multiplied by the fraction of mapped material volume that
- * contributed a valid mapping normal, so poorly covered nodes do not pass a
- * high quality threshold solely because a tiny amount of material was coherent.
+ * P2G constructs each field's sign-invariant normal moment
+ *   M = sum_p V_p * N_pg * (n_p tensor n_p)
+ * in storage order [xx, yy, zz, xy, xz, yz] (NOT stress Voigt order).
+ * Adding fields A and B permits opposite-facing normals to reinforce the
+ * same interface orientation. Normalize by tr(M) for an orientation tensor,
+ * and independently compute coverage = clamp(tr(M)/(V_A+V_B),0,1).
+ *
+ * In 2D the largest eigenvalue is analytic and the coherence is
+ * 2*lambda_max-1. In 3D a fixed 12-step power iteration estimates the
+ * largest eigenvalue and coherence = (3*lambda_max-1)/2. Thus isotropic
+ * orientation gives approximately zero, while one preferred normal gives
+ * one. The return is coherence*coverage, bounded to [0,1]; missing mass
+ * or mapped normal information produces zero quality.
+ *
+ * The passed planeStrain flag chooses 2D/3D evaluation. It does not
+ * replace the distinct surface normals used for actual contact direction.
  */
 GEOS_HOST_DEVICE
 GEOS_FORCE_INLINE
@@ -1727,6 +1791,9 @@ real64 SolidMechanicsMPM::computeSurfaceQualityFromMappingNormalTensor( int cons
                                                                         real64 const & materialVolumeA,
                                                                         real64 const & materialVolumeB )
 {
+  // Sum the two orientation moments component-wise before measuring
+  // anisotropy. Because n tensor n is invariant under n -> -n, the two
+  // sides of an interface can contribute even with opposing normals.
   real64 const mxx = mappingNormalTensorA[0] + mappingNormalTensorB[0];
   real64 const myy = mappingNormalTensorA[1] + mappingNormalTensorB[1];
   real64 const mzz = mappingNormalTensorA[2] + mappingNormalTensorB[2];
@@ -1734,6 +1801,9 @@ real64 SolidMechanicsMPM::computeSurfaceQualityFromMappingNormalTensor( int cons
   real64 const mxz = mappingNormalTensorA[4] + mappingNormalTensorB[4];
   real64 const myz = mappingNormalTensorA[5] + mappingNormalTensorB[5];
 
+  // The trace measures *how much* mapped material supplied usable normal
+  // information, while its normalized eigenvalues measure *how aligned* it
+  // is. In plane strain only xx and yy enter the trace and eigensystem.
   real64 const totalMaterialVolume = materialVolumeA + materialVolumeB;
   real64 const normalVolume = planeStrain == 1 ? mxx + myy : mxx + myy + mzz;
 
@@ -1742,6 +1812,9 @@ real64 SolidMechanicsMPM::computeSurfaceQualityFromMappingNormalTensor( int cons
     return 0.0;
   }
 
+  // Coverage is independent of coherence: even a perfectly aligned tiny
+  // surface subset should not certify the entire field pair as separable.
+  // Clamp because accumulated interpolation weights can round above one.
   real64 normalCoverage = normalVolume / totalMaterialVolume;
   if( normalCoverage > 1.0 )
   {
@@ -1755,6 +1828,9 @@ real64 SolidMechanicsMPM::computeSurfaceQualityFromMappingNormalTensor( int cons
   real64 coherence = 0.0;
   if( planeStrain == 1 )
   {
+    // The trace-normalized symmetric 2x2 tensor has eigenvalues summing
+    // to one. The analytic discriminant avoids iterative eigensolves, and
+    // 2*lambda_max-1 maps [isotropic, rank-one] to [0,1].
     real64 const invTrace = 1.0 / normalVolume;
     real64 const a = mxx * invTrace;
     real64 const b = myy * invTrace;
@@ -1764,6 +1840,11 @@ real64 SolidMechanicsMPM::computeSurfaceQualityFromMappingNormalTensor( int cons
   }
   else
   {
+    // For 3D, normalize the symmetric tensor to unit trace before a
+    // power iteration estimates its dominant eigenvector. The initial
+    // basis direction is the largest diagonal entry, limiting sensitivity
+    // when the tensor is nearly diagonal. No explicit convergence test is
+    // performed; the iteration budget is fixed at 12.
     real64 const invTrace = 1.0 / normalVolume;
     real64 const a00 = mxx * invTrace;
     real64 const a11 = myy * invTrace;
@@ -1802,6 +1883,10 @@ real64 SolidMechanicsMPM::computeSurfaceQualityFromMappingNormalTensor( int cons
       v2 = w2 * invWNorm;
     }
 
+    // The Rayleigh quotient estimates lambda_max of this unit-trace
+    // tensor. One isotropic direction population has lambda_max=1/3;
+    // a fully aligned population has lambda_max=1. The affine transform
+    // (3*lambda_max-1)/2 maps those endpoints to 0 and 1.
     real64 const lambdaMax =
       v0 * ( a00 * v0 + a01 * v1 + a02 * v2 ) +
       v1 * ( a01 * v0 + a11 * v1 + a12 * v2 ) +
@@ -1818,11 +1903,17 @@ real64 SolidMechanicsMPM::computeSurfaceQualityFromMappingNormalTensor( int cons
     coherence = 0.0;
   }
 
+  // A clean direction with little actual normal support is discounted;
+  // callers compare this product against surfaceQualityThreshold as one
+  // condition for opening a separate velocity field.
   return coherence * normalCoverage;
 }
 
 /**
- * @brief Evaluates separability criterion.
+ * @brief Decides whether a nodal material pair can occupy separate velocity fields.
+ *
+ * Combines damage, contact-group and surface-alignment criteria to avoid unsupported DFG
+ * separation.
  */
 GEOS_HOST_DEVICE
 GEOS_FORCE_INLINE

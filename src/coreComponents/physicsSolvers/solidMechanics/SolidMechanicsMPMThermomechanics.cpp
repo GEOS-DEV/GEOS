@@ -5,6 +5,9 @@
 #include "physicsSolvers/solidMechanics/kernels/ExplicitMPM.hpp"
 #include "common/MpiWrapper.hpp"
 #include <vector>
+#include <sstream>
+#include <iomanip>
+#include <limits>
 
 namespace geos
 {
@@ -75,7 +78,9 @@ void SolidMechanicsMPM::updateThermomechanicalStress( real64 const dt, ParticleM
   parallelDeviceSync();
   namespace thermo = constitutive::thermomechanics;
   auto & settings = getGroup< MPMThermalSettings >( "Thermal" );
-  GEOS_ERROR_IF( !std::isfinite( dt ) || !( dt > 0.0 ), "Thermomechanical update requires a positive timestep." );
+  real64 const physicalDt = mpmTimeScaling::physicalStep( dt, m_timeScaleFactor );
+  GEOS_ERROR_IF( !std::isfinite( dt ) || !( dt > 0.0 ) || !std::isfinite( physicalDt ) || !( physicalDt > 0.0 ),
+                 "Thermomechanical update requires a finite positive scaled timestep." );
   real64 mechanicalWork = 0.0, plasticHeat = 0.0, reservoirWork = 0.0, maxResidual = 0.0;
   particles.forParticleSubRegions( [&]( ParticleSubRegion & sub )
   {
@@ -83,7 +88,8 @@ void SolidMechanicsMPM::updateThermomechanicalStress( real64 const dt, ParticleM
       "particleTemperature", "particleTemperatureRate", "particleHeatCapacity", "particleStress", "particleDeformationGradient",
       "particleRotation", "particleOldRotation", "particleVelocityGradient", "particleInternalEnergy",
       "particleRetainedPlasticEnergy", "particlePlasticWork", "particleThermalIsothermal", "particleThermalPreviousTemperature",
-      "particleThermalReservoirEnergy", "particleThermalStrainIncrement", "particleThermalStretch" } )
+      "particleThermalReservoirEnergy", "particleThermalStrainIncrement", "particleThermalStretch",
+      "particleThermalExpansionStrain" } )
       sub.getWrapperBase( name ).move( hostMemorySpace, true );
     sub.setActiveParticleIndices();
     if( sub.activeParticleIndices().size() == 0 ) return;
@@ -103,6 +109,7 @@ void SolidMechanicsMPM::updateThermomechanicalStress( real64 const dt, ParticleM
     arrayView1d< real64 > const previous = sub.getField< fields::mpm::particleThermalPreviousTemperature >();
     arrayView1d< real64 > const reservoir = sub.getField< fields::mpm::particleThermalReservoirEnergy >();
     arrayView1d< real64 > const strainThermal = sub.getField< fields::mpm::particleThermalStrainIncrement >();
+    arrayView2d< real64 > const thermalExpansionStrain = sub.getField< fields::mpm::particleThermalExpansionStrain >();
     arrayView1d< real64 > const stretch = sub.getField< fields::mpm::particleThermalStretch >();
     arrayView1d< real64 const > const mass = sub.getField< fields::mpm::particleMass >();
     arrayView1d< real64 const > const referenceVolume = sub.getField< fields::mpm::particleReferenceVolume >();
@@ -142,8 +149,17 @@ void SolidMechanicsMPM::updateThermomechanicalStress( real64 const dt, ParticleM
       thermo::EnergyState finalState;
       thermo::WorkIncrement work{};
       real64 residual = 0.0;
+      // Retain the last attempted trial state, including failed bracket probes.
+      real64 lastTrialTemperature = std::numeric_limits< real64 >::quiet_NaN();
+      real64 lastSpecificHeat = std::numeric_limits< real64 >::quiet_NaN();
+      real64 lastStateHeatCapacity = std::numeric_limits< real64 >::quiet_NaN();
+      real64 lastStressTrace = std::numeric_limits< real64 >::quiet_NaN();
       auto trial = [&]( real64 const t )
       {
+        lastTrialTemperature = t;
+        lastSpecificHeat = std::numeric_limits< real64 >::quiet_NaN();
+        lastStateHeatCapacity = std::numeric_limits< real64 >::quiet_NaN();
+        lastStressTrace = std::numeric_limits< real64 >::quiet_NaN();
         snapshot.restore();
         temperature[p] = t;
         strainThermal[p] = expansion*( t-initialTemperature );
@@ -156,15 +172,18 @@ void SolidMechanicsMPM::updateThermomechanicalStress( real64 const dt, ParticleM
         {
           auto wrapper = solid.createKernelUpdates();
           solidMechanicsMPMKernels::ParticleStateUpdateKernel::launch< serialPolicy >(
-            single.toViewConst(), 1, wrapper, dt, f, r, oldR, l, stress, strainThermal );
+            single.toViewConst(), 1, wrapper, dt, f, r, oldR, l, stress, strainThermal, m_timeScaleFactor );
         } );
         auto const newStress = unrotateStress( stress[p], r[p] );
         work = thermo::work( compliance, oldStress, newStress, strain, rho0, strainThermal[p] );
         real64 const retainedNew = retainedOld+( 1.0-material->plasticHeatFraction() )*work.plastic;
         finalState = thermo::state( compliance, newStress, rho0, expansion, retainedNew );
         residual = material->internalEnergy( t, finalState )-initialEnergy-work.total;
-        if( !std::isfinite( t ) || t < 0.0 || !( material->thermalSpecificHeat( t ) > 0.0 ) ||
-            !( material->stateHeatCapacity( t, finalState ) > 0.0 ) )
+        lastSpecificHeat = material->thermalSpecificHeat( t );
+        lastStateHeatCapacity = material->stateHeatCapacity( t, finalState );
+        lastStressTrace = newStress[0]+newStress[1]+newStress[2];
+        if( !std::isfinite( t ) || t < 0.0 || !( lastSpecificHeat > 0.0 ) ||
+            !( lastStateHeatCapacity > 0.0 ) )
           throw std::domain_error( "Inadmissible thermomechanical temperature/heat capacity" );
         return residual;
       };
@@ -197,7 +216,28 @@ void SolidMechanicsMPM::updateThermomechanicalStress( real64 const dt, ParticleM
       {
         snapshot.restore();
         temperature[p] = predictor;
-        GEOS_ERROR( "Thermomechanical update failed for material '" << name << "', particle local index " << p << ": " << error.what() );
+        std::ostringstream details;
+        details << std::setprecision( 17 )
+                << "; trialTemperature=" << lastTrialTemperature
+                << "; predictorTemperature=" << predictor
+                << "; previousTemperature=" << initialTemperature
+                << "; specificHeat=" << lastSpecificHeat
+                << "; effectiveHeatCapacity=" << lastStateHeatCapacity
+                << "; traceStress=" << lastStressTrace
+                << "; thermalExpansion=" << expansion
+                << "; density0=" << rho0
+                << "; mass=" << mass[p]
+                << "; referenceVolume=" << referenceVolume[p]
+                << "; initialSpecificEnergy=" << initialEnergy
+                << "; retainedSpecificEnergy=" << retainedOld
+                << "; workTotal=" << work.total
+                << "; workPlastic=" << work.plastic
+                << "; residual=" << residual
+                << "; dtNumerical=" << dt
+                << "; timeScaleFactor=" << m_timeScaleFactor
+                << "; mechanicalCoupling=" << settings.mechanicalCoupling;
+        GEOS_ERROR( "Thermomechanical update failed for material '" << name
+                    << "', particle local index " << p << ": " << error.what() << details.str() );
       }
       real64 const conductivity = material->thermalConductivity( finalTemperature );
       GEOS_ERROR_IF( !std::isfinite( conductivity ) || conductivity < 0.0 ||
@@ -210,10 +250,19 @@ void SolidMechanicsMPM::updateThermomechanicalStress( real64 const dt, ParticleM
       workHistory[p] += work.plastic;
       energy[p] = material->internalEnergy( finalTemperature, finalState );
       reservoir[p] += bath;
-      rate[p] = ( finalTemperature-initialTemperature )/dt;
+      rate[p] = mpmTimeScaling::physicalRate( finalTemperature-initialTemperature, dt, m_timeScaleFactor );
       capacity[p] = material->stateHeatCapacity( finalTemperature, finalState );
       real64 const consumedTemperature = settings.mechanicalCoupling == "Lagged" ? predictor : finalTemperature;
       strainThermal[p] = expansion*( consumedTemperature-initialTemperature );
+      // Commit only the accepted thermal strain increment, not intermediate
+      // coupled temperature trials. This matches the mechanical stress
+      // update and the accumulated thermal stretch. XX/YY/ZZ include the
+      // circumferential component in axisymmetry; shear remains zero for
+      // the currently supported isotropic thermal expansion law.
+      for( integer component = 0; component < 3; ++component )
+      {
+        thermalExpansionStrain[p][component] += strainThermal[p];
+      }
       stretch[p] *= std::exp( strainThermal[p] );
       previous[p] = consumedTemperature;
       mechanicalWork += mass[p]*work.total;
@@ -224,7 +273,8 @@ void SolidMechanicsMPM::updateThermomechanicalStress( real64 const dt, ParticleM
     }
     // Mark touched host arrays before downstream device mechanics consume them.
     for( char const * key : { "particleStress", "particleTemperature", "particleTemperatureRate", "particleHeatCapacity",
-                             "particleInternalEnergy", "particleThermalStrainIncrement", "particleThermalStretch" } )
+                             "particleInternalEnergy", "particleThermalStrainIncrement", "particleThermalStretch",
+                             "particleThermalExpansionStrain" } )
       sub.getWrapperBase( key ).move( parallelDeviceMemorySpace, true );
     model.forWrappers( []( WrapperBase & wrapper )
     { if( wrapper.numArrayDims() > 0 ) wrapper.move( parallelDeviceMemorySpace, true ); } );

@@ -33,11 +33,10 @@
 #include "events/mpmEvents/BodyForceUpdateMPMEvent.hpp"
 #include "events/mpmEvents/DeformationUpdateMPMEvent.hpp"
 #include "events/mpmEvents/BoreholePressureMPMEvent.hpp"
+#include "events/mpmEvents/RigidBodyMPMEvent.hpp"
 #include "events/mpmEvents/ConfiningPressureMPMEvent.hpp"
 #include "events/mpmEvents/TemperatureProfileMPMEvent.hpp"
 #include "events/mpmEvents/ReferenceCohesiveZonesMPMEvent.hpp"
 #include "events/mpmEvents/TransformParticlesMPMEvent.hpp"
 #include "events/mpmEvents/UpdateSurfacesMPMEvent.hpp"
-#include "events/mpmEvents/RigidBodyMPMEvent.hpp"
-
 #endif /* GEOSX_MPMEVENTS_HPP_ */

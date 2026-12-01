@@ -19,6 +19,18 @@ void require( bool const ok, std::string const & message )
 void near( double const a, double const b, double const tolerance, std::string const & message )
 { require( std::abs( a-b ) <= tolerance, message ); }
 
+void testShapeWeightRoundoffPolicy()
+{
+  double const tolerance = shapeWeightRoundoffTolerance( 1.0 );
+  require( tolerance > 0.0 && tolerance < 1.0e-12, "Shape-weight roundoff tolerance remains microscopic" );
+  require( -tolerance*0.5 >= -shapeWeightRoundoffTolerance( 1.0 ),
+           "Sub-ULP-weight corrections are eligible for zeroing" );
+  require( -1.0e-4 < -shapeWeightRoundoffTolerance( 1.0 ),
+           "Materially negative weights must still be rejected" );
+  near( shapeWeightRoundoffTolerance( 2.0 ), 2.0*tolerance, 0.0,
+        "Roundoff tolerance scales with coalesced support" );
+}
+
 void testCaloricPolicies()
 {
   geos::constitutive::ConstantThermalLaw law;
@@ -197,6 +209,24 @@ void testSlabResistance()
   near( hotBathPower, 200.0/( 1.0+resistance ), 0.02, "Two-material slab analytical series resistance" );
 }
 
+void testConvection()
+{
+  // With h A = 5 W/K, T=400 K, T_inf=300 K the surface loses 500 W.
+  near( convectionPower( 10.0, 0.5, 400.0, 300.0 ), -500.0, 1e-12, "Newton cooling" );
+  near( convectionPower( 10.0, 0.5, 200.0, 300.0 ), 500.0, 1e-12, "Newton heating" );
+  near( convectionPower( 0.0, 0.5, 400.0, 300.0 ), 0.0, 1e-12, "zero coefficient" );
+  near( convectionPower( 10.0, 0.0, 400.0, 300.0 ), 0.0, 1e-12, "zero exposed area" );
+  near( convectionExplicitLimit( 10.0, 0.5, 2.0, 100.0, 0.5 ), 20.0, 1e-12,
+        "lumped convection thermal time step" );
+  // An explicit step at the stability limit cannot cross the bath temperature.
+  double t = 400.0;
+  for( int i=0; i<20; ++i )
+  {
+    t += 20.0*convectionPower( 10.0, 0.5, t, 300.0 )/( 2.0*100.0 );
+    require( t >= 300.0-1e-12 && t <= 400.0+1e-12, "Convection cooling is monotonic" );
+  }
+}
+
 void testRandomGraphs()
 {
   std::mt19937 generator( 1729 );
@@ -231,8 +261,9 @@ int main()
 {
   try
   {
+    testShapeWeightRoundoffPolicy();
     testCaloricPolicies(); testBinaryContact(); testMultifieldAndReservoir();
-    testCapacityWeightedTransfer(); testAreas(); testRandomGraphs(); testBulkConduction(); testSlabResistance();
+    testCapacityWeightedTransfer(); testAreas(); testConvection(); testRandomGraphs(); testBulkConduction(); testSlabResistance();
     std::cout << "MPM thermal numerical checks passed: " << checks << '\n';
   }
   catch( std::exception const & error ) { std::cerr << error.what() << '\n'; return 1; }

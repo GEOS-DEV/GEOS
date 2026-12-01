@@ -45,13 +45,13 @@ set( events_headers
      mpmEvents/BodyForceUpdateMPMEvent.hpp
      mpmEvents/DeformationUpdateMPMEvent.hpp
      mpmEvents/BoreholePressureMPMEvent.hpp
+     mpmEvents/RigidBodyMPMEvent.hpp
      mpmEvents/ConfiningPressureMPMEvent.hpp
      mpmEvents/ReferenceCohesiveZonesMPMEvent.hpp
      mpmEvents/ResetDeformationGradientMPMEvent.hpp
      mpmEvents/TemperatureProfileMPMEvent.hpp
      mpmEvents/TransformParticlesMPMEvent.hpp
      mpmEvents/UpdateSurfacesMPMEvent.hpp
-     mpmEvents/RigidBodyMPMEvent.hpp
    )
 
 #
@@ -80,13 +80,13 @@ set( events_sources
      mpmEvents/BodyForceUpdateMPMEvent.cpp
      mpmEvents/DeformationUpdateMPMEvent.cpp
      mpmEvents/BoreholePressureMPMEvent.cpp
+     mpmEvents/RigidBodyMPMEvent.cpp
      mpmEvents/ConfiningPressureMPMEvent.cpp
      mpmEvents/ReferenceCohesiveZonesMPMEvent.cpp
      mpmEvents/ResetDeformationGradientMPMEvent.cpp
      mpmEvents/TemperatureProfileMPMEvent.cpp
      mpmEvents/TransformParticlesMPMEvent.cpp
      mpmEvents/UpdateSurfacesMPMEvent.cpp
-     mpmEvents/RigidBodyMPMEvent.cpp
    )
 
 set( dependencyList ${parallelDeps} functions )

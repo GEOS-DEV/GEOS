@@ -28,7 +28,7 @@ namespace geos
 /**
  * @class ConfiningPressureMPMEvent
  *
- * This class implements a virtual fluid boundary condition for a region in the X-Y plane defined by a borehole radius.
+ * This class supports background-stress confinement or tagged surface-follower pressure ramps.
  */
 class ConfiningPressureMPMEvent : public MPMEventBase
 {
@@ -53,17 +53,25 @@ public:
   {
     static constexpr char const * confiningPressureBoxMinString() { return "confiningPressureBoxMin"; }
     static constexpr char const * confiningPressureBoxMaxString() { return "confiningPressureBoxMax"; }
+    static constexpr char const * confiningPressureSphereRadiusString() { return "confiningPressureSphereRadius"; }
+    static constexpr char const * uniformPressureString() { return "uniformPressure"; }
     static constexpr char const * startPressureString() { return "startPressure"; }
     static constexpr char const * endPressureString() { return "endPressure"; }
     static constexpr char const * interpTypeString() { return "interpType"; }
+    static constexpr char const * applicationModeString() { return "applicationMode"; }
+    static constexpr char const * surfaceTagString() { return "surfaceTag"; }
   } ConfiningPressureMPMEventViewKeys;
   /// @endcond
 
   array1d< real64 > getConfiningPressureBoxMin() const { return m_confiningPressureBoxMin; }
   array1d< real64 > getConfiningPressureBoxMax() const { return m_confiningPressureBoxMax; }
+  real64 getConfiningPressureSphereRadius() const { return m_confiningPressureSphereRadius; }
+  int getUniformPressure() const { return m_uniformPressure; }
   real64 getStartPressure() const { return m_startPressure; }
   real64 getEndPressure() const { return m_endPressure; }
   int getInterpType() const { return m_interpType; }
+  string const & getApplicationMode() const { return m_applicationMode; }
+  integer getSurfaceTag() const { return m_surfaceTag; }
 
 protected:
   virtual void postInputInitialization() override final;
@@ -71,9 +79,13 @@ protected:
   // Event variables
   array1d< real64 > m_confiningPressureBoxMin;
   array1d< real64 > m_confiningPressureBoxMax;
+  real64 m_confiningPressureSphereRadius;
+  int m_uniformPressure;
   real64 m_startPressure;
   real64 m_endPressure;
   int m_interpType;
+  string m_applicationMode;
+  integer m_surfaceTag;
 
 };
 

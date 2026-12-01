@@ -94,6 +94,8 @@ MPMThermalSettings::MPMThermalSettings( string const & name, Group * parent ): G
   registerWrapper( "enabled", &enabled ).setInputFlag( InputFlags::OPTIONAL ).setApplyDefaultValue( 0 );
   registerWrapper( "defaultContactMode", &defaultContactMode ).setInputFlag( InputFlags::OPTIONAL ).setApplyDefaultValue( defaultContactMode );
   registerWrapper( "defaultContactResistance", &defaultContactResistance ).setInputFlag( InputFlags::OPTIONAL ).setApplyDefaultValue( 0.0 );
+  registerWrapper( "ambientTemperature", &ambientTemperature ).setInputFlag( InputFlags::OPTIONAL ).
+    setApplyDefaultValue( ambientTemperature ).setDescription( "Ambient fluid temperature [K] for per-particle convection." );
   registerWrapper( "gapTolerance", &gapTolerance ).setInputFlag( InputFlags::OPTIONAL ).setApplyDefaultValue( gapTolerance ).
     setDescription( "Maximum reconstructed gap for solid-contact heat transfer, as a fraction of minimum active cell size." );
   registerWrapper( "safetyFactor", &safetyFactor ).setInputFlag( InputFlags::OPTIONAL ).setApplyDefaultValue( safetyFactor );
@@ -137,6 +139,7 @@ void MPMThermalSettings::postInputInitialization()
   GEOS_ERROR_IF( ( enabled != 0 && enabled != 1 ) || !validMode( defaultContactMode ) ||
                  !std::isfinite( defaultContactResistance ) || defaultContactResistance < 0.0 ||
                  !std::isfinite( gapTolerance ) || gapTolerance < 0.0 ||
+                 !std::isfinite( ambientTemperature ) || ambientTemperature < 0.0 ||
                  !std::isfinite( safetyFactor ) || !( safetyFactor > 0.0 && safetyFactor < 1.0 ) ||
                  !std::isfinite( minimumCapacityFraction ) || !( minimumCapacityFraction > 0.0 && minimumCapacityFraction < 1.0 ) ||
                  maxSubsteps < 1 || areaQuadrature < 2 ||

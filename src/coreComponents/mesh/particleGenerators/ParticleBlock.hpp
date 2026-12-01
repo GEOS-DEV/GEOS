@@ -135,8 +135,8 @@ public:
   { return m_particleColor; }
 
   /**
-   * @brief Set the list of particle rigid-body colors.
-   * @param particleColor The input list of rigid-body colors.
+   * @brief Set the list of particle color labels.
+   * @param particleColor The input list of particle color labels.
    */
   void setParticleColor( array1d< int > const particleColor )
   { m_particleColor = particleColor; }
@@ -211,18 +211,36 @@ public:
   void setParticleVolume( array1d< real64 > const particleVolume )
   { m_particleVolume = particleVolume; }
 
-  array3d< real64 > getParticleRVectors() const override
-  { return m_particleRVectors; }
+  array3d< real64 > getParticleGeometryCurrent() const override
+  { return m_particleGeometryCurrent; }
 
   /**
    * @brief Set the list of particle r-vectors in this subregion.
-   * @param particleRVectors The input list of r-vectors
+   * @param particleGeometryCurrent The input list of r-vectors
    */
-  void setParticleRVectors( array3d< real64 > const particleRVectors )
-  { m_particleRVectors = particleRVectors; }
+  void setParticleGeometryCurrent( array3d< real64 > const particleGeometryCurrent )
+  { m_particleGeometryCurrent = particleGeometryCurrent; }
 
-  bool hasRVectors() const override
-  { return m_hasRVectors; }
+
+  array2d< real64 > getParticleReferenceSurfaceAreaVector() const override
+  { return m_particleReferenceSurfaceAreaVector; }
+  void setParticleReferenceSurfaceAreaVector( array2d< real64 > const value )
+  { m_particleReferenceSurfaceAreaVector = value; }
+
+  array2d< real64 > getParticleSurfaceAreaVector() const override
+  { return m_particleSurfaceAreaVector; }
+  void setParticleSurfaceAreaVector( array2d< real64 > const value )
+  { m_particleSurfaceAreaVector = value; }
+
+  array1d< real64 > getParticleConvectionCoefficient() const override
+  { return m_particleConvectionCoefficient; }
+  void setParticleConvectionCoefficient( array1d< real64 > const value )
+  { m_particleConvectionCoefficient = value; }
+
+  array1d< integer > getParticleSurfacePressureTag() const override
+  { return m_particleSurfacePressureTag; }
+  void setParticleSurfacePressureTag( array1d< integer > const value )
+  { m_particleSurfacePressureTag = value; }
 
   array2d< real64 > getParticleSurfaceNormal() const override
   { return m_particleSurfaceNormal; }
@@ -309,7 +327,7 @@ private:
   /// Member level field for the particle contact group.
   array1d< int > m_particleGroup;
 
-  /// Member level field for the rigid-body color.
+  /// Member level field for the particle color label.
   array1d< int > m_particleColor;
 
   /// Member level field for the particle surface flag.
@@ -346,12 +364,17 @@ private:
   ParticleType m_particleType;
 
   /// Bool flag for whether particles in this block have r-vectors defining its domain
-  bool m_hasRVectors;
 
   /// R-vectors
-  array3d< real64 > m_particleRVectors;
+  array3d< real64 > m_particleGeometryCurrent;
 
   /// Member level field for the particle surface normal.
+  // Surface measure is an oriented area, not a scalar times a possibly
+  // non-unit evolving normal. Both fields follow particle migration/restart.
+  array2d< real64 > m_particleReferenceSurfaceAreaVector;
+  array2d< real64 > m_particleSurfaceAreaVector;
+  array1d< real64 > m_particleConvectionCoefficient;
+  array1d< integer > m_particleSurfacePressureTag;
   array2d< real64 > m_particleSurfaceNormal;
 
   /// Member level field for the particle surface position.

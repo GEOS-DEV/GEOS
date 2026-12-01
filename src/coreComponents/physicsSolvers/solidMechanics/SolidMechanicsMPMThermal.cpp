@@ -54,6 +54,8 @@ struct ThermalParticle
   real64 volume;
   real64 specificHeat = 0.0;
   real64 conductivity = 0.0;
+  real64 convectionCoefficient = 0.0;
+  real64 surfaceArea = 0.0;
   bool bspline = false;
   mpmThermal::Vector center;
   mpmThermal::Vector normal;
@@ -77,6 +79,7 @@ void moveParticleThermalData( ParticleSubRegion & sub )
   stdVector< string > const names = {
     "particleRank", "particleDeleteFlag", "particleID", "particleGroup", "particleColor",
     "particleCenter", "particleVolume", "particleTemperature", "particleTemperatureRate",
+    "particleSurfaceAreaVector", "particleConvectionCoefficient",
     "particleMass", "particleHeatCapacity", "particleSurfaceNormal", "particleSurfacePosition",
     "particleInternalEnergy", "particleRetainedPlasticEnergy", "particlePlasticWork", "particleThermalIsothermal",
     "particleReferenceVolume", "particleStress", "particleRotation", "particleThermalMaterialIndex", "particleThermalInitialized",
@@ -130,13 +133,20 @@ void SolidMechanicsMPM::registerThermalGridFields( NodeManager & nodes )
  * or large contact graphs in a mechanical device kernel. Only owned particles
  * scatter. Additive data reduce ghost->owner; solved increments replace ghosts.
  */
-void SolidMechanicsMPM::advanceThermalState( real64 const time, real64 const dt,
+void SolidMechanicsMPM::advanceThermalState( real64 const numericalTime, real64 const numericalDt,
                                            DomainPartition & domain, ParticleManager & particles,
                                            NodeManager & nodes, MeshLevel & mesh )
 {
   if( !thermalEnabled() ) return;
   GEOS_MARK_FUNCTION;
-  GEOS_ERROR_IF( !( dt > 0.0 ) || !std::isfinite( dt ), "Thermal transport requires a finite positive time step." );
+  // Integrate the unmodified physical thermal laws over the represented
+  // physical interval. This is equivalent to scaling conductivity, h and
+  // prescribed power by timeScaleFactor, but avoids altering material state.
+  real64 const time = mpmTimeScaling::physicalTime( numericalTime, m_timeScaleFactor );
+  real64 const dt = mpmTimeScaling::physicalStep( numericalDt, m_timeScaleFactor );
+  GEOS_ERROR_IF( !( dt > 0.0 ) || !std::isfinite( dt ) || !std::isfinite( time ) ||
+                 !std::isfinite( time+dt ),
+                 "Time-scaled thermal interval must be finite and positive; reduce timeScaleFactor or step." );
   parallelDeviceSync();
   MPMThermalSettings & settings = getGroup< MPMThermalSettings >( "Thermal" );
   // Old checkpoints carry a caloric energy plus an unrelated work ledger. Those
@@ -253,6 +263,8 @@ void SolidMechanicsMPM::advanceThermalState( real64 const time, real64 const dt,
     // this subregion callback returns, throughout the thermal substeps.
     arrayView1d< real64 const > const mass = sub.getField< fields::mpm::particleMass >();
     auto const volume = sub.getParticleVolume();
+    auto const surfaceAreaVector = sub.getParticleSurfaceAreaVector();
+    auto const convectionCoefficient = sub.getParticleConvectionCoefficient();
     arrayView1d< real64 > const heatCapacity = sub.getField< fields::mpm::particleHeatCapacity >();
     arrayView1d< real64 > const energy = sub.getField< fields::mpm::particleInternalEnergy >();
     arrayView1d< real64 const > const retained = sub.getField< fields::mpm::particleRetainedPlasticEnergy >();
@@ -330,6 +342,13 @@ void SolidMechanicsMPM::advanceThermalState( real64 const time, real64 const dt,
       q.initialTemperature = previousTemperature[p]; q.alpha = alpha.size() > 0 ? alpha[p] : 0.0;
       GEOS_ERROR_IF( !std::isfinite( q.alpha ), "Thermal expansion coefficient must be finite." );
       q.mass = mass[p]; q.volume = volume[p];
+      q.convectionCoefficient = convectionCoefficient[p];
+      q.surfaceArea = std::sqrt( surfaceAreaVector[p][0]*surfaceAreaVector[p][0] +
+                                 surfaceAreaVector[p][1]*surfaceAreaVector[p][1] +
+                                 surfaceAreaVector[p][2]*surfaceAreaVector[p][2] );
+      GEOS_ERROR_IF( !std::isfinite( q.convectionCoefficient ) || q.convectionCoefficient < 0.0 ||
+                     !std::isfinite( q.surfaceArea ) || q.surfaceArea < 0.0,
+                     "Invalid convection coefficient or particle surface area." );
       q.bspline = sub.getParticleType() == ParticleType::SinglePointBSpline;
       real64 const initialCapacity = thermal->stateHeatCapacity( t[p], storedState );
       GEOS_ERROR_IF( !finiteTemperature( t[p] ) || !std::isfinite( initialCapacity ) || !( initialCapacity > 0.0 ),
@@ -342,10 +361,42 @@ void SolidMechanicsMPM::advanceThermalState( real64 const time, real64 const dt,
         GEOS_ERROR_IF( it == m_rigidBodyColors.end(), "Unknown rigid-body color in thermal mapping." );
         body = static_cast< integer >( it-m_rigidBodyColors.begin() );
       }
+      // The mapped Q1/CPDI/CPTI weights should be nonnegative. Floating-point
+      // partition-of-unity corrections can produce a tiny negative residual at
+      // an exactly zero-weight vertex, particularly close to the radial axis.
+      // Do not confuse this with an inverted/distorted integration domain.
+      real64 weightAbsSum = 0.0, weightSum = 0.0;
       for( localIndex j = 0; j < countsStorage[pp]; ++j )
       {
-        real64 const w = weightStorage[pp][j];
-        GEOS_ERROR_IF( !std::isfinite( w ) || w < 0.0, "Thermal mapping requires nonnegative finite shape values." );
+        real64 const raw = weightStorage[pp][j];
+        GEOS_ERROR_IF( !std::isfinite( raw ),
+                       "Nonfinite thermal mapping weight for material '" << materialName
+                       << "', particle ID " << ids[p] << ", local index " << p
+                       << ", map entry " << j << ", center=(" << center[p][0]
+                       << "," << center[p][1] << "," << center[p][2] << ")." );
+        weightAbsSum += std::abs( raw );
+        weightSum += raw;
+      }
+      GEOS_ERROR_IF( !std::isfinite( weightAbsSum ) || !std::isfinite( weightSum ) || !( weightSum > 0.0 ),
+                     "Invalid thermal mapping weight sum for material '" << materialName
+                     << "', particle ID " << ids[p] << ", local index " << p
+                     << ": sum=" << weightSum << ", absoluteSum=" << weightAbsSum << "." );
+      real64 const roundoffTolerance = mpmThermal::shapeWeightRoundoffTolerance( weightAbsSum );
+      for( localIndex j = 0; j < countsStorage[pp]; ++j )
+      {
+        real64 const raw = weightStorage[pp][j];
+        GEOS_ERROR_IF( raw < -roundoffTolerance,
+                       "Significant negative thermal mapping weight for material '" << materialName
+                       << "', particle ID " << ids[p] << ", local index " << p
+                       << ", map entry " << j << ", particle type " << static_cast< integer >( sub.getParticleType() )
+                       << ", axisymmetric=" << m_axisymmetric << ", center=(" << center[p][0]
+                       << "," << center[p][1] << "," << center[p][2] << ")"
+                       << ", weight=" << raw << ", tolerance=" << roundoffTolerance
+                       << ", sum=" << weightSum << ", absoluteSum=" << weightAbsSum
+                       << ". Inspect particle deformation, radial support, and CPDI/CPTI integration-domain projection." );
+        // Remove roundoff-sized negative nodal capacities. The later
+        // support normalization retains sum(N)=1 and sum(grad N)=0.
+        real64 const w = std::max( 0.0, raw );
         integer const f = m_rigidBodyMode == 1 ? body : fieldStorage[pp][j];
         localIndex const node = mapStorage[pp][j];
         GEOS_ERROR_IF( node < 0 || node >= nodeCount || f < 0 || f >= fieldCount,
@@ -532,11 +583,21 @@ void SolidMechanicsMPM::advanceThermalState( real64 const time, real64 const dt,
         *q.reservoir += heat; reservoirEnergy += q.mass*heat;
         *q.temperature = target[p]; *q.energy = u;
       }
+      // Newton cooling/heating. Positive power enters the particle.
+      // The reference area has already been pushed forward by cof(F) in
+      // particleKinematicUpdate, so this is the current physical area.
+      real64 const convectionConductance = q.convectionCoefficient*q.surfaceArea;
+      power[p] += mpmThermal::convectionPower( q.convectionCoefficient, q.surfaceArea,
+                                               *q.temperature, settings.ambientTemperature );
       q.specificHeat = q.material->stateHeatCapacity( *q.temperature, q.mechanicalState );
       q.conductivity = q.material->thermalConductivity( *q.temperature );
       GEOS_ERROR_IF( !finiteTemperature( *q.temperature ) || !std::isfinite( q.specificHeat ) || !( q.specificHeat > 0.0 ) ||
                      !std::isfinite( q.conductivity ) || q.conductivity < 0.0 || !std::isfinite( power[p] ),
                      "Thermal properties left their admissible temperature range." );
+      if( convectionConductance > 0.0 && thermostat[p] < 0 )
+        localSourceLimit = std::min( localSourceLimit,
+          mpmThermal::convectionExplicitLimit( q.convectionCoefficient, q.surfaceArea,
+                                             q.mass, q.specificHeat, settings.safetyFactor ) );
       if( power[p] < 0.0 && thermostat[p] < 0 )
       {
         GEOS_ERROR_IF( !( *q.temperature > 0.0 ), "A heat sink cannot remove energy below zero absolute temperature." );
@@ -589,7 +650,9 @@ void SolidMechanicsMPM::advanceThermalState( real64 const time, real64 const dt,
       for( localIndex s = 0; s < slots; ++s ) if( capacity[node][s] > 0.0 && bound[node][s] > 0.0 )
         localLimit = std::min( localLimit, settings.safetyFactor*2.0*capacity[node][s]/bound[node][s] );
     real64 const stable = MpiWrapper::min( localLimit );
-    settings.suggestedTimeStep = std::min( settings.suggestedTimeStep, stable );
+    // Convert the PHYSICAL stability bound back to numerical scheduler time.
+    settings.suggestedTimeStep = std::min( settings.suggestedTimeStep,
+                                               mpmTimeScaling::solverStepLimit( stable, m_timeScaleFactor ) );
     real64 subDt = std::min( dt-elapsed, stable );
     real64 const nextEvent = settings.nextConditionTime( currentTime );
     if( nextEvent < time+dt ) subDt = std::min( subDt, nextEvent-currentTime );
@@ -652,7 +715,7 @@ void SolidMechanicsMPM::advanceThermalState( real64 const time, real64 const dt,
     GEOS_ERROR_IF( !std::isfinite( *q.heatCapacity ) || !( *q.heatCapacity > 0.0 ) ||
                    !std::isfinite( conductivity ) || conductivity < 0.0,
                    "Final thermal state is outside the material's admissible property range." );
-    *q.temperatureRate = ( *q.temperature-q.initialTemperature )/dt;
+    *q.temperatureRate = mpmTimeScaling::physicalRate( *q.temperature-q.initialTemperature, numericalDt, m_timeScaleFactor );
     *q.strain = q.alpha*( *q.temperature-q.initialTemperature );
     // Mechanics consumes the COMPLETE increment, including locally generated
     // plastic heat. It owns committing previousTemperature and thermal stretch.

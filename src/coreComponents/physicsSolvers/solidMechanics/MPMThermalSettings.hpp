@@ -68,6 +68,9 @@ public:
   string defaultContactMode = "Resistance";
   real64 defaultContactResistance = 0.0;
   real64 gapTolerance = 1.0e-6;
+  // Far-field fluid temperature [K]. Per-particle h [power/(area*K)]
+  // is imported from the particle file; h=0 disables convection locally.
+  real64 ambientTemperature = 293.15;
   real64 safetyFactor = 0.45;
   integer maxSubsteps = 10000;
   integer areaQuadrature = 12;

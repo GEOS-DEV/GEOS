@@ -13,4 +13,3 @@ pfw = make_collinear_chain_case(
     "threeField_collinearExplicitSurfaces",
     use_surface_positions=True,
 )
-

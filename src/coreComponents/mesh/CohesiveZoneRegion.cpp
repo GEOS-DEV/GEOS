@@ -37,25 +37,25 @@ CohesiveZoneRegion::CohesiveZoneRegion( string const & name, Group * const paren
     setInputFlag( InputFlags::FALSE ).
     setPlotLevel( PlotLevel::NOPLOT ).
     setRestartFlags( RestartFlags::WRITE_AND_READ ).
-    setDescription( "Maximum cohesive normal displacement for each cohesive field pair" );
+    setDescription( "Max cohesive normal displacement for each cohesive grid node" );
 
   registerWrapper( viewKeyStruct::maxTangentialDisplacementString(), &m_maxTangentialDisplacement ).
     setInputFlag( InputFlags::FALSE ).
     setPlotLevel( PlotLevel::NOPLOT ).
     setRestartFlags( RestartFlags::WRITE_AND_READ ).
-    setDescription( "Maximum cohesive tangential displacement for each cohesive field pair" );
+    setDescription( "Max cohesive tangential displacement for each cohesive grid node" );
 
   registerWrapper( viewKeyStruct::damageString(), &m_damage ).
     setInputFlag( InputFlags::FALSE ).
     setPlotLevel( PlotLevel::NOPLOT ).
     setRestartFlags( RestartFlags::WRITE_AND_READ ).
-    setDescription( "Damage for each cohesive field pair" );
+    setDescription( "Cohesive grid node damages" );
   
   registerWrapper( viewKeyStruct::temperatureString(), &m_temperature ).
     setInputFlag( InputFlags::FALSE ).
     setPlotLevel( PlotLevel::NOPLOT ).
     setRestartFlags( RestartFlags::WRITE_AND_READ ).
-    setDescription( "Temperature for each cohesive field pair" );
+    setDescription( "Cohesive grid node temperatures" );
 }
 
 CohesiveZoneRegion::~CohesiveZoneRegion()

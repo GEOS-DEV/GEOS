@@ -11,6 +11,7 @@
 
 set( solidMechanicsMPM_tests
      testMPMThermal.cpp
+     testMPMTimeScaling.cpp
      testMPMThermomechanics.cpp
      testProjectedGaussSeidelContact.cpp
      testCohesiveZonePairDebug.cpp

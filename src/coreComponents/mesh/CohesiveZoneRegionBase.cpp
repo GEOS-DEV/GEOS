@@ -32,9 +32,8 @@ CohesiveZoneRegionBase::CohesiveZoneRegionBase( string const & name, Group * con
   m_normalsAndPositionsMethod( 0 ),
   m_czSurfaceDisplacementUpdate( 2 ),
   m_tag( 0 ),
-  m_fieldSlots(),
-  m_fieldSlotNode(),
-  m_fieldSlotVelocityField(),
+  m_fieldA( 0 ),
+  m_fieldB( 1 ),
   m_globalID(),
   m_referencePosition(),
   m_referencePartitioningSurfaceNormal(),
@@ -58,6 +57,12 @@ CohesiveZoneRegionBase::CohesiveZoneRegionBase( string const & name, Group * con
     setInputFlag( InputFlags::REQUIRED).
     setRestartFlags( RestartFlags::WRITE_AND_READ ).
     setDescription( "Name of cohesive region constitutive model");
+
+  registerWrapper( "useParticleSurfaceAreas", &m_useParticleSurfaceAreas ).
+    setInputFlag( InputFlags::OPTIONAL ).setApplyDefaultValue( 0 ).
+    setRestartFlags( RestartFlags::WRITE_AND_READ ).
+    setDescription( "At this CZ activation event, map current particle area vectors by shape weights instead of integrating a nodal plane. "
+                    "Area is per side; particles require SurfaceArea input. Volume normalization is not applied." );
 
   registerWrapper( "czVolumeNormalization", &m_czVolumeNormalization ).
     setInputFlag( InputFlags::OPTIONAL ).
@@ -88,64 +93,51 @@ CohesiveZoneRegionBase::CohesiveZoneRegionBase( string const & name, Group * con
     setRestartFlags( RestartFlags::WRITE_AND_READ ).
     setDescription( "Tag ID");
 
-  registerWrapper( viewKeyStruct::fieldSlotsString(), &m_fieldSlots ).
+  registerWrapper( "fieldA", &m_fieldA ).
     setInputFlag( InputFlags::FALSE ).
-    setPlotLevel( PlotLevel::NOPLOT ).
+    setApplyDefaultValue( m_fieldA ).
     setRestartFlags( RestartFlags::WRITE_AND_READ ).
-    setDescription( "Compact field-slot indices on the two sides of each cohesive pair" ).
-    reference().resizeDimension< 1 >( 2 );
+    setDescription( "Index of field A");
 
-  registerWrapper( viewKeyStruct::fieldSlotNodeString(), &m_fieldSlotNode ).
+  registerWrapper( "fieldB", &m_fieldB ).
     setInputFlag( InputFlags::FALSE ).
-    setPlotLevel( PlotLevel::NOPLOT ).
+    setApplyDefaultValue( m_fieldB ).
     setRestartFlags( RestartFlags::WRITE_AND_READ ).
-    setSizedFromParent( 0 ).
-    setDescription( "Compact physical-node index for each cohesive field slot" );
+    setDescription( "Index of field B");
 
-  registerWrapper( viewKeyStruct::fieldSlotVelocityFieldString(), &m_fieldSlotVelocityField ).
+ registerWrapper( viewKeyStruct::globalIDString(), &m_globalID ).
     setInputFlag( InputFlags::FALSE ).
     setPlotLevel( PlotLevel::NOPLOT ).
     setRestartFlags( RestartFlags::WRITE_AND_READ ).
-    setSizedFromParent( 0 ).
-    setDescription( "Global velocity-field index for each compact cohesive field slot" );
-
-  registerWrapper( viewKeyStruct::globalIDString(), &m_globalID ).
-    setInputFlag( InputFlags::FALSE ).
-    setPlotLevel( PlotLevel::NOPLOT ).
-    setRestartFlags( RestartFlags::WRITE_AND_READ ).
-    setSizedFromParent( 0 ).
-    setDescription( "Sorted global IDs of unique physical cohesive nodes" );
+    setDescription( "Array of the global indices for cohesive grid nodes" );
 
   registerWrapper( viewKeyStruct::referencePositionString(), &m_referencePosition ).
     setInputFlag( InputFlags::FALSE ).
     setPlotLevel( PlotLevel::NOPLOT ).
     setRestartFlags( RestartFlags::WRITE_AND_READ ).
-    setSizedFromParent( 0 ).
-    setDescription( "Reference positions of unique physical cohesive nodes" ).
+    setDescription( "Reference cohesive grid node positions" ).
     reference().resizeDimension< 1 >( 3 );
 
   registerWrapper( viewKeyStruct::referencePartitioningSurfaceNormalString(), &m_referencePartitioningSurfaceNormal ).
     setInputFlag( InputFlags::FALSE ).
     setPlotLevel( PlotLevel::NOPLOT ).  
     setRestartFlags( RestartFlags::WRITE_AND_READ ).
-    setSizedFromParent( 0 ).
-    setDescription( "Reference partitioning surface normals of unique physical cohesive nodes" ).
+    setDescription( "Reference partitioning surface normal for cohesive grid nodes" ).
     reference().resizeDimension< 1 >( 3 );
 
   registerWrapper( viewKeyStruct::referenceSurfaceNormalString(), &m_referenceSurfaceNormal ).
     setInputFlag( InputFlags::FALSE ).
     setPlotLevel( PlotLevel::NOPLOT ).
     setRestartFlags( RestartFlags::WRITE_AND_READ ).
-    setSizedFromParent( 0 ).
-    setDescription( "Reference surface normal for each compact cohesive field slot" ).
-    reference().resizeDimension< 1 >( 3 );
+    setDescription( "Reference cohesive grid node surface normals" ).
+    reference().resizeDimension< 1, 2 >( 2, 3 );
 
   registerWrapper( viewKeyStruct::referenceAreaString(), &m_referenceArea ).
     setInputFlag( InputFlags::FALSE ).
     setPlotLevel( PlotLevel::NOPLOT ).
     setRestartFlags( RestartFlags::WRITE_AND_READ ).
-    setSizedFromParent( 0 ).
-    setDescription( "Reference area for each compact cohesive field slot" );
+    setDescription( "Reference cohesive grid node areas" ).
+    reference().resizeDimension< 1 >( 2 );
 }
 
 

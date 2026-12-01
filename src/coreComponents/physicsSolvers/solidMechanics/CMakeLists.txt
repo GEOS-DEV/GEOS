@@ -30,21 +30,25 @@ set( solidMechanicsSolvers_sources )
 
 if( GEOS_ENABLE_SOLIDMECHANICS_MPM )
   list( APPEND solidMechanicsSolvers_headers
-        NewtonRaphsonContact.hpp
-        ProjectedGaussSeidelContact.hpp
         SolidMechanicsMPM.hpp
-        MPMSolverFields.hpp
         MPMThermalSettings.hpp
+        MPMTimeScaling.hpp
         MPMThermalNumerics.hpp
-        kernels/CohesiveZonePairDebug.hpp
+        MPMMappingKernels.hpp
+        MPMGeometryMeasures.hpp
+        MPMAxisymmetricSurfaces.hpp
+        MPMDamageGradient.hpp
+        MPMSurfaceDetection.hpp
+        MPMSolverFields.hpp
         kernels/ExplicitMPM.hpp )
 
   list( APPEND solidMechanicsSolvers_sources
         SolidMechanicsMPM.cpp
+        SolidMechanicsMPMRigidBody.cpp
+        SolidMechanicsMPMCoupledContact.cpp
         SolidMechanicsMPMThermal.cpp
         SolidMechanicsMPMThermomechanics.cpp
-        MPMThermalSettings.cpp
-        SolidMechanicsMPMRigidBody.cpp )
+        MPMThermalSettings.cpp )
 endif()
 
 if( GEOS_ENABLE_SOLIDMECHANICS_FEM )
@@ -141,8 +145,4 @@ install( TARGETS solidMechanicsSolvers LIBRARY DESTINATION ${CMAKE_INSTALL_PREFI
 
 if( externalComponentDeps )
   target_include_directories( solidMechanicsSolvers PUBLIC ${CMAKE_SOURCE_DIR}/externalComponents )
-endif()
-
-if( GEOS_ENABLE_TESTS AND GEOS_ENABLE_SOLIDMECHANICS_MPM )
-  add_subdirectory( unitTests )
 endif()

@@ -13,4 +13,3 @@ pfw = make_shared_interface_case(
     velocities=((0.10, 0.0, 0.0), (0.05, 0.0, 0.0), (-0.10, 0.0, 0.0)),
     end_time=0.02,
 )
-

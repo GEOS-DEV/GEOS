@@ -17,6 +17,15 @@ namespace geos
 namespace mpmThermal
 {
 using Vector = std::array< double, 3 >;
+
+/** Only negatives consistent with accumulated interpolation roundoff may be
+ * zeroed before assembling the positive lumped thermal capacity. This does
+ * not license negative CPDI/CPTI weights caused by invalid domain geometry.
+ */
+inline double shapeWeightRoundoffTolerance( double const absoluteWeightSum )
+{
+  return 128.0 * std::numeric_limits< double >::epsilon() * std::max( 1.0, absoluteWeightSum );
+}
 inline double dot( Vector const & a, Vector const & b )
 { return a[0]*b[0] + a[1]*b[1] + a[2]*b[2]; }
 inline Vector cross( Vector const & a, Vector const & b )
@@ -27,6 +36,20 @@ inline bool normalize( Vector & n )
   if( !( length > 0.0 ) || !std::isfinite( length ) ) return false;
   for( double & x : n ) x /= length;
   return true;
+}
+
+/** Lumped convection from a material surface to an infinite fluid reservoir.
+ * Physical area is the norm of the spatial area vector.  h=0 or A=0
+ * yields an insulated particle. Positive power heats the solid.
+ */
+inline double convectionPower( double h, double area, double temperature, double ambient )
+{ return h*area*( ambient-temperature ); }
+
+inline double convectionExplicitLimit( double h, double area, double mass,
+                                       double heatCapacity, double safety )
+{
+  double const conductance = h*area;
+  return conductance > 0.0 ? safety*mass*heatCapacity/conductance : std::numeric_limits< double >::max();
 }
 
 struct FourierAssembly

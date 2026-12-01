@@ -37,6 +37,100 @@ namespace geos
 
 using namespace dataRepository;
 
+// Restored rigid-body contact and jamming diagnostics from the multifield lineage.
+real64 SolidMechanicsMPM::computeRigidBodyContactLengthScale() const
+{
+  real64 diagonalSquared = 0.0;
+  for( int direction = 0; direction < m_numDims; ++direction )
+  {
+    diagonalSquared += m_hEl[direction] * m_hEl[direction];
+  }
+  return LvArray::math::sqrt( diagonalSquared );
+}
+
+real64 SolidMechanicsMPM::computeRigidBodyJammingStress() const
+{
+  real64 endOfStepExtent[3] = {};
+  for( int direction = 0; direction < 3; ++direction )
+  {
+    endOfStepExtent[direction] =
+      LvArray::math::max( 0.0, m_domainExtent[direction] * m_domainIncrementalStretch[direction] );
+  }
+
+  auto const opposedFaceStress = [&]( int const direction )
+  {
+    real64 faceArea = 1.0;
+    for( int transverseDirection = 0; transverseDirection < 3; ++transverseDirection )
+    {
+      if( transverseDirection == direction )
+      {
+        continue;
+      }
+
+      // Native 2D measures use the prescribed physical thickness rather
+      // than the synthetic z dimension of the background mesh.
+      real64 const transverseExtent =
+        ( m_numDims == 2 && transverseDirection == 2 )
+        ? m_planeStrainThickness
+        : endOfStepExtent[transverseDirection];
+      if( transverseExtent <= 0.0 )
+      {
+        return 0.0;
+      }
+      faceArea *= transverseExtent;
+    }
+
+    if( faceArea <= 0.0 )
+    {
+      return 0.0;
+    }
+
+    real64 const opposedFaceReaction = LvArray::math::min(
+      LvArray::math::abs( m_globalFaceReactions[2 * direction] ),
+      LvArray::math::abs( m_globalFaceReactions[2 * direction + 1] ) );
+    return opposedFaceReaction / faceArea;
+  };
+
+  real64 jammingStress = 0.0;
+  bool foundCompressingDirection = false;
+
+  for( int direction = 0; direction < m_numDims; ++direction )
+  {
+    if( m_rigidBodyPeriodicDirections.size() == 3 &&
+        m_rigidBodyPeriodicDirections[direction] == 1 )
+    {
+      continue;
+    }
+
+    if( m_domainL[direction] >= -1.0e-16 )
+    {
+      continue;
+    }
+
+    foundCompressingDirection = true;
+    jammingStress = LvArray::math::max( jammingStress,
+                                        opposedFaceStress( direction ) );
+  }
+
+  // At an F-table plateau the current rate can be zero even though the packed
+  // state remains load bearing. In that case inspect all active dimensions.
+  if( !foundCompressingDirection )
+  {
+    for( int direction = 0; direction < m_numDims; ++direction )
+    {
+      if( m_rigidBodyPeriodicDirections.size() == 3 &&
+          m_rigidBodyPeriodicDirections[direction] == 1 )
+      {
+        continue;
+      }
+      jammingStress = LvArray::math::max( jammingStress,
+                                          opposedFaceStress( direction ) );
+    }
+  }
+
+  return jammingStress;
+}
+
 namespace
 {
 
@@ -858,7 +952,7 @@ void SolidMechanicsMPM::computeRigidBodyColorFieldMappings( DomainPartition & do
       arrayView2d< localIndex const > const mappedNodes = m_mappedNodes[subRegionIndex];
       arrayView1d< integer const > const particleColor = subRegion.getField< fields::mpm::particleColor >();
       arrayView1d< integer const > const particleSurfaceFlag = subRegion.getParticleSurfaceFlag();
-      int const mappedNodeCount = 8 * subRegion.numberOfVerticesPerParticle();
+      int const mappedNodeCount = subRegion.mappedNodeCapacity( m_numDims );
       SortedArrayView< localIndex const > const activeParticleIndices = subRegion.activeParticleIndices();
 
       for( localIndex pp = 0; pp < activeParticleIndices.size(); ++pp )
@@ -927,7 +1021,7 @@ void SolidMechanicsMPM::computeRigidBodyColorFieldMappings( DomainPartition & do
     arrayView2d< localIndex const > const mappedNodes = m_mappedNodes[overflowSubRegionIndex];
     arrayView1d< integer const > const particleColor = subRegion.getField< fields::mpm::particleColor >();
     arrayView1d< integer const > const particleSurfaceFlag = subRegion.getParticleSurfaceFlag();
-    int const mappedNodeCount = 8 * subRegion.numberOfVerticesPerParticle();
+    int const mappedNodeCount = subRegion.mappedNodeCapacity( m_numDims );
     SortedArrayView< localIndex const > const activeParticleIndices = subRegion.activeParticleIndices();
 
     for( localIndex pp = 0; pp < activeParticleIndices.size(); ++pp )
@@ -1034,7 +1128,7 @@ void SolidMechanicsMPM::computeRigidBodyColorFieldMappings( DomainPartition & do
     arrayView2d< localIndex const > const effectiveMappedNodes = m_effectiveMappedNodes[assignmentSubRegionIndex];
     arrayView1d< integer const > const particleColor = subRegion.getField< fields::mpm::particleColor >();
     arrayView1d< integer const > const particleSurfaceFlag = subRegion.getParticleSurfaceFlag();
-    int const mappedNodeCount = 8 * subRegion.numberOfVerticesPerParticle();
+    int const mappedNodeCount = subRegion.mappedNodeCapacity( m_numDims );
     SortedArrayView< localIndex const > const activeParticleIndices = subRegion.activeParticleIndices();
 
     for( localIndex pp = 0; pp < activeParticleIndices.size(); ++pp )
@@ -1509,7 +1603,7 @@ void SolidMechanicsMPM::rigidBodyParticleUpdate( real64 const time_n,
       fields::mpm::particleKineticEnergy::key(),
       fields::mpm::particleReferenceSurfaceNormal::key(),
       fields::mpm::particleReferenceSurfacePosition::key(),
-      fields::mpm::particleReferenceRVectors::key(),
+      particleGeometry::vectorsKey(),
       fields::mpm::particleDeformationGradient::key(),
       fields::mpm::particleVelocityGradient::key(),
       ParticleSubRegion::viewKeyStruct::particleCenterString(),
@@ -1517,7 +1611,7 @@ void SolidMechanicsMPM::rigidBodyParticleUpdate( real64 const time_n,
       ParticleSubRegion::viewKeyStruct::particleSurfaceFlagString(),
       ParticleSubRegion::viewKeyStruct::particleSurfaceNormalString(),
       ParticleSubRegion::viewKeyStruct::particleSurfacePositionString(),
-      ParticleSubRegion::viewKeyStruct::particleRVectorsString()
+      particleGeometry::currentKey()
     };
     for( string const & fieldName : rigidUpdateFields )
     {
@@ -1529,14 +1623,13 @@ void SolidMechanicsMPM::rigidBodyParticleUpdate( real64 const time_n,
     arrayView2d< real64 > const particleVelocity = subRegion.getParticleVelocity();
     arrayView2d< real64 > const particleSurfaceNormal = subRegion.getParticleSurfaceNormal();
     arrayView2d< real64 > const particleSurfacePosition = subRegion.getParticleSurfacePosition();
-    arrayView3d< real64 > const particleRVectors = subRegion.getParticleRVectors();
-    ParticleType const particleType = subRegion.getParticleType();
+    arrayView3d< real64 > const particleGeometryCurrent = subRegion.getParticleGeometryCurrent();
     arrayView2d< real64 > const particleReferenceSurfaceNormal =
       subRegion.getField< fields::mpm::particleReferenceSurfaceNormal >();
     arrayView2d< real64 > const particleReferenceSurfacePosition =
       subRegion.getField< fields::mpm::particleReferenceSurfacePosition >();
-    arrayView3d< real64 > const particleReferenceRVectors =
-      subRegion.getField< fields::mpm::particleReferenceRVectors >();
+    arrayView3d< real64 > const particleReferenceGeometry =
+      subRegion.getReference< array3d< real64 > >( particleGeometry::vectorsKey() );
     arrayView3d< real64 > const particleDeformationGradient =
       subRegion.getField< fields::mpm::particleDeformationGradient >();
     arrayView3d< real64 > const particleVelocityGradient =
@@ -1628,12 +1721,9 @@ void SolidMechanicsMPM::rigidBodyParticleUpdate( real64 const time_n,
       };
       rotateVector2D( particleSurfaceNormal[p] );
       rotateVector2D( particleSurfacePosition[p] );
-      if( particleType != ParticleType::SinglePoint )
+      for( localIndex a = 0; a < particleGeometryCurrent.size( 1 ); ++a )
       {
-        for( int a = 0; a < 3; ++a )
-        {
-          rotateVector2D( particleRVectors[p][a] );
-        }
+        rotateVector2D( particleGeometryCurrent[p][a] );
       }
 
       for( int i = 0; i < 3; ++i )
@@ -1641,11 +1731,12 @@ void SolidMechanicsMPM::rigidBodyParticleUpdate( real64 const time_n,
         particleReferenceSurfaceNormal[p][i] = particleSurfaceNormal[p][i];
         particleReferenceSurfacePosition[p][i] = particleSurfacePosition[p][i];
       }
-      for( int a = 0; a < 3; ++a )
+      // Re-reference unified particle geometry after the rigid transform.
+      for( localIndex a = 0; a < particleGeometryCurrent.size( 1 ); ++a )
       {
-        for( int i = 0; i < 3; ++i )
+        for( localIndex i = 0; i < particleGeometryCurrent.size( 2 ); ++i )
         {
-          particleReferenceRVectors[p][a][i] = particleRVectors[p][a][i];
+          particleReferenceGeometry[p][a][i] = particleGeometryCurrent[p][a][i];
         }
       }
       for( int i = 0; i < 3; ++i )

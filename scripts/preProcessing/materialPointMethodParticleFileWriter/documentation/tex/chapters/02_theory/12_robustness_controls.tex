@@ -18,25 +18,25 @@ This section documents solver-side mechanisms that deliberately alter the active
 
 GEOS-MPM uses a deferred deletion model.  During the step, several kernels or events set a per-particle integer flag,
 \begin{equation}
-  \texttt{particleDeleteFlag}_p = 1,
+  \mpmcode{particleDeleteFlag}_p = 1,
 \end{equation}
-when particle $p$ should no longer participate in subsequent active-particle loops.  The physical erase is performed later by \texttt{deleteBadParticles}, which moves particle-field wrappers to host memory, builds a set of indices with the delete flag set, erases those entries from the particle subregion, and reconstructs the active-particle index set.  Deleting is therefore a topology-changing operation; it removes the particle mass, history variables, constitutive state, and any diagnostic fields attached to the particle.
+when particle $p$ should no longer participate in subsequent active-particle loops.  The physical erase is performed later by \mpmcode{deleteBadParticles}, which moves particle-field wrappers to host memory, builds a set of indices with the delete flag set, erases those entries from the particle subregion, and reconstructs the active-particle index set.  Deleting is therefore a topology-changing operation; it removes the particle mass, history variables, constitutive state, and any diagnostic fields attached to the particle.
 
 The principal automatic deletion criteria are:
 \begin{enumerate}
-  \item \textbf{Constitutive failure flag.}  If a material wrapper exposes \texttt{constitutiveUpdateFlag}, \texttt{updateSolverDependencies} copies it to the solver field \texttt{particleConstitutiveUpdateFlag}.  A negative value at the first material point flags the particle for deletion.  This path lets a constitutive model request deletion after an unrecoverable update, for example failed return mapping or a material-specific erosion condition.
-  \item \textbf{Deformation-gradient determinant limits.}  During \texttt{particleKinematicUpdate}, the solver computes
+  \item \textbf{Constitutive failure flag.}  If a material wrapper exposes \mpmcode{constitutiveUpdateFlag}, \mpmcode{updateSolverDependencies} copies it to the solver field \mpmcode{particleConstitutiveUpdateFlag}.  A negative value at the first material point flags the particle for deletion.  This path lets a constitutive model request deletion after an unrecoverable update, for example failed return mapping or a material-specific erosion condition.
+  \item \textbf{Deformation-gradient determinant limits.}  During \mpmcode{particleKinematicUpdate}, the solver computes
   \begin{equation}
-    J_p = \det \mathbf{F}_p.
+    J_p = V_p/V_p^0.
   \end{equation}
   The particle is flagged if
   \begin{equation}
     J_p \le J_{\min}\quad\hbox{or}\quad J_p \ge J_{\max},
     \label{eq:robust-j-deletion}
   \end{equation}
-  where $J_{\min}=\texttt{minParticleJacobian}$ and $J_{\max}=\texttt{maxParticleJacobian}$.  In the reviewed source snapshot the constructor defaults are $J_{\min}=0.1$ and $J_{\max}=10$.  This criterion removes particles that have inverted, collapsed, or expanded beyond the range for which the mapped particle volume and constitutive response are trustworthy.
-  \item \textbf{Velocity overflow and maximum velocity.}  The kinematic update also checks whether any component is so large that squaring it would overflow a floating-point value.  Such particles are flagged before kinetic-energy or speed calculations can fail.  The registered user parameter \texttt{maxParticleVelocity} sets the intended speed limit through \texttt{maxParticleVelocitySquared}.  In the reviewed code, the overflow guard is active; the speed-squared accumulation for the ordinary maximum-speed comparison appears inside the overflow branch after a \texttt{break}, so that ordinary \texttt{maxParticleVelocity} deletion should be verified before relying on it as an active erosion rule.
-  \item \textbf{Out-of-domain particles.}  At the end-of-step cleanup stage, \texttt{flagOutOfRangeParticles} removes particles that cannot be mapped safely on the next step.  For \texttt{SinglePoint} particles the center must remain inside the global domain plus one buffer-cell layer, excluding periodic directions.  For \texttt{SinglePointBSpline} particles the center must remain inside the physical global domain because the cubic B-spline basis already needs the available buffer support.  For \texttt{CPDI} particles, all eight current-domain corners generated from the center and three $\mathbf{r}$ vectors must remain in range.  Periodic directions are skipped because particle centers are wrapped during repartitioning.
+  where $J_{\min}=\mpmcode{minParticleJacobian}$ and $J_{\max}=\mpmcode{maxParticleJacobian}$.  In the reviewed source snapshot the constructor defaults are $J_{\min}=0.1$ and $J_{\max}=10$.  This criterion removes particles that have inverted, collapsed, or expanded beyond the range for which the mapped particle volume and constitutive response are trustworthy.
+  \item \textbf{Velocity overflow and maximum velocity.}  The kinematic update also checks whether any component is so large that squaring it would overflow a floating-point value.  Such particles are flagged before kinetic-energy or speed calculations can fail.  The registered user parameter \mpmcode{maxParticleVelocity} sets the intended speed limit through \mpmcode{maxParticleVelocitySquared}.  The solver accumulates speed squared after checking each component for overflow and applies the configured maximum-speed threshold.
+  \item \textbf{Out-of-domain particles.}  At the end-of-step cleanup stage, \mpmcode{flagOutOfRangeParticles} removes particles that cannot be mapped safely on the next step.  For \texttt{SinglePoint} particles the center must remain inside the global domain plus one buffer-cell layer, excluding periodic directions.  For \mpmcode{SinglePointBSpline} particles the center must remain inside the physical global domain because the cubic B-spline basis already needs the available buffer support.  For \texttt{CPDI} particles, all eight projected integration-domain corners generated from the center and temporary half edges must remain in range.  Periodic directions are skipped because particle centers are wrapped during repartitioning.
   \item \textbf{Event-driven machining.}  The \texttt{MachineSample} event sets delete flags for particles outside an idealized dogbone, cylinder, or Brazilian-disk sample geometry.  This is a constructive-geometry deletion mechanism rather than a numerical-failure guard.
 \end{enumerate}
 
@@ -45,7 +45,7 @@ A compact view of the deletion path is:
 for particle p:
     if constitutiveUpdateFlag[p,0] < 0:
         particleDeleteFlag[p] = 1
-    J = det(F[p])
+    J = volume[p] / referenceVolume[p]
     if J <= minParticleJacobian or J >= maxParticleJacobian:
         particleDeleteFlag[p] = 1
     if any velocity component would overflow when squared:
@@ -96,7 +96,7 @@ so that
 This removes all active-dimensional deviatoric stretch while preserving rotation and $J_p$.
 
 \paragraph{VP-Hencky reset.}
-For \texttt{vpHencky}, the solver first forms the raw current domain matrix from $\mathbf{F}^{\mathrm{old}}_p$ and the reference particle vectors as in Equation~\eqref{eq:cpdi-raw-domain-from-f}.  The requested half-domain measure is
+For \texttt{vpHencky}, the solver first forms the raw current domain matrix from current material G, independent of $\mathbf{F}^{\mathrm{old}}_p$, as in Equation~\eqref{eq:cpdi-raw-domain-from-f}.  The requested half-domain measure is
 \begin{equation}
   M_p^{\star}=J_p M_p^0,
   \label{eq:reset-target-measure}
@@ -114,17 +114,17 @@ The new physical deformation gradient is recovered from the projected domain usi
   =\left[(\mathbf{R}^0_p)^{-1}\mathbf{R}^{\mathrm{new}}_p\right]^T,
   \label{eq:reset-f-from-domains}
 \end{equation}
-with particle half-edge vectors stored row-wise in $\mathbf{R}$.  If the old domain already satisfies the diagonal constraint and its measure agrees with Equation~\eqref{eq:reset-target-measure}, the VP-Hencky reset leaves $\mathbf{F}$ unchanged.  If the fixed measure and diagonal bound are incompatible, the reset preserves $M_p^{\star}$ and uses the equal-measure $\beta=0$ domain; particle splitting is then required to make the bound feasible.  Singular or invalid domain geometry falls back to \texttt{isotropicPolar}.
+with temporary half-edge matrices $R=G/2$ and $R^0=G_0/2$; persistent generators are full edges. The VP-Hencky algorithm applies to boxes; simplex resets use isotropic-polar selection.  If the old domain already satisfies the diagonal constraint and its measure agrees with Equation~\eqref{eq:reset-target-measure}, the VP-Hencky reset leaves $\mathbf{F}$ unchanged.  If the fixed measure and diagonal bound are incompatible, the reset preserves $M_p^{\star}$ and uses the equal-measure $\beta=0$ domain; particle splitting is then required to make the bound feasible.  Singular or invalid domain geometry falls back to \texttt{isotropicPolar}.
 
 The activation routes are:
 \begin{description}
   \item[Fluid materials.]  Subregions whose constitutive catalog name is \texttt{Gas} or \texttt{Liquid} are eligible every cleanup pass.
-  \item[Melted particles.]  If \texttt{resetDefGradForMeltedParticles=1}, particles with \texttt{particleMeltFlag > 0.5} are eligible.
-  \item[Fully damaged particles.]  If \texttt{resetDefGradForFullyDamagedParticles=1}, particles with \texttt{particleDamage > 0.9999999} are eligible.  CPDI domain scaling is not required for this selection.
-  \item[Scaled surface particles and events.]  If \texttt{resetDefGradForScaledSurfaceParticles=1}, scaled CPDI particles with surface-like flags are eligible.  The \texttt{ResetDeformationGradient} MPM event sets this one-pass request, and the solver clears it after the cleanup pass.
+  \item[Melted particles.]  If \mpmcode{resetDefGradForMeltedParticles=1}, particles with \texttt{particleMeltFlag > 0.5} are eligible.
+  \item[Fully damaged particles.]  If \mpmcode{resetDefGradForFullyDamagedParticles=1}, particles with \texttt{particleDamage > 0.9999999} are eligible.  CPDI domain scaling is not required for this selection.
+  \item[Scaled surface particles and events.]  If \mpmcode{resetDefGradForScaledSurfaceParticles=1}, scaled CPDI particles with surface-like flags are eligible.  The \mpmcode{ResetDeformationGradient} MPM event sets this one-pass request, and the solver clears it after the cleanup pass.
 \end{description}
 
-Changing $\mathbf{F}$ without changing its associated reference data would rotate or distort surfaces, material axes, cohesive kinematics, and particle domains on the next update.  The reset therefore rebases the stored reference quantities so their current values are preserved.  In particular,
+Changing $\mathbf{F}$ without changing its associated surface/material reference data would alter those quantities on the next update. Current material geometry is independent of F and follows the selected geometry reset policy.  The reset therefore rebases the stored reference quantities so their current values are preserved.  In particular,
 \begin{align}
   \boldsymbol{n}^{s,0}_p
     &\leftarrow \operatorname{cof}(\mathbf{F}^{\mathrm{new}}_p)^{-1}
@@ -137,7 +137,7 @@ Changing $\mathbf{F}$ without changing its associated reference data would rotat
     &\leftarrow \operatorname{cof}(\mathbf{F}^{\mathrm{new}}_p)^{-1}
       \boldsymbol{t}^{s}_p.
 \end{align}
-Normals and directional material vectors are normalized after rebasing; traction magnitude is retained.  Fiber-like material directions use $(\mathbf{F}^{\mathrm{new}})^{-1}$, while area-like material directions use the inverse cofactor, matching their ordinary forward updates.  For cohesive particles the reference cohesive deformation gradient is changed so that $\mathbf{F}\mathbf{F}_{\mathrm{cz}}^{-1}$ is unchanged.  Current particle $\mathbf{r}$ vectors are regenerated from the new $\mathbf{F}$ for every reset route, and the stored $\dot{\mathbf{F}}$ and velocity gradient are cleared because the reset is not a physical rate increment.
+Normals and directional material vectors are normalized after rebasing; traction magnitude is retained.  Fiber-like material directions use $(\mathbf{F}^{\mathrm{new}})^{-1}$, while area-like material directions use the inverse cofactor, matching their ordinary forward updates.  For cohesive particles the reference cohesive deformation gradient is changed so that $\mathbf{F}\mathbf{F}_{\mathrm{cz}}^{-1}$ is unchanged.  \mpmcode{geometryReset=FOnly} preserves current G and $G_0$; \mpmcode{FAndGeometry} replaces G by $G_0F_{\rm new}^T$ while preserving $G_0$. These policies also apply to healing resets. Integration geometry is temporary. The the stored $\dot{\mathbf{F}}$ and velocity gradient are cleared because the reset is not a physical rate increment.
 
 \begin{lstlisting}[language=Python,caption={Deformation-gradient reset selection and dispatch.}]
 for active particle p:
@@ -148,83 +148,131 @@ for active particle p:
     if not selected:
         continue
     J = particleVolume[p] / particleReferenceVolume[p]
-    if domainResetType == "isotropicPolar":
+    if domainResetType == "isotropicPolar" or geometryShape != box:
         Fnew = polar_rotation(Fold) @ isotropic_stretch(J)
     else:  # vpHencky
-        raw_domain = Fold @ reference_domain
+        raw_domain = current_material_geometry  # full generators
         target_measure = J * reference_domain_measure
         projected_domain = vp_hencky_project(raw_domain,
                                                target_measure,
                                                neighborRadius)
         Fnew = recover_F(reference_domain, projected_domain)
     rebase surface, material-direction, and cohesive reference data
-    regenerate current particle-domain vectors from Fnew
+    if geometryReset == "FAndGeometry": set G = G0 * transpose(Fnew)
+    otherwise preserve current material G
 resetDefGradForScaledSurfaceParticles = 0
 \end{lstlisting}
 
 \subsection{Particle splitting}
 \label{subsec:robust-particle-splitting}
-\index{subdivideParticles}
-\index{oversizedParticleTreatment}
-\index{oversizedParticleResetRankParticleCountThreshold}
+\index{subdivideParticles}\index{oversizedParticleTreatment}
+\index{oversizedParticleResetRankParticleCountThreshold@\mpmcode{oversizedParticleResetRankParticleCountThreshold}}
 \index{defGradResetMaxParticleDomainToGridCellRatio}
-\index{resetDefGradForOversizedParticles}
-\index{particleSubdivideFlag}
-\index{particleCopyFlag}
-\index{CPDI!particle splitting}
-\index{VP-Hencky feasibility}
+\index{particleSubdivideFlag}\index{particleCopyFlag}\index{CPDI!particle splitting}
 
-Particle splitting is a conservative topology change used when the requested particle-domain measure and the neighbor-radius diagonal constraint cannot both be satisfied.  It is called during topology preparation, after events and before particle maps, ghosts, and active-particle indices are refreshed.  The input is tri-state:
-\begin{description}
-  \item[\texttt{subdivideParticles=-1}] use the conditional default;
-  \item[\texttt{subdivideParticles=0}] disable subdivision;
-  \item[\texttt{subdivideParticles=1}] enable subdivision explicitly.
-\end{description}
-The constructor default is $-1$.  Automatic subdivision resolves to enabled only when \texttt{cpdiDomainScaling=1}, \texttt{cpdiDomainScalingType="vpHencky"}, and at least one linear \texttt{CPDI} particle subregion is present.  It remains disabled by default for single-point B-spline particles and for deformation-gradient reset alone.  Explicitly setting the value to 1 enables the VP-Hencky reset feasibility test for B-spline or other particle types that carry domain vectors.  In a mixed-particle simulation, the automatic policy acts only on the linear CPDI subregions that caused it to be enabled.
+Splitting partitions the current material geometry after the explicit step's
+kinematic and constitutive updates. It runs during end-of-step cleanup, before
+out-of-range deletion, repartitioning, and deformation-gradient reset. Output
+written earlier in that step precedes the split. The next step rebuilds mapping
+and neighbor caches for the new topology.
 
-Oversized-domain handling is selected separately with \texttt{oversizedParticleTreatment}.  The legacy \texttt{resetDefGradForOversizedParticles=1} path is equivalent to \texttt{oversizedParticleTreatment="resetDeformationGradient"} when the new option is left at \texttt{"none"}.  With \texttt{oversizedParticleTreatment="split"}, a particle whose full domain diagonal exceeds \texttt{defGradResetMaxParticleDomainToGridCellRatio} times the active grid-cell diagonal is routed through the same conservative child-creation path used below.  The split pass first applies the VP-Hencky fixed-volume feasibility count when relevant, then adds longest domain directions until one bisection pass would bring the oversized diagonal below the configured limit, or all active directions have been bisected.  Deformation-gradient reset is used as a count-control fallback only on ranks whose total local particle count exceeds \texttt{oversizedParticleResetRankParticleCountThreshold}; a negative threshold disables that fallback.
+\paragraph{Controls and selection.}
+The default \mpmcode{subdivideParticles=-1} enables automatic subdivision only
+for VP-Hencky scaling with linear CPDI particles. Value 0 disables general
+subdivision; value 1 explicitly enables it. The automatic policy does not
+select point/B-spline tets or wedges, even in a mixed run containing CPDI boxes.
+Explicit native subdivision uses maximum current vertex-to-vertex distance,
+with threshold $0.99998\min_i h_i$ in the active dimensions. This native test
+is independent of either box VP-Hencky option. Native plane strain uses XY distances and quad/triangle geometry, with no
+through-thickness generators.
 
-For either VP-Hencky path, define
+The separate \mpmcode{oversizedParticleTreatment="split"} selects oversized
+boxes, tets, and wedges even when \mpmcode{subdivideParticles=0}. Its diameter
+limit is \mpmcode{defGradResetMaxParticleDomainToGridCellRatio} times the active
+grid-cell diagonal; the ratio must be positive. The optional
+\mpmcode{oversizedParticleResetRankParticleCountThreshold} compares the
+start-of-step rank-local active master-particle count with the configured limit.
+A strictly greater count routes this oversized policy to F reset. Equality
+still permits splitting; $-1$ disables this fallback. This is not a hard global
+particle cap and does not disable independently enabled general subdivision.
+With \mpmcode{geometryReset="FOnly"}, reset fallback does not reduce material
+geometry size.
+
+Boxes retain the existing selection rules. VP-Hencky feasibility compares
+full-edge measure with
 \begin{equation}
-  M_{\max}=\left(\frac{0.99999\,\texttt{neighborRadius}}
-                            {2\sqrt{d}}\right)^d.
+ M_{\max}=\left(\frac{0.99999\,\texttt{neighborRadius}}{\sqrt d}\right)^d.
 \end{equation}
-The CPDI test uses the raw unscaled domain measure.  The reset test uses the independently integrated target $J_pM_p^0$ for particles selected for reset.  If the required measure $M_p$ exceeds $M_{\max}$, the solver selects the smallest number $k\le d$ such that
-\begin{equation}
-  \frac{M_p}{2^k}\le M_{\max},
-  \label{eq:split-feasibility-count}
-\end{equation}
-and splits along the $k$ longest current domain vectors.  A pass can bisect each active direction at most once; a domain with $M_p/M_{\max}>2^d$ is split again on a subsequent explicit step.  CPDI integration-domain scaling may temporarily relax its integration measure during this transition, while a VP-Hencky physical reset always preserves particle volume.
+The CPDI candidate uses current unscaled box measure; a box reset candidate
+uses its independently integrated target $J M_0$. Oversized handling substitutes
+its configured diameter in the bound. The selected longest generator directions
+are bisected, at most once each per pass. Explicit box subdivision with neither
+VP-Hencky path uses full generator length $0.99998\min_i h_i$. The box measure
+cap is never applied to a tet or wedge.
 
-If $k$ directions are selected, the parent particle is replaced by $2^k$ children: one child reuses the parent slot and $2^k-1$ particles are appended.  Mass, current volume, and reference volume are divided by $2^k$.  The selected current and reference half-edge vectors are halved, and current and reference centers are shifted by all sign combinations of the halved vectors:
+\paragraph{Shape-preserving child construction.}
+A box split along $k$ generators produces $2^k$ boxes. A tet split replaces one
+edge by its midpoint and produces two tets. A wedge split bisects its base
+triangle, or its thickness in 3D, and produces two wedges. Native refinement
+repeatedly bisects the largest violating leaf until the size criterion is met
+or the plan reaches four children in plane strain / eight in 3D. A first tet
+bisection may leave another maximum-length edge unchanged. The log reports
+parents whose children still exceed the size limit; later steps may refine them
+again. No child is assigned a duplicate of the parent's full geometry.
+
+For row-stored generators, each temporary child map $(A_c,q_c,w_c)$ gives
 \begin{align}
-  m_{p_i}&=\frac{m_p}{2^k},
-  &V_{p_i}&=\frac{V_p}{2^k},
-  &V^0_{p_i}&=\frac{V^0_p}{2^k},\\
-  \boldsymbol{x}_{p_i}
-    &=\boldsymbol{x}_p+
-      \sum_{a\in\mathcal{S}_p}s_{i,a}\boldsymbol{r}_{p_i,a},
-  &s_{i,a}&\in\{-1,+1\}.
+ G_c&=A_c G_p, &G_{0,c}&=A_c G_{0,p}, &\Delta x_c&=G_p^Tq_c,\\
+ m_c&=w_cm_p, &V_c&=w_cV_p, &V_{0,c}&=w_cV_{0,p}.
 \end{align}
-All remaining particle fields and constitutive history fields are copied from the parent through \texttt{particleCopyFlag}.  Since the reference and current vectors are bisected consistently, every child retains the parent's deformation gradient before any subsequent reset.  Surface-position fields are stored relative to the particle center; their current and reference values are translated by the corresponding child-center offsets so that every child initially represents the same absolute surface point as the parent.
+The reference center shifts by $G_{0,p}^Tq_c$. Identical subdivision maps apply
+to both geometry frames even after FOnly, when $G\ne G_0F^T$. Leaf fractions
+can differ because different leaves undergo different numbers of bisections.
+They sum to one and their weighted offsets sum to zero. Physical volumes
+remain independent of geometric measure after an intentional geometry reset.
+One child retains the parent ID; additional IDs use the global maximum plus
+rank offsets. Plans are temporary and stored only for selected parents.
 
-Particles with an active cohesive-zone state are not subdivided by this generic path.  Their cached reference-node maps, shape functions, cohesive reference geometry, and constitutive history cannot be conservatively partitioned by merely copying the parent state.  For such particles, CPDI scaling uses the exact feasible integration-measure cap when necessary, while an infeasible physical VP-Hencky reset preserves particle volume and reports that the equal-volume domain remains over the diagonal limit.
+\paragraph{State, surfaces, and energy.}
+Particle-sized wrappers and constitutive history are inherited. This includes
+\texttt{meltFlag} and imported fields whose names lack the \texttt{particle}
+prefix. Density, F, stress, temperature, and specific internal energy are
+intensive quantities and are copied. Object-manager maps are rebuilt from IDs.
+Current mapping/neighbor caches are discarded, and CPDI diagnostics are
+refreshed before reset selection.
 
-For explicit subdivision in configurations that select neither VP-Hencky path, the solver retains the historical length-based criterion, which bisects every active domain vector longer than $0.49999$ times the smallest active grid spacing.  This preserves backward compatibility for inputs that already set \texttt{subdivideParticles=1}.
+The default \path{applyVelocityGradientWhenSplittingParticles=1} sets
+\begin{equation}
+ v_c=v_p+L_p\Delta x_c.
+\end{equation}
+The weighted-centroid identity conserves linear momentum, including unequal
+child masses. Discrete kinetic energy is recomputed and increases by
+$\tfrac12\sum_c m_c\lVert L_p\Delta x_c\rVert^2$ relative to the parent point
+energy. No energy renormalization is applied, and general angular momentum
+conservation is not asserted. Value 0 copies parent velocity and conserves
+point-particle kinetic energy at the split.
 
-\begin{lstlisting}[language=Python,caption={VP-Hencky feasibility-driven particle splitting.}]
-Mmax = (0.99999 * neighborRadius / (2 * sqrt(active_dimensions)))**active_dimensions
-for particle p selected by an enabled VP-Hencky path:
-    Mrequired = raw_CPDI_measure_or_reset_target_measure(p)
-    if Mrequired <= Mmax:
-        continue
-    choose the fewest longest domain directions needed so Mrequired / 2**k <= Mmax
-    create 2**k children
-    divide mass, current volume, and reference volume by 2**k
-    halve current and reference domain vectors in the selected directions
-    shift current and reference centers to tile the parent domain
-    copy remaining particle and constitutive fields
-rebuild activeParticleIndices
+\texttt{particleSurfaceTraction} contributes an integrated force to grid
+assembly. Its current and reference values are multiplied by $w_c$, preserving
+the parent's total applied force. Ordinary current surface offsets are shifted
+by $-\Delta x_c$; constitutive-reference offsets shift by $-F^{-1}\Delta x_c$.
+The children initially represent the same approximate absolute surface point.
+Nonzero estimated offsets are likewise rebased; zero retains its existing
+unavailable-data meaning. This representation does not assign explicit boundary
+facets to particular children or turn internal subdivision faces into interfaces.
+
+Cohesive and damaged-cohesive particles, and any particle with nonzero \mpmcode{particleCohesiveZoneFlag}, remain excluded. Their cached mappings, anchors, interface forces, and history require a separate CZ splitting method. Geometry type and interpolation type are preserved: boxes remain boxes, tets remain tets, and CPTI children retain CPTI interpolation. Axisymmetric splitting partitions extensive state using swept-volume fractions, including the child-to-parent radius ratio; see Section~\ref{sec:axisymmetric}. Warped CPDI2 and plane stress remain unimplemented.
+
+\begin{lstlisting}[language=Python,caption={Native surface geometry with runtime size control.}]
+pfw['particleGeometry'] = 'fromRefinement'
+pfw['surfaceRefinementMethod'] = 'simplex'
+pfw['surfaceRefinementLevel'] = 2
+pfw['subdivideParticles'] = 0
+pfw['oversizedParticleTreatment'] = 'split'
+pfw['defGradResetMaxParticleDomainToGridCellRatio'] = 0.75
+pfw['oversizedParticleResetRankParticleCountThreshold'] = -1
+pfw['geometryReset'] = 'FOnly'
 \end{lstlisting}
-
-Splitting conserves parent mass and volume but changes the particle quadrature and can increase particle count rapidly.  Production studies should report whether the conditional or explicit policy was used and monitor the emitted subdivision count.  A persistent need for repeated splitting may indicate that the neighbor radius, grid resolution, particle density, or physical volume expansion requires reconsideration.
+PFW simplex generation accepts point types 0/1 or CPTI type 3; use
+\texttt{simplexParticleType=3} for CPDI bulk with CPTI surface simplices. Runtime splitting introduces no particle-file columns or
+new XML controls. Standalone subdivision tests use production geometry and state-transfer routines; full GEOS build, real MPI migration, restart, and GPU execution remain integration checks.
