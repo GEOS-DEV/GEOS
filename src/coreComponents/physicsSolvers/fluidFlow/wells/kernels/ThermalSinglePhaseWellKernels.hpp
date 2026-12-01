@@ -358,10 +358,13 @@ public:
         eqnRowIndices[TAG::CURRENT ] = row_current;
         eqnRowIndices[TAG::NEXT ]    = row_next;
 
+        // Positive connection rates carry enthalpy from the next element into this one.
+        localIndex const upstreamElement = currentConnRate < 0.0 ? iwelem : iwelemNext;
+
         // Setup Jacobian global col indicies  ( Mapping from local jac order to well jac order)
         globalIndex dofColIndices[FLUID_PROP_COFFSET::nDer]{};
-        dofColIndices[0]= m_wellElemDofNumber[iwelem] + WJ_COFFSET::dP;
-        dofColIndices[1]= m_wellElemDofNumber[iwelem] + WJ_COFFSET::dT;
+        dofColIndices[0]= m_wellElemDofNumber[upstreamElement] + WJ_COFFSET::dP;
+        dofColIndices[1]= m_wellElemDofNumber[upstreamElement] + WJ_COFFSET::dT;
 
         globalIndex dofColIndices_dRate =  m_wellElemDofNumber[iwelem]   + WJ_COFFSET::dQ;
 
@@ -369,10 +372,10 @@ public:
         real64 localEnergyFluxJacobian_dQ[2][1]{};
         real64 localEnergyFluxJacobian[2][numDof]{};
 
-        real64 eflux    =  m_dt * m_enthalpy[iwelem][0];
-        real64 eflux_dq =  m_dt * m_enthalpy[iwelem][0];
-        real64 dprop_dp =  m_dt * currentConnRate  *m_dEnthalpy[iwelem][0][FLUID_PROP_COFFSET::dP];
-        real64 dprop_dt =  m_dt * currentConnRate * m_dEnthalpy[iwelem][0][FLUID_PROP_COFFSET::dT];
+        real64 eflux    =  m_dt * m_enthalpy[upstreamElement][0];
+        real64 eflux_dq =  m_dt * m_enthalpy[upstreamElement][0];
+        real64 dprop_dp =  m_dt * currentConnRate  *m_dEnthalpy[upstreamElement][0][FLUID_PROP_COFFSET::dP];
+        real64 dprop_dt =  m_dt * currentConnRate * m_dEnthalpy[upstreamElement][0][FLUID_PROP_COFFSET::dT];
 
         if( !m_isProducer  && m_globalWellElementIndex[iwelemNext] == 0 )
         {
