@@ -51,7 +51,7 @@ struct Kutta32Table
   real64 const c[3] = { 0.0, 1.0/2.0, 1.0 };           // Coefficients for time increments of substages
   real64 const b[3] = { 1.0/6.0, 4.0/6.0, 1.0/6.0 };   // Quadrature weights used to step the solution to next time
   real64 const bStar[3] = { 1.0/2.0, 0.0, 1.0/2.0 };   // Quadrature weights used for low-order comparision solution
-  real64 constexpr static FSAL = false;                           // Not first same as last
+  bool constexpr static FSAL = false;                  // Not first same as last
 };
 
 /**

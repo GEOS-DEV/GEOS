@@ -3970,6 +3970,12 @@ Information output from lower logLevels is added with the desired log level
 		<xsd:attribute name="logLevel" type="integer" default="0" />
 		<!--relTimeStepTol => Relative error tolerance for explicit adaptive time stepping-->
 		<xsd:attribute name="relTimeStepTol" type="real64" default="1e-06" />
+		<!--rungeKuttaScheme => Embedded Runge-Kutta scheme. Options are:
+* BogackiShampine32
+* Kutta32
+* ShuOsherHeun32
+* ForwardEuler-->
+		<xsd:attribute name="rungeKuttaScheme" type="geos_rateAndStateKernels_RungeKuttaScheme" default="BogackiShampine32" />
 		<!--shearImpedance => Shear impedance.-->
 		<xsd:attribute name="shearImpedance" type="real64" use="required" />
 		<!--stressSolverName => Name of solver for computing stress.-->
@@ -3989,6 +3995,11 @@ When set to `all` output both convergence & iteration information to a csv.-->
 		<!--name => A name is required for any non-unique nodes-->
 		<xsd:attribute name="name" type="groupName" use="required" />
 	</xsd:complexType>
+	<xsd:simpleType name="geos_rateAndStateKernels_RungeKuttaScheme">
+		<xsd:restriction base="xsd:string">
+			<xsd:pattern value=".*[\[\]`$].*|BogackiShampine32|Kutta32|ShuOsherHeun32|ForwardEuler" />
+		</xsd:restriction>
+	</xsd:simpleType>
 	<xsd:complexType name="ExplicitSpringSliderType">
 		<xsd:choice minOccurs="0" maxOccurs="unbounded">
 			<xsd:element name="LinearSolverParameters" type="LinearSolverParametersType" maxOccurs="1" />
@@ -4019,6 +4030,12 @@ Information output from lower logLevels is added with the desired log level
 		<xsd:attribute name="logLevel" type="integer" default="0" />
 		<!--relTimeStepTol => Relative error tolerance for explicit adaptive time stepping-->
 		<xsd:attribute name="relTimeStepTol" type="real64" default="1e-06" />
+		<!--rungeKuttaScheme => Embedded Runge-Kutta scheme. Options are:
+* BogackiShampine32
+* Kutta32
+* ShuOsherHeun32
+* ForwardEuler-->
+		<xsd:attribute name="rungeKuttaScheme" type="geos_rateAndStateKernels_RungeKuttaScheme" default="BogackiShampine32" />
 		<!--shearImpedance => Shear impedance.-->
 		<xsd:attribute name="shearImpedance" type="real64" use="required" />
 		<!--targetRegions => Allowable regions that the solver may be applied to. Note that this does not indicate that the solver will be applied to these regions, only that allocation will occur such that the solver may be applied to these regions. The decision about what regions this solver will beapplied to rests in the EventManager.-->
