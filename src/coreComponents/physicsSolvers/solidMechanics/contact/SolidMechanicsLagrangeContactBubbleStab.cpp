@@ -1327,6 +1327,12 @@ void SolidMechanicsLagrangeContactBubbleStab::setAllVariablesToZero( DomainParti
 
     nodeManager.getField< solidMechanics::totalDisplacement >().zero();
     nodeManager.getField< solidMechanics::incrementalDisplacement >().zero();
+
+    // The bubble displacement is an unknown of the solve and must be reset with the nodal displacement
+    FaceManager & faceManager = mesh.getFaceManager();
+    faceManager.getField< contact::totalBubbleDisplacement >().zero();
+    faceManager.getField< contact::incrementalBubbleDisplacement >().zero();
+
     ElementRegionManager & elemManager = mesh.getElemManager();
 
     elemManager.forElementSubRegions< CellElementSubRegion >( regionNames,
