@@ -283,9 +283,7 @@ assembleFluidMassResidualDerivativeWrtDisplacement( string const & meshName,
   dispDofNumber.move( hostMemorySpace, false );
   bubbleDofNumber.move( hostMemorySpace, false );
   presDofNumber.move( hostMemorySpace, false );
-  density.move( hostMemorySpace, false );
   elemsToFaces.move( hostMemorySpace, false );
-  fractureState.move( hostMemorySpace, false );
   area.move( hostMemorySpace, false );
   localMatrix.move( hostMemorySpace, true );
 
