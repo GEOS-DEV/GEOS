@@ -75,42 +75,102 @@
       targetExactTimestep="0"
       target="/Outputs/vtkOutput"/>
 
-     <!-- Time history collection and output, before the solver so that the time label matches the state -->
+     <!-- Time history collection and output, before the solver so that the time label matches the state; every step during nucleation, every fourth step afterwards -->
     <PeriodicEvent
-      name="slipRateCollection"
+      name="slipRateCollection_0"
+      endTime="0.7"
       cycleFrequency="1"
       targetExactTimestep="0"
-      target="/Tasks/slipVelocityCollection" />
+      targetExactStartStop="0"
+      target="/Tasks/slipVelocityCollection"/>
 
     <PeriodicEvent
-      name="slipCollection"
+      name="slipRateCollection_1"
+      beginTime="0.7"
+      cycleFrequency="4"
+      targetExactTimestep="0"
+      targetExactStartStop="0"
+      target="/Tasks/slipVelocityCollection"/>
+
+    <PeriodicEvent
+      name="slipCollection_0"
+      endTime="0.7"
       cycleFrequency="1"
       targetExactTimestep="0"
+      targetExactStartStop="0"
       target="/Tasks/slipCollection"/>
 
     <PeriodicEvent
-      name="shearTractionCollection"
+      name="slipCollection_1"
+      beginTime="0.7"
+      cycleFrequency="4"
+      targetExactTimestep="0"
+      targetExactStartStop="0"
+      target="/Tasks/slipCollection"/>
+
+    <PeriodicEvent
+      name="shearTractionCollection_0"
+      endTime="0.7"
       cycleFrequency="1"
       targetExactTimestep="0"
+      targetExactStartStop="0"
       target="/Tasks/shearTractionCollection"/>
 
     <PeriodicEvent
-      name="stateCollection"
-      cycleFrequency="1"
+      name="shearTractionCollection_1"
+      beginTime="0.7"
+      cycleFrequency="4"
       targetExactTimestep="0"
-      target="/Tasks/stateCollection"/>        
+      targetExactStartStop="0"
+      target="/Tasks/shearTractionCollection"/>
 
     <PeriodicEvent
-      name="faultSlipRateCollection"
+      name="stateCollection_0"
+      endTime="0.7"
       cycleFrequency="1"
       targetExactTimestep="0"
+      targetExactStartStop="0"
+      target="/Tasks/stateCollection"/>
+
+    <PeriodicEvent
+      name="stateCollection_1"
+      beginTime="0.7"
+      cycleFrequency="4"
+      targetExactTimestep="0"
+      targetExactStartStop="0"
+      target="/Tasks/stateCollection"/>
+
+    <PeriodicEvent
+      name="faultSlipRateCollection_0"
+      endTime="0.7"
+      cycleFrequency="1"
+      targetExactTimestep="0"
+      targetExactStartStop="0"
+      target="/Tasks/faultSlipRateCollection"/>
+
+    <PeriodicEvent
+      name="faultSlipRateCollection_1"
+      beginTime="0.7"
+      cycleFrequency="4"
+      targetExactTimestep="0"
+      targetExactStartStop="0"
       target="/Tasks/faultSlipRateCollection"/>
 
   <!-- Time history output -->
    <PeriodicEvent
-      name="timeHistoryOutput"
+      name="timeHistoryOutput_0"
+      endTime="0.7"
       cycleFrequency="1"
       targetExactTimestep="0"
+      targetExactStartStop="0"
+      target="/Outputs/timeHistoryOutput"/>
+
+   <PeriodicEvent
+      name="timeHistoryOutput_1"
+      beginTime="0.7"
+      cycleFrequency="4"
+      targetExactTimestep="0"
+      targetExactStartStop="0"
       target="/Outputs/timeHistoryOutput"/>
 
 
@@ -157,7 +217,7 @@
 
     <PeriodicEvent
       name="restarts"
-      cycleFrequency="100000000"
+      cycleFrequency="500"
       target="/Outputs/restartOutput"/>
   </Events> 
 </Problem>
