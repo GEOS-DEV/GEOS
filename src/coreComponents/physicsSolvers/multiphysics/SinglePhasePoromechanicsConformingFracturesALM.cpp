@@ -276,6 +276,19 @@ assembleFluidMassResidualDerivativeWrtDisplacement( string const & meshName,
     localMatrix.addToRowBinarySearchUnsorted< serialAtomic >( localRow, bubbleDofs, dRdB, numBdofs );
   };
 
+  // The loop below runs on host and captures by reference, so CHAI does not move the views.
+  // Without unified memory, stage everything it reads on host and mark the matrix entries as
+  // modified on host so that they are copied back before the next device access.
+  faceToNodeMap.move( hostMemorySpace, false );
+  dispDofNumber.move( hostMemorySpace, false );
+  bubbleDofNumber.move( hostMemorySpace, false );
+  presDofNumber.move( hostMemorySpace, false );
+  density.move( hostMemorySpace, false );
+  elemsToFaces.move( hostMemorySpace, false );
+  fractureState.move( hostMemorySpace, false );
+  area.move( hostMemorySpace, false );
+  localMatrix.move( hostMemorySpace, true );
+
   forAll< serialPolicy >( numElems, [&]( localIndex const kfe )
   {
     // No accumulation coupling when the hydraulic aperture does not follow the jump (e.g. closed Barton-Bandis).
