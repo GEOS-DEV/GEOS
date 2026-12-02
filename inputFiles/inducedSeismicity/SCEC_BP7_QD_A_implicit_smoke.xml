@@ -1,0 +1,83 @@
+<?xml version="1.0" ?>
+<Problem>
+  <Included>
+    <File
+      name="./SCEC_BP7_QD_A_smoke_base.xml"/>
+  </Included>
+
+  <Solvers
+    gravityVector="{ 0.0, 0.0, 0.0 }">
+    <ImplicitQuasiDynamicEQ
+      name="QDSolver"
+      targetRegions="{ Domain, Fault }"
+      shearImpedance="4.6247113164e6"
+      initialDt="1e-5"
+      logLevel="1"
+      discretization="FE1"
+      stressSolverName="stressSolver"
+      targetSlipIncrement="1e-5">
+      <NonlinearSolverParameters
+        newtonTol="1.0e-6"
+        logLevel="1"
+        newtonMaxIter="15"
+        maxNumConfigurationAttempts="1"
+        lineSearchAction="Require"
+        lineSearchMaxCuts="2"
+        maxTimeStepCuts="1"/>
+    </ImplicitQuasiDynamicEQ>
+
+    <SolidMechanicsLagrangeContactBubbleStab
+      name="stressSolver"
+      timeIntegrationOption="QuasiStatic"
+      logLevel="1"
+      discretization="FE1"
+      targetRegions="{ Domain, Fault }">
+      <NonlinearSolverParameters
+        newtonTol="1.0e-6"
+        logLevel="1"
+        newtonMaxIter="10"
+        maxAllowedResidualNorm="1.0e20"
+        maxNumConfigurationAttempts="1"
+        lineSearchAction="None"
+        lineSearchMaxCuts="2"
+        maxTimeStepCuts="1"/>
+      <LinearSolverParameters
+        solverType="gmres"
+        preconditionerType="mgr"
+        krylovTol="1.0e-10"
+        logLevel="0"/>
+    </SolidMechanicsLagrangeContactBubbleStab>
+
+    <SurfaceGenerator
+      name="SurfaceGen"
+      targetRegions="{ Domain }"
+      initialRockToughness="1.0"
+      mpiCommOrder="1"
+      fractureRegion="Fault"/>
+  </Solvers>
+
+  <Events
+    maxTime="100.0"
+    maxCycle="20">
+    <SoloEvent
+      name="generateFault"
+      target="/Solvers/SurfaceGen"/>
+
+    <PeriodicEvent
+      name="solverApplications"
+      maxEventDt="0.1"
+      target="/Solvers/QDSolver"/>
+
+    <PeriodicEvent
+      name="vtkOutput"
+      cycleFrequency="10"
+      targetExactTimestep="0"
+      target="/Outputs/vtkOutput"/>
+
+    <PeriodicEvent
+      name="restarts"
+      cycleFrequency="10"
+      targetExactTimestep="0"
+      target="/Outputs/restartOutput"/>
+  </Events>
+</Problem>

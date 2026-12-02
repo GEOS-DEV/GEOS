@@ -237,6 +237,8 @@ void ExplicitQDRateAndState::updateSlipVelocity( real64 const & time_n,
 
 void ExplicitQDRateAndState::evalTimestep( DomainPartition & domain )
 {
+  real64 localErrorSquared = 0.0;
+  globalIndex localNumElems = 0;
   forDiscretizationOnMeshTargets( domain.getMeshBodies(), [&]( string const &,
                                                                MeshLevel const & mesh,
                                                                string_array const & regionNames )
@@ -247,16 +249,26 @@ void ExplicitQDRateAndState::evalTimestep( DomainPartition & domain )
                                                                                 SurfaceElementSubRegion const & subRegion )
     {
       arrayView2d< real64 const > const error = subRegion.getField< rateAndState::error >();
+      arrayView1d< integer const > const ghostRank = subRegion.ghostRank();
 
       RAJA::ReduceSum< parallelDeviceReduce, real64 > scaledl2ErrorSquared( 0.0 );
-      integer const N = subRegion.size();
+      RAJA::ReduceSum< parallelDeviceReduce, globalIndex > numOwnedElems( 0 );
       forAll< parallelDevicePolicy<> >( subRegion.size(), [=] GEOS_HOST_DEVICE ( localIndex const k )
       {
-        scaledl2ErrorSquared += LvArray::tensorOps::l2NormSquared< 3 >( error[k] );
+        // Only owned elements contribute to the global norm
+        if( ghostRank[k] < 0 )
+        {
+          scaledl2ErrorSquared += LvArray::tensorOps::l2NormSquared< 3 >( error[k] );
+          numOwnedElems += 1;
+        }
       } );
-      m_controller.errors[0] = LvArray::math::sqrt( MpiWrapper::sum( scaledl2ErrorSquared.get() / (3.0*N) ));
+      localErrorSquared += scaledl2ErrorSquared.get();
+      localNumElems += numOwnedElems.get();
     } );
   } );
+  real64 const globalErrorSquared = MpiWrapper::sum( localErrorSquared );
+  globalIndex const globalNumElems = MpiWrapper::sum( localNumElems );
+  m_controller.errors[0] = LvArray::math::sqrt( globalErrorSquared / ( 3.0 * globalNumElems ) );
 
   // Compute update factor to currentDt using PID error controller + limiter
   m_stepUpdateFactor = m_controller.computeUpdateFactor( m_butcherTable.algHighOrder, m_butcherTable.algLowOrder );

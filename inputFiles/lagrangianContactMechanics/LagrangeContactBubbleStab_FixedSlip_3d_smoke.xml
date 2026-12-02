@@ -38,27 +38,14 @@
   </Solvers>
 
   <Mesh>
-    <!-- <InternalMesh
-      name="mesh1"
-      elementTypes="{ C3D8 }"
-      xCoords="{ -505, -55, 0, 55, 505 }"
-      yCoords="{ -505, -55, 0, 55, 505 }"
-      zCoords="{-10, 10 }"
-      nx="{ 20, 40, 40, 20 }"
-      ny="{ 20, 40, 40, 20 }"
-      nz="{ 2 }"
-      cellBlockNames="{ cb1 }"
-      xBias="{0.8, 0.8, -0.8, -0.8}"
-      yBias="{0.8, 0.8, -0.8, -0.8}"
-      zBias= "{0}"/>  -->
     <InternalMesh
       name="mesh1"
       elementTypes="{ C3D8 }"
       xCoords="{ -400, 400 }"
       yCoords="{ -400, 400 }"
-      zCoords="{-10, 10 }"
-      nx="{ 115 }"
-      ny="{ 115 }"
+      zCoords="{ -10, 10 }"
+      nx="{ 16 }"
+      ny="{ 16 }"
       nz="{ 2 }"
       cellBlockNames="{ cb1 }"/>
   </Mesh>

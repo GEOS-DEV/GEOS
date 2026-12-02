@@ -95,6 +95,8 @@ real64 ImplicitQDRateAndState::solverStep( real64 const & time_n,
   applyInitialConditionsToFault( cycleNumber, domain );
   GEOS_LOG_LEVEL_RANK_0( logInfo::SolverSteps, "Stress solver" );
   computeDeltaSlip( domain, dt );
+  // The total slip is applied to the undeformed configuration, not as an increment
+  resetStressState( domain );
   updateStresses( time_n, dt, cycleNumber, domain );
   GEOS_LOG_LEVEL_RANK_0( logInfo::SolverSteps, "Rate and state solver" );
   solveRateAndStateEquations( time_n, dt, domain );
