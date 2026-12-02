@@ -86,7 +86,6 @@ TIMES_CO2 = [
 ]
 
 ROCK_COLORS = ["#00ff00", "#ff0000", "#00aaff"]   # CAPROCK, CLAY, SAND (region index 0, 1, 2)
-ROCK_NAMES = ["CAPROCK", "CLAY", "SAND"]
 CAPROCK_GRAY = "#d9d9d9"
 
 # Names of the datasets written by dome_vtk_to_hdf5.py (first match wins)
