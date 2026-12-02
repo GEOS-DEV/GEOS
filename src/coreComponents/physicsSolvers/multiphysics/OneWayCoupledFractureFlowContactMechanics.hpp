@@ -79,6 +79,12 @@ public:
 
   virtual void postInputInitialization() override final;
 
+  /**
+   * @brief Set the variables of the contact solver to zero; the flow state is kept.
+   * @param domain the domain partition
+   */
+  virtual void setAllVariablesToZero( DomainPartition & domain ) const override final;
+
   /**@}*/
 
 private:

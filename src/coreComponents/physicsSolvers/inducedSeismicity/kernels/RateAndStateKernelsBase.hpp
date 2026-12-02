@@ -125,7 +125,7 @@ void enforceRateAndVelocityConsistency( FRICTION_TYPE const & frictionLawKernelW
 template< template< typename FRICTION_TYPE > class KERNEL_TYPE,
           typename POLICY,
           typename FRICTION_TYPE >
-static void
+static bool
 createAndLaunch( SurfaceElementSubRegion & subRegion,
                  FRICTION_TYPE & frictionLaw,
                  real64 const shearImpedance,
@@ -145,6 +145,10 @@ createAndLaunch( SurfaceElementSubRegion & subRegion,
   for( integer subStep = 0; subStep < 5 && dtRemaining > 0.0; ++subStep )
   {
     real64 dtAccepted = KERNEL_TYPE< FRICTION_TYPE >::template solveRateAndStateEquation< POLICY >( subRegion, kernel, dt, maxNewtonIter, newtonTol );
+    if( dtAccepted < 0.0 )
+    {
+      return false;
+    }
     dtRemaining -= dtAccepted;
 
     if( dtRemaining > 0.0 )
@@ -153,6 +157,7 @@ createAndLaunch( SurfaceElementSubRegion & subRegion,
     }
     GEOS_LOG_RANK_0( GEOS_FMT( "  sub-step = {} completed, dt = {}, remaining dt = {}", subStep, dt, dtRemaining ) );
   }
+  return true;
 }
 
 } /* namespace rateAndStateKernels */

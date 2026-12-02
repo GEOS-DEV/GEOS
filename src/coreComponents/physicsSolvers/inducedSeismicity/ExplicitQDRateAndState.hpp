@@ -46,6 +46,7 @@ public:
     constexpr static char const * absTimeStepTol() { return "absTimeStepTol"; }
     constexpr static char const * relTimeStepTol() { return "relTimeStepTol"; }
     constexpr static char const * timeStepAcceptSafety() { return "timeStepAcceptSafety"; }
+    constexpr static char const * rungeKuttaScheme() { return "rungeKuttaScheme"; }
   };
 
   virtual real64 solverStep( real64 const & time_n,
@@ -91,8 +92,9 @@ public:
   /**
    * @brief Updates rate-and-state slip velocity
    * @param domain
+   * @return whether the slip rate solve converged
    */
-  void updateSlipVelocity( real64 const & time_n,
+  bool updateSlipVelocity( real64 const & time_n,
                            real64 const & dt,
                            DomainPartition & domain ) const;
 
@@ -101,7 +103,8 @@ protected:
   /// Runge-Kutta Butcher table (specifies the embedded RK method)
   // TODO: The specific type should not be hardcoded!
   // Should be possible to change RK-method based on the table.
-  rateAndStateKernels::BogackiShampine32Table m_butcherTable;
+  rateAndStateKernels::RungeKuttaScheme m_rungeKuttaScheme;
+  rateAndStateKernels::ButcherTable m_butcherTable;
 
   bool m_successfulStep; // Flag indicating if the adative time step was accepted
 

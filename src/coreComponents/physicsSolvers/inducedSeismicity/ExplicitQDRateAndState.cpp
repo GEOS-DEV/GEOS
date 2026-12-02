@@ -37,7 +37,8 @@ using namespace rateAndStateKernels;
 ExplicitQDRateAndState::ExplicitQDRateAndState( const string & name,
                                                 Group * const parent ):
   QDRateAndStateBase( name, parent ),
-  m_butcherTable( BogackiShampine32Table() ), // TODO: The butcher table should be specified in the XML input.
+  m_rungeKuttaScheme( RungeKuttaScheme::BogackiShampine32 ),
+  m_butcherTable( makeButcherTable( m_rungeKuttaScheme ) ), // TODO: The butcher table should be specified in the XML input.
   m_successfulStep( false ),
   m_stepUpdateFactor( 1.0 ),
   m_absTimeStepTol( 1.0e-6 ),
@@ -57,6 +58,10 @@ ExplicitQDRateAndState::ExplicitQDRateAndState( const string & name,
     setInputFlag( InputFlags::OPTIONAL ).
     setApplyDefaultValue( 0.81 ).
     setDescription( "Acceptance safety factor for explicit adaptive time stepping" );
+  this->registerWrapper( viewKeyStruct::rungeKuttaScheme(), &m_rungeKuttaScheme ).
+    setInputFlag( InputFlags::OPTIONAL ).
+    setApplyDefaultValue( RungeKuttaScheme::BogackiShampine32 ).
+    setDescription( "Embedded Runge-Kutta scheme. Options are:\n* " + EnumStrings< RungeKuttaScheme >::concat( "\n* " ) );
   addLogLevel< logInfo::SolverSteps >();
 }
 
@@ -68,6 +73,8 @@ ExplicitQDRateAndState::~ExplicitQDRateAndState()
 void ExplicitQDRateAndState::registerDataOnMesh( Group & meshBodies )
 {
   QDRateAndStateBase::registerDataOnMesh( meshBodies );
+
+  m_butcherTable = makeButcherTable( m_rungeKuttaScheme );
 
   forDiscretizationOnMeshTargets( meshBodies, [&] ( string const &,
                                                     MeshLevel & mesh,
@@ -103,6 +110,7 @@ real64 ExplicitQDRateAndState::solverStep( real64 const & time_n,
   {
     real64 dtStress; GEOS_UNUSED_VAR( dtStress );
     resetStateToBeginningOfStep( domain ); // Ensure the solver state is at the beginning of the time step
+    bool slipRateConverged = true;
 
     //
     // Runge-Kutta time stepping for substages. Evolves delta slip and state variable
@@ -120,7 +128,20 @@ real64 ExplicitQDRateAndState::solverStep( real64 const & time_n,
       resetStressState( domain );
       dtStress = updateStresses( time_n, dtStage, cycleNumber, domain );
       // Compute slip velocity at time_n + dtStage using updated stresses and state
-      updateSlipVelocity( time_n, dtStage, domain );
+      slipRateConverged = updateSlipVelocity( time_n, dtStage, domain );
+      if( !slipRateConverged )
+      {
+        break;
+      }
+    }
+
+    if( !slipRateConverged )
+    {
+      // The slip rate solve failed at a stage: reject the step and retry with half of it
+      m_successfulStep = false;
+      m_stepUpdateFactor = 0.5;
+      dtAdaptive = setNextDt( time_n, dtAdaptive, domain );
+      continue;
     }
 
     // High-order update of delta slip, total slip and state variable to time_n + dtAdaptive
@@ -201,13 +222,14 @@ void ExplicitQDRateAndState::stepRateStateODEAndComputeError( real64 const dt, D
   } );
 }
 
-void ExplicitQDRateAndState::updateSlipVelocity( real64 const & time_n,
+bool ExplicitQDRateAndState::updateSlipVelocity( real64 const & time_n,
                                                  real64 const & dt,
                                                  DomainPartition & domain ) const
 {
   GEOS_LOG_LEVEL_RANK_0( logInfo::SolverSteps, "Rate and State solver" );
   integer const maxIterNewton = m_nonlinearSolverParameters.m_maxIterNewton;
   real64 const newtonTol = m_nonlinearSolverParameters.m_newtonTol;
+  bool converged = true;
   forDiscretizationOnMeshTargets( domain.getMeshBodies(), [&]( string const &,
                                                                MeshLevel & mesh,
                                                                string_array const & regionNames )
@@ -219,26 +241,26 @@ void ExplicitQDRateAndState::updateSlipVelocity( real64 const & time_n,
     {
       string const & frictionLawName = subRegion.getReference< string >( viewKeyStruct::frictionLawNameString() );
       constitutive::ConstitutiveBase & frictionLaw = subRegion.getConstitutiveModel< constitutive::ConstitutiveBase >( frictionLawName );
-      constitutive::ConstitutivePassThru< constitutive::RateAndStateFrictionBase >::execute( frictionLaw, [=, &subRegion, this] ( auto & castedFrictionLaw )
+      constitutive::ConstitutivePassThru< constitutive::RateAndStateFrictionBase >::execute( frictionLaw, [=, &subRegion, &converged, this] ( auto & castedFrictionLaw )
       {
         // solve rate and state equations.
-        rateAndStateKernels::createAndLaunch< rateAndStateKernels::ExplicitRateAndStateKernel,
-                                              parallelDevicePolicy<> >( subRegion,
-                                                                        castedFrictionLaw,
-                                                                        m_shearImpedance,
-                                                                        maxIterNewton,
-                                                                        newtonTol,
-                                                                        time_n,
-                                                                        dt );
+        converged = rateAndStateKernels::createAndLaunch< rateAndStateKernels::ExplicitRateAndStateKernel,
+                                                          parallelDevicePolicy<> >( subRegion,
+                                                                                    castedFrictionLaw,
+                                                                                    m_shearImpedance,
+                                                                                    maxIterNewton,
+                                                                                    newtonTol,
+                                                                                    time_n,
+                                                                                    dt ) && converged;
       } );
     } );
   } );
+  return converged;
 }
 
 void ExplicitQDRateAndState::evalTimestep( DomainPartition & domain )
 {
-  real64 localErrorSquared = 0.0;
-  globalIndex localNumElems = 0;
+  real64 localMaxError = 0.0;
   forDiscretizationOnMeshTargets( domain.getMeshBodies(), [&]( string const &,
                                                                MeshLevel const & mesh,
                                                                string_array const & regionNames )
@@ -251,24 +273,23 @@ void ExplicitQDRateAndState::evalTimestep( DomainPartition & domain )
       arrayView2d< real64 const > const error = subRegion.getField< rateAndState::error >();
       arrayView1d< integer const > const ghostRank = subRegion.ghostRank();
 
-      RAJA::ReduceSum< parallelDeviceReduce, real64 > scaledl2ErrorSquared( 0.0 );
-      RAJA::ReduceSum< parallelDeviceReduce, globalIndex > numOwnedElems( 0 );
+      RAJA::ReduceMax< parallelDeviceReduce, real64 > maxError( 0.0 );
       forAll< parallelDevicePolicy<> >( subRegion.size(), [=] GEOS_HOST_DEVICE ( localIndex const k )
       {
         // Only owned elements contribute to the global norm
         if( ghostRank[k] < 0 )
         {
-          scaledl2ErrorSquared += LvArray::tensorOps::l2NormSquared< 3 >( error[k] );
-          numOwnedElems += 1;
+          for( integer i = 0; i < 3; ++i )
+          {
+            maxError.max( LvArray::math::abs( error[k][i] ) );
+          }
         }
       } );
-      localErrorSquared += scaledl2ErrorSquared.get();
-      localNumElems += numOwnedElems.get();
+      localMaxError = LvArray::math::max( localMaxError, maxError.get() );
     } );
   } );
-  real64 const globalErrorSquared = MpiWrapper::sum( localErrorSquared );
-  globalIndex const globalNumElems = MpiWrapper::sum( localNumElems );
-  m_controller.errors[0] = LvArray::math::sqrt( globalErrorSquared / ( 3.0 * globalNumElems ) );
+  // Maximum norm over the fault, so that the tolerance holds at every element
+  m_controller.errors[0] = MpiWrapper::max( localMaxError );
 
   // Compute update factor to currentDt using PID error controller + limiter
   m_stepUpdateFactor = m_controller.computeUpdateFactor( m_butcherTable.algHighOrder, m_butcherTable.algLowOrder );

@@ -41,6 +41,7 @@
         newtonTol="1.0e-6"
         logLevel="2"
         newtonMaxIter="10"
+        maxAllowedResidualNorm="1.0e20"
         maxNumConfigurationAttempts="1"
         lineSearchAction="None"
         lineSearchMaxCuts="2"
@@ -59,8 +60,9 @@
       fractureRegion="Fault"/>  
   </Solvers>
 
+  <!-- First earthquake only; the final time of the benchmark is 10 years (3.15576e8 s) -->
   <Events
-    maxTime="1e8">
+    maxTime="3.0">
 
     <SoloEvent 
       name="generateFault"
@@ -71,6 +73,45 @@
       cycleFrequency="50"
       targetExactTimestep="0"
       target="/Outputs/vtkOutput"/>
+
+     <!-- Time history collection and output, before the solver so that the time label matches the state -->
+    <PeriodicEvent
+      name="slipRateCollection"
+      cycleFrequency="2"
+      targetExactTimestep="0"
+      target="/Tasks/slipVelocityCollection" />
+
+    <PeriodicEvent
+      name="slipCollection"
+      cycleFrequency="2"
+      targetExactTimestep="0"
+      target="/Tasks/slipCollection"/>
+
+    <PeriodicEvent
+      name="shearTractionCollection"
+      cycleFrequency="2"
+      targetExactTimestep="0"
+      target="/Tasks/shearTractionCollection"/>
+
+    <PeriodicEvent
+      name="stateCollection"
+      cycleFrequency="2"
+      targetExactTimestep="0"
+      target="/Tasks/stateCollection"/>        
+
+    <PeriodicEvent
+      name="faultSlipRateCollection"
+      cycleFrequency="2"
+      targetExactTimestep="0"
+      target="/Tasks/faultSlipRateCollection"/>
+
+  <!-- Time history output -->
+   <PeriodicEvent
+      name="timeHistoryOutput"
+      cycleFrequency="2"
+      targetExactTimestep="0"
+      target="/Outputs/timeHistoryOutput"/>
+
 
     <PeriodicEvent
       name="solverApplications_0"
@@ -112,38 +153,6 @@
       maxEventDt="1e3"
       beginTime="1.5e7"
       target="/Solvers/QDSolver"/>  
-
-     <!-- Time history collection -->
-    <PeriodicEvent
-      name="slipRateCollection"
-      cycleFrequency="2"
-      targetExactTimestep="0"
-      target="/Tasks/slipVelocityCollection" />
-
-    <PeriodicEvent
-      name="slipCollection"
-      cycleFrequency="2"
-      targetExactTimestep="0"
-      target="/Tasks/slipCollection"/>
-
-    <PeriodicEvent
-      name="shearTractionCollection"
-      cycleFrequency="2"
-      targetExactTimestep="0"
-      target="/Tasks/shearTractionCollection"/>
-
-    <PeriodicEvent
-      name="stateCollection"
-      cycleFrequency="2"
-      targetExactTimestep="0"
-      target="/Tasks/stateCollection"/>        
-
-  <!-- Time history output -->
-   <PeriodicEvent
-      name="timeHistoryOutput"
-      cycleFrequency="2"
-      targetExactTimestep="0"
-      target="/Outputs/timeHistoryOutput"/>
 
     <PeriodicEvent
       name="restarts"

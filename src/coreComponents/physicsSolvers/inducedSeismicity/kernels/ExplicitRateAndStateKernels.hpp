@@ -186,7 +186,8 @@ public:
     }
     else
     {
-      GEOS_ERROR( "Maximum number of iterations reached without convergence." );
+      // A negative value reports the failure; the time step is then rejected
+      return -1.0;
     }
     return dt;
   }

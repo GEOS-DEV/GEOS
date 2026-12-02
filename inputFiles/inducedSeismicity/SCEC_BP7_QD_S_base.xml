@@ -10,7 +10,7 @@
     <ElasticIsotropic
      name="rock"
      defaultDensity="2670"
-     defaultBulkModulus="50.0e9"
+     defaultBulkModulus="53.4e9"
      defaultShearModulus="32.04e9"/>
 
     <RateAndStateFrictionSlipLaw

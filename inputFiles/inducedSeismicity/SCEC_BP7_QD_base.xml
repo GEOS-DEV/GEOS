@@ -1,5 +1,6 @@
 <?xml version="1.0" ?>
 <Problem>
+  <!-- The files in ./tables are generated from this directory with: python scripts/bp7/generateBP7tables.py -pt True -d tables -->
 
   <NumericalMethods>
     <FiniteElements>
@@ -10,15 +11,16 @@
   </NumericalMethods>
 
   <Mesh>
+    <!-- Fault cells of 10 m inside 305 m; the mesh is graded towards the boundary -->
     <InternalMesh
       name="mesh1"
       elementTypes="{ C3D8 }"
-      xCoords="{ -505, 505 }"
-      yCoords="{ -505, 505 }"
-      zCoords="{ -500, -300, -50, 50, 300, 500 }"
-      nx="{ 101 }"
-      ny="{ 101 }"
-      nz="{ 2, 10, 10, 10, 2 }"
+      xCoords="{ -500, -440, -400, -374, -351, -332, -317, -305, 305, 317, 332, 351, 374, 400, 440, 500 }"
+      yCoords="{ -500, -440, -400, -374, -351, -332, -317, -305, 305, 317, 332, 351, 374, 400, 440, 500 }"
+      zCoords="{ -500, -353.1, -248, -173, -119.3, -81, -53.6, -34, -20, -10, 0, 10, 20, 34, 53.6, 81, 119.3, 173, 248, 353.1, 500 }"
+      nx="{ 1, 1, 1, 1, 1, 1, 1, 61, 1, 1, 1, 1, 1, 1, 1 }"
+      ny="{ 1, 1, 1, 1, 1, 1, 1, 61, 1, 1, 1, 1, 1, 1, 1 }"
+      nz="{ 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 }"
       cellBlockNames="{ cb1 }"/>
   </Mesh>
 
@@ -312,5 +314,10 @@
       objectPath="ElementRegions/Fault/FractureSubRegion"
       fieldName="stateVariable"
       setNames="{01_faultStation, 02_faultStation, 03_faultStation, 04_faultStation, 05_faultStation, 06_faultStation, 07_faultStation, 08_faultStation, 09_faultStation, 10_faultStation, 11_faultStation, 12_faultStation, 13_faultStation}"/>
+    <PackCollection
+      name="faultSlipRateCollection"
+      objectPath="ElementRegions/Fault/FractureSubRegion"
+      fieldName="slipRate"
+      setNames="{ all }"/>
    </Tasks>
 </Problem>

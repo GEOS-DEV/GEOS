@@ -1,11 +1,27 @@
 import argparse
 import numpy as np
 import csv
-import matplotlib.pyplot as plt
 import os
-import math 
-from itertools import product
-from rs_parameters import RateAndStateParameters   
+import math
+import xml.etree.ElementTree as ElementTree
+from rs_parameters import RateAndStateParameters
+
+
+def cellCenters(coords, numCells):
+    # Cell centers of an InternalMesh direction given by its block coordinates and cells per block
+    nodes = [coords[0]]
+    for i, n in enumerate(numCells):
+        nodes.extend(np.linspace(coords[i], coords[i + 1], n + 1)[1:])
+    nodes = np.array(nodes)
+    return (0.5 * (nodes[1:] + nodes[:-1])).tolist()
+
+
+def faultCellCenters(meshFile):
+    # In-plane cell centers of the mesh defined in the BP7 base deck
+    mesh = ElementTree.parse(meshFile).find('Mesh/InternalMesh')
+    values = lambda key, kind: [kind(v) for v in mesh.get(key).strip('{} ').split(',')]
+    return (cellCenters(values('xCoords', float), values('nx', int)),
+            cellCenters(values('yCoords', float), values('ny', int)))
 
 class BP7:
     def __init__(self):
@@ -31,7 +47,7 @@ class BP7:
         return self.deltaTau * self.G1( r ) * self.G2( t )
 
     def G1(self, r):
-        if ( r > self.Rn ):
+        if ( r >= self.Rn ):
             return 0.
         else:
             return math.exp( r**2 / (r**2 - self.Rn**2) )
@@ -62,21 +78,23 @@ def writeBP7Tables( data_to_save, dir ):
             os.mkdir(dir)
         save_to_file(f'{dir}/{filename}.geos', data)
 
-def calcualteBP7Parameters( dir, printTables ):
+def calcualteBP7Parameters( dir, printTables, meshFile ):
     bp7 = BP7()
     if (printTables):
-        xcoords = np.linspace(bp7.x[0], bp7.x[1], 100).tolist()
-        ycoords = np.linspace(bp7.y[0], bp7.y[1], 100).tolist()
+        # The tables are sampled at the cell centers so that nearest interpolation is exact
+        xcoords, ycoords = faultCellCenters(meshFile)
         tcoords = np.linspace(1e-6, 1.0, 1000).tolist()
         tcoords.append( 3.156e+8 )
         # Prepare lists to store data
         data = { 'z': [0.0], 'x': xcoords, 'y': ycoords, 'backgroungShearTraction_x': [], 'backgroungShearTraction_y': [], 'a': [] }
-        for x, y in product(xcoords, ycoords):
-            r = np.sqrt(x**2 + y**2)
-            tau0 = bp7.reference_shearTraction( r )
-            data['backgroungShearTraction_x'].append( tau0[0] )
-            data['backgroungShearTraction_y'].append( tau0[1] )
-            data['a'].append( bp7.rsParameters.a(r) )
+        # The first coordinate varies fastest in the table files
+        for y in ycoords:
+            for x in xcoords:
+                r = np.sqrt(x**2 + y**2)
+                tau0 = bp7.reference_shearTraction( r )
+                data['backgroungShearTraction_x'].append( tau0[0] )
+                data['backgroungShearTraction_y'].append( tau0[1] )
+                data['a'].append( bp7.rsParameters.a(r) )
     
         writeBP7Tables( data, dir )  
         forcing_data = { 'z': [0.0], 'x': xcoords, 'y': ycoords, 't': tcoords, 'stressPerturbation_x': [] }
@@ -85,9 +103,10 @@ def calcualteBP7Parameters( dir, printTables ):
         ync = -50.0
         
         for t in tcoords:
-            for x, y in product(xcoords, ycoords):
-                rn = np.sqrt((x - xnc)**2 + (y - ync)**2)
-                forcing_data['stressPerturbation_x'].append( bp7.nucleation_forcing( rn, t ) )
+            for y in ycoords:
+                for x in xcoords:
+                    rn = np.sqrt((x - xnc)**2 + (y - ync)**2)
+                    forcing_data['stressPerturbation_x'].append( bp7.nucleation_forcing( rn, t ) )
 
         writeBP7Tables( forcing_data, dir ) 
 
@@ -99,9 +118,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument('-pt', '--print-tables', type=bool, help='whether to print tables or not', default=False)
     parser.add_argument('-d', '--dir', type=str, help='output dir', default='.')
+    parser.add_argument('-m', '--mesh-file', type=str, help='deck that defines the mesh',
+                        default=os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'SCEC_BP7_QD_base.xml'))
     args = parser.parse_args()
-    normalized_dir = os.path.abspath( args.dir ) 
-    calcualteBP7Parameters( normalized_dir, args.print_tables )
+    normalized_dir = os.path.abspath( args.dir )
+    calcualteBP7Parameters( normalized_dir, args.print_tables, args.mesh_file )
 
 
     

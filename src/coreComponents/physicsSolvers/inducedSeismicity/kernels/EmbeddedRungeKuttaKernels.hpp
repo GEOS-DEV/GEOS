@@ -24,6 +24,7 @@
 #include "physicsSolvers/inducedSeismicity/rateAndStateFields.hpp"
 #include "constitutive/ConstitutivePassThru.hpp"
 #include "mesh/SurfaceElementSubRegion.hpp"
+#include "common/format/EnumStrings.hpp"
 
 
 /**
@@ -70,6 +71,109 @@ struct BogackiShampine32Table
   bool constexpr static FSAL = true;                                // First same as last (can reuse the last stage rate in next
                                                                     // update)
 };
+
+/**
+ * @brief Butcher table for the embedded RK3(2) pair formed by the third-order method of Shu and Osher
+ *        and the second-order method of Heun, which share the first two stages.
+ *
+ * With the forward-Euler step E(u) = u + dt f(u), both formulas are convex combinations of forward-Euler steps:
+ *   u1       = E(u_n)
+ *   u2       = 3/4 u_n + 1/4 E(u1)
+ *   u_{n+1}  = 1/3 u_n + 2/3 E(u2)   (third order)
+ *   u*_{n+1} = 1/2 u_n + 1/2 E(u1)   (second order)
+ * Hence any bound that forward Euler satisfies in a convex functional for dt <= dt_FE holds for the stages and for
+ * both formulas under the same restriction (strong stability preservation with coefficient 1).
+ * For the linear test equation, z = dt lambda, the real stability intervals are [-2.51, 0] (third order) and
+ * [-2, 0] (second order), and the error estimate is z^3/6.
+ *
+ * C.-W. Shu and S. Osher, Efficient implementation of essentially non-oscillatory shock-capturing schemes,
+ * J. Comput. Phys. 77 (1988) 439-471.
+ */
+struct ShuOsherHeun32Table
+{
+  integer constexpr static algHighOrder = 3;
+  integer constexpr static algLowOrder = 2;
+  integer constexpr static numStages = 3;
+  real64 const a[2][2] = { { 1.0, 0.0 }, { 1.0/4.0, 1.0/4.0 } };
+  real64 const c[3] = { 0.0, 1.0, 1.0/2.0 };
+  real64 const b[3] = { 1.0/6.0, 1.0/6.0, 2.0/3.0 };
+  real64 const bStar[3] = { 1.0/2.0, 1.0/2.0, 0.0 };
+  bool constexpr static FSAL = false;
+};
+
+/**
+ * @brief Butcher table for the forward Euler method. Both formulas coincide, so the error estimate vanishes.
+ */
+struct ForwardEuler1Table
+{
+  integer constexpr static algHighOrder = 1;
+  integer constexpr static algLowOrder = 1;
+  integer constexpr static numStages = 1;
+  real64 const a[1][1] = { { 0.0 } };
+  real64 const c[1] = { 0.0 };
+  real64 const b[1] = { 1.0 };
+  real64 const bStar[1] = { 1.0 };
+  bool constexpr static FSAL = false;
+};
+
+enum class RungeKuttaScheme : integer
+{
+  BogackiShampine32,
+  Kutta32,
+  ShuOsherHeun32,
+  ForwardEuler
+};
+
+ENUM_STRINGS( RungeKuttaScheme,
+              "BogackiShampine32",
+              "Kutta32",
+              "ShuOsherHeun32",
+              "ForwardEuler" );
+
+struct ButcherTable
+{
+  template< typename TABLE >
+  explicit ButcherTable( TABLE const & table ):
+    algHighOrder( TABLE::algHighOrder ),
+    algLowOrder( TABLE::algLowOrder ),
+    numStages( TABLE::numStages ),
+    FSAL( TABLE::FSAL )
+  {
+    for( integer i = 0; i < numStages; ++i )
+    {
+      c[i] = table.c[i];
+      b[i] = table.b[i];
+      bStar[i] = table.bStar[i];
+    }
+    for( integer i = 0; i < numStages - 1; ++i )
+    {
+      for( integer j = 0; j < numStages - 1; ++j )
+      {
+        a[i][j] = table.a[i][j];
+      }
+    }
+  }
+
+  integer algHighOrder;
+  integer algLowOrder;
+  integer numStages;
+  real64 a[3][3] = { { 0.0 } };
+  real64 c[4] = { 0.0 };
+  real64 b[4] = { 0.0 };
+  real64 bStar[4] = { 0.0 };
+  bool FSAL;
+};
+
+inline ButcherTable makeButcherTable( RungeKuttaScheme const scheme )
+{
+  switch( scheme )
+  {
+    case RungeKuttaScheme::Kutta32: return ButcherTable( Kutta32Table() );
+    case RungeKuttaScheme::ShuOsherHeun32: return ButcherTable( ShuOsherHeun32Table() );
+    case RungeKuttaScheme::ForwardEuler: return ButcherTable( ForwardEuler1Table() );
+    default: return ButcherTable( BogackiShampine32Table() );
+  }
+}
 
 /**
  * @brief Runge-Kutta method used to time integrate slip and state. Uses of a high order
@@ -141,6 +245,9 @@ public:
     m_deltaSlip[k][0] = dt * deltaSlipIncrement[0];
     m_deltaSlip[k][1] = dt * deltaSlipIncrement[1];
     m_stateVariable[k] = m_stateVariable_n[k] + dt * stateVariableIncrement;
+    // The stress solve is driven by the total slip, so it must carry the stage value
+    m_totalSlip[k][0] = m_totalSlip_n[k][0] + m_deltaSlip[k][0];
+    m_totalSlip[k][1] = m_totalSlip_n[k][1] + m_deltaSlip[k][1];
 
     // if( m_stateVariable[k] < 0)
     // {
