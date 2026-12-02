@@ -509,7 +509,7 @@ def plot_rock_types():
     decorate_axes(axis, results_data, wells, gas_water_contact, add_labels=True)
     axis.set_xlabel("x (m)")
     axis.set_ylabel("elevation z (m)")
-    axis.legend(handles=[Patch(color=color_code, label=name) for color_code, name in zip(ROCK_COLORS, ROCK_NAMES)]
+    axis.legend(handles=[Patch(color=color_code, label=name) for color_code, name in zip(ROCK_COLORS, results_data.h5["mesh"].attrs["region_names"])]
               + [Line2D([], [], color="k", ls="--", lw=0.7, label="gas-water contact")],
               loc="upper center", bbox_to_anchor=(0.5, -0.22), ncol=4, frameon=False)
     plt.show()
