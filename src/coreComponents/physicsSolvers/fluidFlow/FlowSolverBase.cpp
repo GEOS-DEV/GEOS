@@ -598,8 +598,14 @@ void FlowSolverBase::initializePorosityAndPermeability( MeshLevel & mesh, string
     permeability.scaleHorizontalPermeability( netToGross );
 
     // in some initializeState versions it uses newPorosity, so let's run updatePorosityAndPermeability to compute something
+    // Note: the fixed-stress update is not used here (same path as fully implicit schemes) because porosity_n still
+    //       holds its default placeholder value (1.0) until porousSolid.initializeState() is called, which would
+    //       feed an unphysical porosity to the porosity-dependent permeability models (e.g., Carman-Kozeny)
     saveConvergedState( subRegion );   // necessary for a meaningful porosity update in sequential schemes
+    bool const isFixedStressPoromechanicsUpdate = m_isFixedStressPoromechanicsUpdate;
+    m_isFixedStressPoromechanicsUpdate = false;
     updatePorosityAndPermeability( subRegion );
+    m_isFixedStressPoromechanicsUpdate = isFixedStressPoromechanicsUpdate;
     porousSolid.initializeState();
 
     // run final update
