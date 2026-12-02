@@ -160,7 +160,7 @@ void testNumericalJacobian( CompositionalMultiphaseHybridFVM & solver,
                             real64 const relTol,
                             LAMBDA assembleFunction )
 {
-  CRSMatrix< real64, globalIndex > const & jacobian = solver.getLocalMatrix();
+  AssemblyMatrix & jacobian = solver.getLocalMatrix();
   array1d< real64 > residual( jacobian.numRows() );
   DofManager const & dofManager = solver.getDofManager();
 
@@ -177,9 +177,11 @@ void testNumericalJacobian( CompositionalMultiphaseHybridFVM & solver,
   array1d< real64 > residualOrig( residual );
 
   // create the numerical jacobian
-  jacobian.move( hostMemorySpace );
-  CRSMatrix< real64, globalIndex > jacobianFD( jacobian );
+  jacobian.finishAssembly();
+  CRSMatrix< real64, globalIndex > jacobianFD = jacobian.exportCRS();
+  jacobianFD.move( hostMemorySpace );
   jacobianFD.zero();
+  jacobian.beginAssembly();
 
   // fill jacobian FD for cell centered variables
   fillCellCenteredNumericalJacobian( solver,
@@ -248,7 +250,9 @@ void testNumericalJacobian( CompositionalMultiphaseHybridFVM & solver,
     jacobian.zero();
     assembleFunction( jacobian.toViewConstSizes(), residual.toView() );
 
-    compareLocalMatrices( jacobian.toViewConst(), jacobianFD.toViewConst(), relTol );
+    jacobian.finishAssembly();
+    CRSMatrix< real64, globalIndex > const jacobianSnapshot = jacobian.exportCRS();
+    compareLocalMatrices( jacobianSnapshot.toViewConst(), jacobianFD.toViewConst(), relTol );
 
   } );
 }
@@ -300,7 +304,7 @@ TEST_F( CompositionalMultiphaseHybridFlowTest, jacobianNumericalCheck_flux )
   DomainPartition & domain = state.getProblemManager().getDomainPartition();
 
   testNumericalJacobian( *solver, domain, perturb, tol,
-                         [&] ( CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                         [&] ( AssemblyMatrixView const & localMatrix,
                                arrayView1d< real64 > const & localRhs )
   {
     solver->assembleFluxTerms( dt, domain, solver->getDofManager(), localMatrix, localRhs );

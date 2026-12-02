@@ -18,6 +18,8 @@
  */
 
 #include "SolidMechanicsAugmentedLagrangianContact.hpp"
+#include "common/AssemblyMatrixView.hpp"
+#include "linearAlgebra/AssemblyMatrix.hpp"
 
 #include "physicsSolvers/fluidFlow/FlowSolverBase.hpp"
 #include "linearAlgebra/utilities/SparsityPatternUtilities.hpp"
@@ -276,7 +278,7 @@ void SolidMechanicsAugmentedLagrangianContact::setupDofs( DomainPartition const 
 
 void SolidMechanicsAugmentedLagrangianContact::setupSystem( DomainPartition & domain,
                                                             DofManager & dofManager,
-                                                            CRSMatrix< real64, globalIndex > & localMatrix,
+                                                            AssemblyMatrix & localMatrix,
                                                             ParallelVector & rhs,
                                                             ParallelVector & solution,
                                                             bool const setSparsity )
@@ -356,7 +358,7 @@ void SolidMechanicsAugmentedLagrangianContact::postInputInitialization()
 
 void SolidMechanicsAugmentedLagrangianContact::setSparsityPattern( DomainPartition & domain,
                                                                    DofManager & dofManager,
-                                                                   CRSMatrix< real64, globalIndex > & GEOS_UNUSED_PARAM( localMatrix ),
+                                                                   AssemblyMatrix & GEOS_UNUSED_PARAM( localMatrix ),
                                                                    SparsityPattern< globalIndex > & pattern )
 {
   // Set the sparsity pattern without the Abu and Aub blocks.
@@ -506,7 +508,7 @@ void SolidMechanicsAugmentedLagrangianContact::assembleSystem( real64 const time
                                                                real64 const dt,
                                                                DomainPartition & domain,
                                                                DofManager const & dofManager,
-                                                               CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                                               AssemblyMatrixView const & localMatrix,
                                                                arrayView1d< real64 > const & localRhs )
 {
 
@@ -535,7 +537,7 @@ void SolidMechanicsAugmentedLagrangianContact::assembleContact( real64 const tim
                                                                 real64 const dt,
                                                                 DomainPartition & domain,
                                                                 DofManager const & dofManager,
-                                                                CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                                                AssemblyMatrixView const & localMatrix,
                                                                 arrayView1d< real64 > const & localRhs )
 {
 
@@ -708,7 +710,7 @@ void SolidMechanicsAugmentedLagrangianContact::assembleContact( real64 const tim
 void SolidMechanicsAugmentedLagrangianContact::assembleForceResidualPressureContribution( DomainPartition & domain,
                                                                                           real64 const & dt,
                                                                                           DofManager const & dofManager,
-                                                                                          CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                                                                          AssemblyMatrixView const & localMatrix,
                                                                                           arrayView1d< real64 > const & localRhs )
 {
 

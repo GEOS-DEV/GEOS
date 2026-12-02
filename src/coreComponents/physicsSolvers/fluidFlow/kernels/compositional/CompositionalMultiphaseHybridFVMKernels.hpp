@@ -35,6 +35,7 @@
 #include "physicsSolvers/fluidFlow/StencilAccessors.hpp"
 #include "physicsSolvers/fluidFlow/kernels/compositional/PropertyKernelBase.hpp"
 #include "physicsSolvers/fluidFlow/kernels/compositional/KernelLaunchSelectors.hpp"
+#include "common/AssemblyMatrixView.hpp"
 
 
 namespace geos
@@ -361,7 +362,7 @@ struct AssemblerKernelHelper
                           real64 const (&dOneSidedVolFlux_dFacePres)[ NF ][ NF ],
                           real64 const (&dOneSidedVolFlux_dCompDens)[ NF ][ NC ],
                           real64 const & dt,
-                          CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                          AssemblyMatrixView const & localMatrix,
                           arrayView1d< real64 > const & localRhs );
 
   /**
@@ -458,7 +459,7 @@ struct AssemblerKernelHelper
                            real64 const (&dOneSidedVolFlux_dPres)[ NF ],
                            real64 const (&dOneSidedVolFlux_dFacePres)[ NF ][ NF ],
                            real64 const (&dOneSidedVolFlux_dCompDens)[ NF ][ NC ],
-                           CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                           AssemblyMatrixView const & localMatrix,
                            arrayView1d< real64 > const & localRhs );
 
 };
@@ -546,7 +547,7 @@ struct AssemblerKernel
            real64 const & dt,
            arraySlice2d< real64 const > const & transMatrix,
            arraySlice2d< real64 const > const & transMatrixGrav,
-           CRSMatrixView< real64, globalIndex const > const & localMatrix,
+           AssemblyMatrixView const & localMatrix,
            arrayView1d< real64 > const & localRhs );
 };
 
@@ -642,7 +643,7 @@ struct DirichletFluxKernel
           CompFlowAccessors const & compFlowAccessors,
           MultiFluidAccessors const & multiFluidAccessors,
           ElementViewConst< arrayView1d< globalIndex const > > const & elemDofNumber,
-          CRSMatrixView< real64, globalIndex const > const & localMatrix,
+          AssemblyMatrixView const & localMatrix,
           arrayView1d< real64 > const & localRhs );
 
 };
@@ -743,7 +744,7 @@ struct FluxKernel
           real64 const lengthTolerance,
           real64 const dt,
           integer const useTotalMassEquation,
-          CRSMatrixView< real64, globalIndex const > const & localMatrix,
+          AssemblyMatrixView const & localMatrix,
           arrayView1d< real64 > const & localRhs );
 
 };

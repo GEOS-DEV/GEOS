@@ -22,9 +22,11 @@
 
 #include "common/DataTypes.hpp"
 #include "common/Span.hpp"
+#include "linearAlgebra/DeviceSparsityPattern.hpp"
 #include "linearAlgebra/utilities/ComponentMask.hpp"
 #include "mesh/FieldIdentifiers.hpp"
 
+#include <functional>
 #include <numeric>
 
 namespace geos
@@ -396,6 +398,21 @@ public:
    * @param [out] pattern the target sparsity pattern
    */
   void setSparsityPattern( SparsityPattern< globalIndex > & pattern ) const;
+
+  /**
+   * @brief Build the sparsity pattern of the entire system matrix on the compute device.
+   * @param [out] pattern the target pattern, set only if the call returns true
+   * @param countExtra optional: adds to the row lengths the entries of couplings that the DofManager
+   *                   does not know about, such as well couplings (values are incremented, not overwritten)
+   * @param fillExtra optional: inserts these entries in a host pattern that has room for the entries counted above
+   * @return false if some coupling cannot be built on the device and no pattern was produced
+   * @details Couplings between node and element fields through elements are built with device
+   *          kernels from the element-to-dof incidence. All other couplings are built by the host code of
+   *          setSparsityPattern() into a small side pattern that the device merges row by row.
+   */
+  bool setSparsityPatternDevice( DeviceSparsityPattern & pattern,
+                                 std::function< void( arrayView1d< localIndex > const & ) > const & countExtra = {},
+                                 std::function< void( SparsityPatternView< globalIndex > const & ) > const & fillExtra = {} ) const;
 
   /**
    * @brief Copy values from LA vectors to simulation data arrays.

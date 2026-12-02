@@ -51,7 +51,7 @@ public:
 
   WaveSolverBase() = delete;
   WaveSolverBase( WaveSolverBase const & ) = delete;
-  WaveSolverBase( WaveSolverBase && ) = default;
+  WaveSolverBase( WaveSolverBase && ) = delete;
 
   WaveSolverBase & operator=( WaveSolverBase const & ) = delete;
   WaveSolverBase & operator=( WaveSolverBase && ) = delete;

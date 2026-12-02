@@ -31,8 +31,12 @@
 #include "_hypre_IJ_mv.h"
 #include "_hypre_parcsr_mv.h"
 
+#include <cstdlib>
+#include <functional>
+#include <cstring>
 #include <iomanip>
 #include <numeric>
+#include <algorithm>
 
 namespace geos
 {
@@ -58,6 +62,29 @@ static void initialize( MPI_Comm const & comm,
   GEOS_LAI_CHECK_ERROR( HYPRE_IJMatrixSetRowSizes( ij_matrix, ncols.data() ) );
   GEOS_LAI_CHECK_ERROR( HYPRE_IJMatrixInitialize( ij_matrix ) );
 }
+
+#if GEOS_USE_HYPRE_DEVICE == GEOS_USE_HYPRE_CUDA || GEOS_USE_HYPRE_DEVICE == GEOS_USE_HYPRE_HIP
+static void forceHypreComputeStreamSync()
+{
+#if !defined(HYPRE_RELEASE_NUMBER)
+#error "HYPRE_RELEASE_NUMBER is required to select the HYPRE compute-stream API"
+#elif HYPRE_RELEASE_NUMBER < 23300
+  GEOS_LAI_CHECK_ERROR( hypre_ForceSyncComputeStream( hypre_handle() ) );
+#else
+  GEOS_LAI_CHECK_ERROR( hypre_ForceSyncComputeStream() );
+#endif
+}
+
+static void copyOffdColumnMapToDevice( hypre_ParCSRMatrix * const matrix )
+{
+#if HYPRE_RELEASE_NUMBER < 30000
+  // HYPRE 2.27 through 2.32 expose this helper as void.
+  hypre_ParCSRMatrixCopyColMapOffdToDevice( matrix );
+#else
+  GEOS_LAI_CHECK_ERROR( hypre_ParCSRMatrixCopyColMapOffdToDevice( matrix ) );
+#endif
+}
+#endif
 
 HypreMatrix::HypreMatrix()
   : LinearOperator(),
@@ -99,6 +126,9 @@ HypreMatrix & HypreMatrix::operator=( HypreMatrix && src ) noexcept
   {
     std::swap( m_ij_mat, src.m_ij_mat );
     std::swap( m_parcsr_mat, src.m_parcsr_mat );
+    std::swap( m_nativeAssemblyRowsSorted, src.m_nativeAssemblyRowsSorted );
+    std::swap( m_refreshPatternId, src.m_refreshPatternId );
+    std::swap( m_refreshVerified, src.m_refreshVerified );
     MatrixBase::operator=( std::move( src ) );
   }
   return *this;
@@ -154,6 +184,15 @@ void HypreMatrix::create( CRSMatrixView< real64 const, globalIndex const > const
 {
   GEOS_MARK_FUNCTION;
 
+  // Copy, do not alias. localMatrix stores global column indices in a single
+  // CRS row, while the assembled ParCSR object splits each row into DIAG and
+  // OFFD CSR blocks with a retained off-diagonal column map. IJMatrixAddToValues2
+  // therefore allocates backend-owned buffers. The consuming MatrixBase::create
+  // overload forwards here, then releases a temporary CRS owner. Persistent
+  // assembly matrices avoid this copy through createFromSparsity(), which builds
+  // the split layout directly; this path serves the CRS fallback and throwaway
+  // matrices.
+
   RAJA::ReduceMax< ReducePolicy< hypre::execPolicy >, localIndex > maxRowEntries( 0 );
   forAll< hypre::execPolicy >( localMatrix.numRows(),
                                [localMatrix, maxRowEntries] GEOS_HYPRE_DEVICE ( localIndex const row )
@@ -199,6 +238,583 @@ void HypreMatrix::create( CRSMatrixView< real64 const, globalIndex const > const
   close();
 }
 
+namespace hypreDirectAssembly
+{
+
+/**
+ * @brief Build the structure of a ParCSR matrix from a compressed sparsity pattern with kernels in the HYPRE memory space.
+ * @param patternOffsets row offsets of the pattern (HYPRE memory space, length localRows + 1)
+ * @param patternColumns sorted unique global columns of every row (HYPRE memory space)
+ * @param patternNonZeros total number of entries
+ * @param retireOldStorage called once the structure is known, just before HYPRE allocates the new coefficients
+ * @return the new matrix, with initialized structure arrays and zeroed coefficients
+ */
+HYPRE_ParCSRMatrix buildDirectParCSR( localIndex const * const patternOffsets,
+                                      globalIndex const * const patternColumns,
+                                      globalIndex const patternNonZeros,
+                                      localIndex const localRows,
+                                      globalIndex const globalColumns,
+                                      localIndex const localColumns,
+                                      MPI_Comm const & comm,
+                                      std::function< void() > const & retireOldStorage )
+{
+  // HYPRE stores the local dimensions and CSR offsets in HYPRE_Int.
+  LvArray::integerConversion< HYPRE_Int >( localRows );
+  LvArray::integerConversion< HYPRE_Int >( localColumns );
+  globalIndex const globalRows = MpiWrapper::sum( static_cast< globalIndex >( localRows ), comm );
+  globalIndex const globalColumnCount = MpiWrapper::sum( static_cast< globalIndex >( localColumns ), comm );
+  GEOS_LAI_ASSERT_EQ( globalColumns, globalColumnCount );
+
+  HYPRE_BigInt const firstRow = MpiWrapper::prefixSum< HYPRE_BigInt >( localRows, comm );
+  HYPRE_BigInt const firstColumn = MpiWrapper::prefixSum< HYPRE_BigInt >( localColumns, comm );
+  HYPRE_BigInt rowStarts[2] = { firstRow, firstRow + localRows };
+  HYPRE_BigInt columnStarts[2] = { firstColumn, firstColumn + localColumns };
+
+  // SparsityPattern insertion maintains sorted, unique columns in every row. Build the exact
+  // DIAG/OFFD structure with kernels in the HYPRE memory space, so that on GPU builds the
+  // pattern is moved to the device once and no host pass over the matrix entries is needed.
+  // HYPRE allocates the coefficient arrays directly in its configured memory space below.
+  GEOS_MARK_BEGIN( createFromSparsityStructure );
+  HYPRE_BigInt const endColumn = firstColumn + localColumns;
+
+  // Per-row DIAG/OFFD sizes (the last entry stays zero so that a scan yields the totals).
+  array1d< HYPRE_Int > diagOffsets;
+  array1d< HYPRE_Int > offdOffsets;
+  diagOffsets.resizeWithoutInitializationOrDestruction( hypre::memorySpace, localRows + 1 );
+  offdOffsets.resizeWithoutInitializationOrDestruction( hypre::memorySpace, localRows + 1 );
+  auto const diagOffsetsView = diagOffsets.toView();
+  auto const offdOffsetsView = offdOffsets.toView();
+
+  RAJA::ReduceSum< ReducePolicy< hypre::execPolicy >, HYPRE_BigInt > nonemptyRowsSum( 0 );
+  RAJA::ReduceSum< ReducePolicy< hypre::execPolicy >, HYPRE_BigInt > diagTotal( 0 );
+  RAJA::ReduceSum< ReducePolicy< hypre::execPolicy >, HYPRE_BigInt > offdTotal( 0 );
+  RAJA::ReduceSum< ReducePolicy< hypre::execPolicy >, HYPRE_BigInt > invalidSum( 0 );
+  forAll< hypre::execPolicy >( localRows + 1,
+                               [=] GEOS_HYPRE_DEVICE ( localIndex const row )
+  {
+    if( row == localRows )
+    {
+      diagOffsetsView[row] = 0;
+      offdOffsetsView[row] = 0;
+      return;
+    }
+    localIndex const rowBegin = patternOffsets[row];
+    localIndex const rowSize = patternOffsets[row + 1] - rowBegin;
+    globalIndex const * const columns = patternColumns + rowBegin;
+    localIndex lo = 0;
+    localIndex hi = rowSize;
+    while( lo < hi )  // first column >= firstColumn
+    {
+      localIndex const mid = lo + ( hi - lo ) / 2;
+      if( columns[mid] < firstColumn )
+      {
+        lo = mid + 1;
+      }
+      else
+      {
+        hi = mid;
+      }
+    }
+    localIndex const diagBegin = lo;
+    hi = rowSize;
+    while( lo < hi )  // first column >= endColumn
+    {
+      localIndex const mid = lo + ( hi - lo ) / 2;
+      if( columns[mid] < endColumn )
+      {
+        lo = mid + 1;
+      }
+      else
+      {
+        hi = mid;
+      }
+    }
+    localIndex const diagCount = lo - diagBegin;
+    diagOffsetsView[row] = LvArray::integerConversion< HYPRE_Int >( diagCount );
+    offdOffsetsView[row] = LvArray::integerConversion< HYPRE_Int >( rowSize - diagCount );
+    nonemptyRowsSum += ( rowSize > 0 ) ? 1 : 0;
+    diagTotal += diagCount;
+    offdTotal += rowSize - diagCount;
+
+    // Sorted, unique and in-range columns are required by the structure built below.
+    HYPRE_BigInt bad = 0;
+    for( localIndex j = 0; j < rowSize; ++j )
+    {
+      globalIndex const column = columns[j];
+      bad += ( column < 0 || column >= globalColumns || ( j > 0 && column <= columns[j - 1] ) ) ? 1 : 0;
+    }
+    invalidSum += bad;
+  } );
+  GEOS_ERROR_IF( invalidSum.get() != 0, "createFromSparsity: the sparsity pattern is not sorted, unique and in range" );
+  HYPRE_BigInt const globalNonemptyRows = MpiWrapper::sum( nonemptyRowsSum.get(), comm );
+
+  RAJA::exclusive_scan_inplace< hypre::execPolicy >( RAJA::make_span( diagOffsets.data(), localRows + 1 ) );
+  RAJA::exclusive_scan_inplace< hypre::execPolicy >( RAJA::make_span( offdOffsets.data(), localRows + 1 ) );
+  HYPRE_Int const numDiagNonzeros = LvArray::integerConversion< HYPRE_Int >( diagTotal.get() );
+  HYPRE_Int const numOffdNonzeros = LvArray::integerConversion< HYPRE_Int >( offdTotal.get() );
+  GEOS_LAI_ASSERT_EQ( static_cast< globalIndex >( diagTotal.get() + offdTotal.get() ), patternNonZeros );
+
+  // Sorted list of the distinct off-process columns (the column map of the OFFD block).
+  array1d< HYPRE_BigInt > offdMapDevice;
+  HYPRE_Int numOffdColumns = 0;
+  if( numOffdNonzeros > 0 )
+  {
+    array1d< HYPRE_BigInt > offdGlobal;
+    offdGlobal.resizeWithoutInitializationOrDestruction( hypre::memorySpace, numOffdNonzeros );
+    auto const offdGlobalView = offdGlobal.toView();
+    forAll< hypre::execPolicy >( localRows,
+                                 [=] GEOS_HYPRE_DEVICE ( localIndex const row )
+    {
+      localIndex const rowBegin = patternOffsets[row];
+      localIndex const rowSize = patternOffsets[row + 1] - rowBegin;
+      globalIndex const * const columns = patternColumns + rowBegin;
+      HYPRE_Int out = offdOffsetsView[row];
+      for( localIndex j = 0; j < rowSize; ++j )
+      {
+        globalIndex const column = columns[j];
+        if( column < firstColumn || column >= endColumn )
+        {
+          offdGlobalView[out++] = LvArray::integerConversion< HYPRE_BigInt >( column );
+        }
+      }
+    } );
+    RAJA::stable_sort< hypre::execPolicy >( RAJA::make_span( offdGlobal.data(), numOffdNonzeros ) );
+
+    array1d< HYPRE_Int > position;
+    position.resizeWithoutInitializationOrDestruction( hypre::memorySpace, numOffdNonzeros );
+    auto const positionView = position.toView();
+    RAJA::ReduceSum< ReducePolicy< hypre::execPolicy >, HYPRE_Int > uniqueSum( 0 );
+    forAll< hypre::execPolicy >( numOffdNonzeros,
+                                 [=] GEOS_HYPRE_DEVICE ( localIndex const i )
+    {
+      HYPRE_Int const isFirst = ( i == 0 || offdGlobalView[i] != offdGlobalView[i - 1] ) ? 1 : 0;
+      positionView[i] = isFirst;
+      uniqueSum += isFirst;
+    } );
+    numOffdColumns = uniqueSum.get();
+    RAJA::exclusive_scan_inplace< hypre::execPolicy >( RAJA::make_span( position.data(), numOffdNonzeros ) );
+
+    offdMapDevice.resizeWithoutInitializationOrDestruction( hypre::memorySpace, numOffdColumns );
+    auto const offdMapView = offdMapDevice.toView();
+    forAll< hypre::execPolicy >( numOffdNonzeros,
+                                 [=] GEOS_HYPRE_DEVICE ( localIndex const i )
+    {
+      if( i == 0 || offdGlobalView[i] != offdGlobalView[i - 1] )
+      {
+        offdMapView[positionView[i]] = offdGlobalView[i];
+      }
+    } );
+  }
+
+  // All users of the old storage have completed. Retire it before allocating
+  // coefficients for the new topology, rather than overlapping both value arrays.
+  retireOldStorage();
+  HYPRE_ParCSRMatrix const nativeMatrix = hypre_ParCSRMatrixCreate( comm,
+                                                                    globalRows,
+                                                                    globalColumns,
+                                                                    rowStarts,
+                                                                    columnStarts,
+                                                                    numOffdColumns,
+                                                                    numDiagNonzeros,
+                                                                    numOffdNonzeros );
+  GEOS_LAI_ASSERT( nativeMatrix != nullptr );
+  GEOS_LAI_CHECK_ERROR( hypre_ParCSRMatrixInitialize_v2( nativeMatrix, hypre::memoryLocation ) );
+
+  hypre_CSRMatrix * const diag = hypre_ParCSRMatrixDiag( nativeMatrix );
+  hypre_CSRMatrix * const offd = hypre_ParCSRMatrixOffd( nativeMatrix );
+  HYPRE_Int * const diagI = hypre_CSRMatrixI( diag );
+  HYPRE_Int * const diagJ = hypre_CSRMatrixJ( diag );
+  HYPRE_Int * const offdI = hypre_CSRMatrixI( offd );
+  HYPRE_Int * const offdJ = hypre_CSRMatrixJ( offd );
+  auto const offdMapConstView = offdMapDevice.toViewConst();
+  forAll< hypre::execPolicy >( localRows + 1,
+                               [=] GEOS_HYPRE_DEVICE ( localIndex const row )
+  {
+    diagI[row] = diagOffsetsView[row];
+    offdI[row] = offdOffsetsView[row];
+    if( row == localRows )
+    {
+      return;
+    }
+
+    localIndex const rowBegin = patternOffsets[row];
+    localIndex const rowSize = patternOffsets[row + 1] - rowBegin;
+    globalIndex const * const columns = patternColumns + rowBegin;
+    HYPRE_BigInt const globalRow = firstRow + row;
+    HYPRE_Int diagOut = diagOffsetsView[row];
+    HYPRE_Int offdOut = offdOffsetsView[row];
+
+    // HYPRE keeps the diagonal entry first in each row of a square DIAG block.
+    bool const rowDiagonalIsLocal = globalRow >= firstColumn && globalRow < endColumn;
+    localIndex diagonalPosition = -1;
+    if( rowDiagonalIsLocal )
+    {
+      localIndex lo = 0;
+      localIndex hi = rowSize;
+      while( lo < hi )
+      {
+        localIndex const mid = lo + ( hi - lo ) / 2;
+        if( columns[mid] < globalRow )
+        {
+          lo = mid + 1;
+        }
+        else
+        {
+          hi = mid;
+        }
+      }
+      if( lo < rowSize && columns[lo] == globalRow )
+      {
+        diagonalPosition = lo;
+        diagJ[diagOut++] = LvArray::integerConversion< HYPRE_Int >( globalRow - firstColumn );
+      }
+    }
+
+    for( localIndex j = 0; j < rowSize; ++j )
+    {
+      globalIndex const column = columns[j];
+      if( column >= firstColumn && column < endColumn )
+      {
+        if( j != diagonalPosition )
+        {
+          diagJ[diagOut++] = LvArray::integerConversion< HYPRE_Int >( column - firstColumn );
+        }
+      }
+      else
+      {
+        localIndex lo = 0;
+        localIndex hi = numOffdColumns;
+        while( lo < hi )
+        {
+          localIndex const mid = lo + ( hi - lo ) / 2;
+          if( offdMapConstView[mid] < column )
+          {
+            lo = mid + 1;
+          }
+          else
+          {
+            hi = mid;
+          }
+        }
+        offdJ[offdOut++] = LvArray::integerConversion< HYPRE_Int >( lo );
+      }
+    }
+  } );
+  if( numOffdColumns > 0 )
+  {
+    offdMapDevice.move( hostMemorySpace, false );
+    std::copy( offdMapDevice.begin(), offdMapDevice.end(), hypre_ParCSRMatrixColMapOffd( nativeMatrix ) );
+  }
+  parallelDeviceSync();
+  GEOS_MARK_END( createFromSparsityStructure );
+
+#if GEOS_USE_HYPRE_DEVICE == GEOS_USE_HYPRE_CUDA || GEOS_USE_HYPRE_DEVICE == GEOS_USE_HYPRE_HIP
+  copyOffdColumnMapToDevice( nativeMatrix );
+#endif
+  hypre_ParCSRMatrixGlobalNumRownnz( nativeMatrix ) = globalNonemptyRows;
+  return nativeMatrix;
+}
+
+} // namespace hypreDirectAssembly
+
+void HypreMatrix::retirePendingWork()
+{
+  // The old IJ handle owns native storage and may still be referenced by pending
+  // solver work. Retire that work before parCSRtoIJ() eventually destroys it.
+  parallelDeviceSync();
+#if GEOS_USE_HYPRE_DEVICE == GEOS_USE_HYPRE_CUDA || GEOS_USE_HYPRE_DEVICE == GEOS_USE_HYPRE_HIP
+  forceHypreComputeStreamSync();
+  GEOS_HYPRE_CHECK_DEVICE_ERRORS( "before replacing the direct ParCSR matrix" );
+#endif
+}
+
+void HypreMatrix::createFromSparsity( SparsityPattern< globalIndex > && pattern,
+                                      localIndex const localColumns,
+                                      MPI_Comm const & comm )
+{
+  GEOS_MARK_FUNCTION;
+  GEOS_LAI_ASSERT( closed() );
+  GEOS_LAI_ASSERT( supportsDirectAssembly );
+  GEOS_LAI_ASSERT_GE( localColumns, 0 );
+  retirePendingWork();
+
+  // The kernels read the compressed rows through raw offsets and columns.
+  pattern.compress();
+  localIndex const localRows = pattern.numRows();
+  globalIndex const globalColumns = pattern.numColumns();
+  globalIndex const patternNonZeros = pattern.numNonZeros();
+  pattern.move( hypre::memorySpace, false );
+  HYPRE_ParCSRMatrix const nativeMatrix =
+    hypreDirectAssembly::buildDirectParCSR( pattern.getOffsets(), pattern.getColumns(), patternNonZeros,
+                                            localRows, globalColumns, localColumns, comm, [this] { reset(); } );
+  adoptDirectParCSR( nativeMatrix );
+  // The native graph is independent of the input pattern. Complete the consuming
+  // handoff now, rather than retaining its index buffers until the caller returns.
+  pattern = SparsityPattern< globalIndex >{};
+}
+
+void HypreMatrix::createFromSparsity( DeviceSparsityPattern && pattern,
+                                      localIndex const localColumns,
+                                      MPI_Comm const & comm )
+{
+  GEOS_MARK_FUNCTION;
+  GEOS_LAI_ASSERT( closed() );
+  GEOS_LAI_ASSERT( supportsDirectAssembly );
+  GEOS_LAI_ASSERT_GE( localColumns, 0 );
+  retirePendingWork();
+
+  localIndex const localRows = pattern.numRows();
+  globalIndex const patternNonZeros = LvArray::integerConversion< globalIndex >( pattern.columns.size() );
+  pattern.offsets.move( hypre::memorySpace, false );
+  pattern.columns.move( hypre::memorySpace, false );
+  HYPRE_ParCSRMatrix const nativeMatrix =
+    hypreDirectAssembly::buildDirectParCSR( pattern.offsets.data(), pattern.columns.data(), patternNonZeros,
+                                            localRows, pattern.numColumns, localColumns, comm, [this] { reset(); } );
+  adoptDirectParCSR( nativeMatrix );
+  pattern = DeviceSparsityPattern{};
+}
+
+void HypreMatrix::adoptDirectParCSR( HYPRE_ParCSRMatrix const nativeMatrix )
+{
+  hypre_CSRMatrix * const diag = hypre_ParCSRMatrixDiag( nativeMatrix );
+  hypre_CSRMatrix * const offd = hypre_ParCSRMatrixOffd( nativeMatrix );
+  GEOS_LAI_CHECK_ERROR( hypre_CSRMatrixSetRownnz( diag ) );
+  GEOS_LAI_CHECK_ERROR( hypre_CSRMatrixSetRownnz( offd ) );
+  GEOS_LAI_CHECK_ERROR( hypre_ParCSRMatrixSetNumNonzeros( nativeMatrix ) );
+  GEOS_LAI_CHECK_ERROR( hypre_ParCSRMatrixSetDNumNonzeros( nativeMatrix ) );
+
+  // Copies to device memory can be asynchronous; keep the host structure staging alive
+  // until the HYPRE stream has completed. Coefficient arrays were never copied.
+#if GEOS_USE_HYPRE_DEVICE == GEOS_USE_HYPRE_CUDA || GEOS_USE_HYPRE_DEVICE == GEOS_USE_HYPRE_HIP
+  forceHypreComputeStreamSync();
+  GEOS_HYPRE_CHECK_DEVICE_ERRORS( "after direct ParCSR structure initialization" );
+#endif
+
+  parCSRtoIJ( nativeMatrix );
+  // parCSRtoIJ() wraps the preassembled object without converting its row structure.
+  // The binary-search layout is valid for equal row/column partition starts.
+  m_nativeAssemblyRowsSorted = hypre_ParCSRMatrixFirstRowIndex( nativeMatrix ) == hypre_ParCSRMatrixFirstColDiag( nativeMatrix );
+}
+
+
+bool HypreMatrix::nativeAssemblyEnabled( bool const deviceSafe )
+{
+  if constexpr ( !supportsDirectAssembly )
+  {
+    GEOS_UNUSED_VAR( deviceSafe );
+    return false;
+  }
+  else
+  {
+    constexpr bool deviceBuild = hypre::memoryLocation == HYPRE_MEMORY_DEVICE;
+    // GEOS_HYPRE_DIRECT_ASSEMBLY=0 forces the CRS fallback; read on every call so that tests can toggle it.
+    char const * const value = std::getenv( "GEOS_HYPRE_DIRECT_ASSEMBLY" );
+    bool const disabled = value != nullptr && ( std::strcmp( value, "0" ) == 0 ||
+                                                std::strcmp( value, "off" ) == 0 ||
+                                                std::strcmp( value, "false" ) == 0 );
+    return !disabled && ( deviceSafe || !deviceBuild );
+  }
+}
+
+AssemblyMatrixView HypreMatrix::assemblyView() const
+{
+  GEOS_LAI_ASSERT( supportsDirectAssembly );
+  GEOS_LAI_ASSERT( created() && assembled() );
+
+  hypre::CSRData< false > const diag{ hypre_ParCSRMatrixDiag( m_parcsr_mat ) };
+  hypre::CSRData< false > const offd{ hypre_ParCSRMatrixOffd( m_parcsr_mat ) };
+  return AssemblyMatrixView::fromSplitCSR( diag.nrow,
+                                           numGlobalCols(),
+                                           numLocalCols(),
+                                           jlower(),
+                                           reinterpret_cast< std::int32_t const * >( diag.rowptr ),
+                                           reinterpret_cast< std::int32_t const * >( diag.colind ),
+                                           diag.values,
+                                           reinterpret_cast< std::int32_t const * >( offd.rowptr ),
+                                           reinterpret_cast< std::int32_t const * >( offd.colind ),
+                                           offd.values,
+                                           reinterpret_cast< globalIndex const * >( hypre::getOffdColumnMap( m_parcsr_mat ) ),
+                                           offd.ncol,
+                                           m_nativeAssemblyRowsSorted,
+                                           hypre::memoryLocation == HYPRE_MEMORY_DEVICE );
+}
+
+// Direct assembly changes the coefficients in place. HYPRE can keep copies of the values
+// that it derives from them: sorted data, triangular-solve data and transposes.
+// Remove these copies so that HYPRE builds them again from the new values.
+static void invalidateDerivedValueCopies( hypre_ParCSRMatrix * const matrix )
+{
+#if defined(HYPRE_USING_CUSPARSE) || defined(HYPRE_USING_ROCSPARSE) || defined(HYPRE_USING_ONEMKLSPARSE)
+  hypre_CSRMatrix * const blocks[2] = { hypre_ParCSRMatrixDiag( matrix ), hypre_ParCSRMatrixOffd( matrix ) };
+  for( hypre_CSRMatrix * const block : blocks )
+  {
+    if( block != nullptr )
+    {
+      HYPRE_MemoryLocation const location = hypre_CSRMatrixMemoryLocation( block );
+      hypre_TFree( hypre_CSRMatrixSortedData( block ), location );
+      hypre_TFree( hypre_CSRMatrixSortedJ( block ), location );
+      hypre_CsrsvDataDestroy( hypre_CSRMatrixCsrsvData( block ) );
+      hypre_CSRMatrixCsrsvData( block ) = nullptr;
+    }
+  }
+#endif
+  if( hypre_ParCSRMatrixDiagT( matrix ) != nullptr )
+  {
+    hypre_CSRMatrixDestroy( hypre_ParCSRMatrixDiagT( matrix ) );
+    hypre_ParCSRMatrixDiagT( matrix ) = nullptr;
+  }
+  if( hypre_ParCSRMatrixOffdT( matrix ) != nullptr )
+  {
+    hypre_CSRMatrixDestroy( hypre_ParCSRMatrixOffdT( matrix ) );
+    hypre_ParCSRMatrixOffdT( matrix ) = nullptr;
+  }
+}
+
+void HypreMatrix::beginAssembly()
+{
+  GEOS_LAI_ASSERT( supportsDirectAssembly );
+  GEOS_LAI_ASSERT( created() && assembled() );
+  parallelDeviceSync();
+#if GEOS_USE_HYPRE_DEVICE == GEOS_USE_HYPRE_CUDA || GEOS_USE_HYPRE_DEVICE == GEOS_USE_HYPRE_HIP
+  forceHypreComputeStreamSync();
+  GEOS_HYPRE_CHECK_DEVICE_ERRORS( "before direct ParCSR assembly" );
+#endif
+  invalidateDerivedValueCopies( m_parcsr_mat );
+  m_closed = false;
+}
+
+void HypreMatrix::endAssembly()
+{
+  GEOS_LAI_ASSERT( supportsDirectAssembly );
+  GEOS_LAI_ASSERT( created() && assembled() );
+  parallelDeviceSync();
+#if GEOS_USE_HYPRE_DEVICE == GEOS_USE_HYPRE_CUDA || GEOS_USE_HYPRE_DEVICE == GEOS_USE_HYPRE_HIP
+  GEOS_HYPRE_CHECK_DEVICE_ERRORS( "after direct ParCSR assembly" );
+#endif
+  invalidateDerivedValueCopies( m_parcsr_mat );
+  m_closed = true;
+}
+
+bool HypreMatrix::refreshValues( CRSMatrixView< real64 const, globalIndex const > const & localMatrix,
+                                 std::uint64_t const patternId )
+{
+  GEOS_MARK_FUNCTION;
+
+  if( patternId == 0 || patternId != m_refreshPatternId || !created() || !assembled() || !closed() ||
+      localMatrix.numRows() != numLocalRows() )
+  {
+    return false;
+  }
+
+  parallelDeviceSync();
+#if GEOS_USE_HYPRE_DEVICE == GEOS_USE_HYPRE_CUDA || GEOS_USE_HYPRE_DEVICE == GEOS_USE_HYPRE_HIP
+  forceHypreComputeStreamSync();
+  GEOS_HYPRE_CHECK_DEVICE_ERRORS( "before refreshing the ParCSR values" );
+#endif
+
+  hypre::CSRData< false > const diag{ hypre_ParCSRMatrixDiag( m_parcsr_mat ) };
+  hypre::CSRData< false > const offd{ hypre_ParCSRMatrixOffd( m_parcsr_mat ) };
+  HYPRE_BigInt const * const colMap = offd.ncol > 0 ? hypre::getOffdColumnMap( m_parcsr_mat ) : nullptr;
+  HYPRE_BigInt const firstColumn = LvArray::integerConversion< HYPRE_BigInt >( jlower() );
+  HYPRE_BigInt const endColumn = firstColumn + LvArray::integerConversion< HYPRE_BigInt >( numLocalCols() );
+  bool const verify = !m_refreshVerified;
+
+  // The CRS arrays must be where the HYPRE arrays are.
+  localMatrix.move( hypre::memorySpace, false );
+
+  RAJA::ReduceSum< ReducePolicy< hypre::execPolicy >, int > mismatches( 0 );
+  forAll< hypre::execPolicy >( localMatrix.numRows(),
+                               [localMatrix, diag, offd, colMap, firstColumn, endColumn, verify, mismatches]
+                               GEOS_HYPRE_DEVICE ( localIndex const row )
+  {
+    HYPRE_Int const diagBegin = diag.rowptr[row];
+    HYPRE_Int const diagEnd = diag.rowptr[row + 1];
+    HYPRE_Int diagPos = diagBegin;
+    HYPRE_Int offdPos = offd.ncol > 0 ? offd.rowptr[row] : 0;
+    HYPRE_Int const offdEnd = offd.ncol > 0 ? offd.rowptr[row + 1] : 0;
+    // HYPRE keeps the diagonal first in a DIAG row that has one.
+    bool const diagonalFirst = diagBegin < diagEnd && diag.colind[diagBegin] == row;
+    if( diagonalFirst )
+    {
+      ++diagPos;
+    }
+
+    auto const columns = localMatrix.getColumns( row );
+    auto const values = localMatrix.getEntries( row );
+    for( localIndex k = 0; k < columns.size(); ++k )
+    {
+      globalIndex const column = columns[k];
+      real64 * target = nullptr;
+      if( column >= firstColumn && column < endColumn )
+      {
+        HYPRE_Int const localColumn = LvArray::integerConversion< HYPRE_Int >( column - firstColumn );
+        HYPRE_Int const position = ( diagonalFirst && localColumn == row ) ? diagBegin : diagPos++;
+        if( position < diagEnd && ( !verify || diag.colind[position] == localColumn ) )
+        {
+          target = diag.values + position;
+        }
+      }
+      else
+      {
+        HYPRE_Int const position = offdPos++;
+        if( position < offdEnd && ( !verify || colMap[offd.colind[position]] == column ) )
+        {
+          target = offd.values + position;
+        }
+      }
+      if( target != nullptr )
+      {
+        *target = values[k];
+      }
+      else
+      {
+        mismatches += 1;
+      }
+    }
+    // Every ParCSR entry of the row must have been matched by one CRS entry.
+    if( verify && ( diagPos != diagEnd || offdPos != offdEnd ) )
+    {
+      mismatches += 1;
+    }
+  } );
+
+  bool const consistent = mismatches.get() == 0;
+  parallelDeviceSync();
+#if GEOS_USE_HYPRE_DEVICE == GEOS_USE_HYPRE_CUDA || GEOS_USE_HYPRE_DEVICE == GEOS_USE_HYPRE_HIP
+  GEOS_HYPRE_CHECK_DEVICE_ERRORS( "after refreshing the ParCSR values" );
+#endif
+  if( !consistent )
+  {
+    // Some coefficients may have been written; the caller rebuilds the matrix.
+    m_refreshPatternId = 0;
+    return false;
+  }
+  m_refreshVerified = true;
+  invalidateDerivedValueCopies( m_parcsr_mat );
+  return true;
+}
+
+CRSMatrix< real64, globalIndex > HypreMatrix::exportLocalMatrix()
+{
+  GEOS_LAI_ASSERT( created() && assembled() );
+  parallelDeviceSync();
+#if GEOS_USE_HYPRE_DEVICE == GEOS_USE_HYPRE_CUDA || GEOS_USE_HYPRE_DEVICE == GEOS_USE_HYPRE_HIP
+  forceHypreComputeStreamSync();
+  GEOS_HYPRE_CHECK_DEVICE_ERRORS( "before exporting ParCSR assembly values" );
+#endif
+
+  // MatrixBase::extract() normally requires ready(). Direct assembly does not touch
+  // IJ lifecycle flags, so temporarily expose the completed native values as closed.
+  struct ClosedStateGuard
+  {
+    bool & closed;
+    bool const previous;
+    ~ClosedStateGuard() { closed = previous; }
+  } guard{ m_closed, m_closed };
+  m_closed = true;
+  return MatrixBase::extract();
+}
+
 void HypreMatrix::createWithLocalSize( localIndex const localRows,
                                        localIndex const localCols,
                                        localIndex const maxEntriesPerRow,
@@ -239,8 +855,12 @@ void HypreMatrix::set( real64 const value )
 void HypreMatrix::reset()
 {
   MatrixBase::reset();
+  m_nativeAssemblyRowsSorted = false;
+  m_refreshPatternId = 0;
+  m_refreshVerified = false;
   if( m_ij_mat )
   {
+    // IJ owns the ParCSR object; destroying it invalidates m_parcsr_mat.
     GEOS_LAI_CHECK_ERROR( HYPRE_IJMatrixDestroy( m_ij_mat ) );
     m_ij_mat = nullptr;
     m_parcsr_mat = nullptr;
@@ -270,10 +890,15 @@ void HypreMatrix::close()
 
   GEOS_LAI_CHECK_ERROR( HYPRE_IJMatrixAssemble( m_ij_mat ) );
 
-  // Get a reference to the constructed matrix object. Done only on the first
-  // assembly call when the sparsity pattern of the matrix is defined.
+  // Borrow a non-owning ParCSR pointer from the IJ object. Done only on the
+  // first assembly call when the sparsity pattern of the matrix is defined.
   if( !m_assembled )
   {
+    // Only the first IJ assemble moves entries from the auxiliary storage into ParCSR and
+    // reorders rows. Later open/close cycles of an assembled matrix (set, zero, in-place
+    // value updates) never change the structure, so the layout flag set by
+    // createFromSparsity() stays valid for them.
+    m_nativeAssemblyRowsSorted = false;
     GEOS_LAI_CHECK_ERROR( HYPRE_IJMatrixGetObject( m_ij_mat, (void * *) &m_parcsr_mat ) );
     if( !hypre_ParCSRMatrixCommPkg( m_parcsr_mat ) )
     {
@@ -714,6 +1339,21 @@ void HypreMatrix::parCSRtoIJ( HYPRE_ParCSRMatrix const & parCSRMatrix )
   reset();
   m_closed = false;
 
+#if GEOS_USE_HYPRE_DEVICE == GEOS_USE_HYPRE_CUDA || GEOS_USE_HYPRE_DEVICE == GEOS_USE_HYPRE_HIP
+  hypre_CSRMatrix const * const diag = hypre_ParCSRMatrixDiag( parCSRMatrix );
+  hypre_CSRMatrix const * const offd = hypre_ParCSRMatrixOffd( parCSRMatrix );
+  if( hypre_CSRMatrixMemoryLocation( diag ) != HYPRE_MEMORY_HOST &&
+      hypre_CSRMatrixNumCols( offd ) > 0 &&
+      hypre_ParCSRMatrixDeviceColMapOffd( parCSRMatrix ) == nullptr )
+  {
+    // HYPRE's ParCSR clone copies the host column map but leaves the device map empty.
+    // Prepare the device map before this matrix is exposed through its IJ wrapper.
+    copyOffdColumnMapToDevice( parCSRMatrix );
+    forceHypreComputeStreamSync();
+    GEOS_HYPRE_CHECK_DEVICE_ERRORS( "after preparing the device off-diagonal column map" );
+  }
+#endif
+
   hypre_IJMatrix * const ijmatrix = hypre_CTAlloc( hypre_IJMatrix, 1, HYPRE_MEMORY_HOST );
 
   hypre_IJMatrixComm( ijmatrix ) = hypre_ParCSRMatrixComm( parCSRMatrix );
@@ -749,19 +1389,10 @@ void HypreMatrix::parCSRtoIJ( HYPRE_ParCSRMatrix const & parCSRMatrix )
   hypre_IJMatrixRowPartitioning( ijmatrix )[0] = hypre_ParCSRMatrixRowStarts( parCSRMatrix )[0];
   hypre_IJMatrixRowPartitioning( ijmatrix )[1] = hypre_ParCSRMatrixRowStarts( parCSRMatrix )[1];
 
-  // Set column partitioning
-  if( hypre_IJMatrixGlobalNumRows( ijmatrix ) != hypre_IJMatrixGlobalNumCols( ijmatrix ) )
-  {
-    // Rectangular matrix
-    hypre_IJMatrixColPartitioning( ijmatrix )[0] = hypre_ParCSRMatrixColStarts( parCSRMatrix )[0];
-    hypre_IJMatrixColPartitioning( ijmatrix )[1] = hypre_ParCSRMatrixColStarts( parCSRMatrix )[1];
-  }
-  else
-  {
-    // Square matrix
-    hypre_IJMatrixColPartitioning( ijmatrix )[0] = hypre_IJMatrixRowPartitioning( ijmatrix )[0];
-    hypre_IJMatrixColPartitioning( ijmatrix )[1] = hypre_IJMatrixRowPartitioning( ijmatrix )[1];
-  }
+  // Square global dimensions do not imply matching per-rank row and column
+  // partitions (for example, a rank may own no rows but still own columns).
+  hypre_IJMatrixColPartitioning( ijmatrix )[0] = hypre_ParCSRMatrixColStarts( parCSRMatrix )[0];
+  hypre_IJMatrixColPartitioning( ijmatrix )[1] = hypre_ParCSRMatrixColStarts( parCSRMatrix )[1];
 
   m_ij_mat = (HYPRE_IJMatrix) ijmatrix;
   close();
@@ -915,7 +1546,8 @@ void HypreMatrix::separateComponentFilter( HypreMatrix & dst,
     }
   } );
 
-  dst.create( tempMatView.toViewConst(), numLocalCols(), comm() );
+  // tempMat is not reused; consume it so the local CRS is released after the copy.
+  dst.create( std::move( tempMat ), numLocalCols(), comm() );
 
   dst.setDofManager( dofManager() );
 }
@@ -1041,6 +1673,7 @@ localIndex HypreMatrix::rowLength( globalIndex const globalRowIndex ) const
 void HypreMatrix::getRowLengths( arrayView1d< localIndex > const & lengths ) const
 {
   GEOS_LAI_ASSERT( assembled() );
+  lengths.move( hypre::memorySpace );
   HYPRE_Int const * const ia_diag = hypre_CSRMatrixI( hypre_ParCSRMatrixDiag( m_parcsr_mat ) );
   HYPRE_Int const * const ia_offd = hypre_CSRMatrixI( hypre_ParCSRMatrixOffd( m_parcsr_mat ) );
   forAll< hypre::execPolicy >( numLocalRows(), [=] GEOS_HYPRE_DEVICE ( localIndex const localRow )
@@ -1052,6 +1685,7 @@ void HypreMatrix::getRowLengths( arrayView1d< localIndex > const & lengths ) con
 void HypreMatrix::getRowLocalLengths( arrayView1d< localIndex > const & lengths ) const
 {
   GEOS_LAI_ASSERT( assembled() );
+  lengths.move( hypre::memorySpace );
   HYPRE_Int const * const ia_diag = hypre_CSRMatrixI( hypre_ParCSRMatrixDiag( m_parcsr_mat ) );
   forAll< hypre::execPolicy >( numLocalRows(), [=] GEOS_HYPRE_DEVICE ( localIndex const localRow )
   {
@@ -1100,6 +1734,7 @@ void HypreMatrix::extract( CRSMatrixView< real64, globalIndex > const & localMat
   GEOS_LAI_ASSERT( ready() );
   GEOS_LAI_ASSERT_EQ( localMat.numRows(), numLocalRows() );
   GEOS_LAI_ASSERT_EQ( localMat.numColumns(), numGlobalCols() );
+  localMat.move( hypre::memorySpace );
 
   hypre::CSRData< true > const diag{ hypre_ParCSRMatrixDiag( unwrapped() ) };
   hypre::CSRData< true > const offd{ hypre_ParCSRMatrixOffd( unwrapped() ) };
@@ -1132,6 +1767,7 @@ void HypreMatrix::extract( CRSMatrixView< real64, globalIndex const > const & lo
   GEOS_LAI_ASSERT( ready() );
   GEOS_LAI_ASSERT_EQ( localMat.numRows(), numLocalRows() );
   GEOS_LAI_ASSERT_EQ( localMat.numColumns(), numGlobalCols() );
+  localMat.move( hypre::memorySpace );
 
   hypre::CSRData< true > const diag{ hypre_ParCSRMatrixDiag( unwrapped() ) };
   hypre::CSRData< true > const offd{ hypre_ParCSRMatrixOffd( unwrapped() ) };
@@ -1164,6 +1800,7 @@ void HypreMatrix::extractLocal( CRSMatrixView< real64, localIndex > const & loca
   GEOS_LAI_ASSERT( ready() );
   GEOS_LAI_ASSERT_EQ( localMat.numRows(), numLocalRows() );
   GEOS_LAI_ASSERT_EQ( localMat.numColumns(), numGlobalCols() );
+  localMat.move( hypre::memorySpace );
 
   hypre::CSRData< true > const diag{ hypre_ParCSRMatrixDiag( unwrapped() ) };
   forAll< hypre::execPolicy >( localMat.numRows(),

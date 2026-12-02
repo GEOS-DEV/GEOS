@@ -43,6 +43,8 @@ The complete list of XML elements and attributes is in the
 
    /coreComponents/physicsSolvers/multiphysics/docs/Initialization.rst
 
+   /coreComponents/linearAlgebra/docs/SparseMatrixAssembly.rst
+
    /coreComponents/fileIO/doc/Index.rst
 
    /coreComponents/mesh/mpiCommunications/docs/SpatialPartition.rst

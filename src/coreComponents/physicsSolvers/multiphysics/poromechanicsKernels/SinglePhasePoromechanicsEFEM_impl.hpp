@@ -20,6 +20,7 @@
 #ifndef GEOS_PHYSICSSOLVERS_MULTIPHYSICS_POROMECHANICSKERNELS_SINGLEPHASEPOROMECHANICSEFEM_IMPL_HPP_
 #define GEOS_PHYSICSSOLVERS_MULTIPHYSICS_POROMECHANICSKERNELS_SINGLEPHASEPOROMECHANICSEFEM_IMPL_HPP_
 
+#include "common/AssemblyMatrixView.hpp"
 #include "physicsSolvers/solidMechanics/contact/ContactFields.hpp"
 #include "physicsSolvers/solidMechanics/SolidMechanicsFields.hpp"
 #include "constitutive/fluid/singlefluid/SingleFluidBase.hpp"
@@ -50,7 +51,7 @@ SinglePhasePoromechanicsEFEM( NodeManager const & nodeManager,
                               arrayView1d< globalIndex const > const jumpDofNumber,
                               string const inputFlowDofKey,
                               globalIndex const rankOffset,
-                              CRSMatrixView< real64, globalIndex const > const inputMatrix,
+                              AssemblyMatrixView const inputMatrix,
                               arrayView1d< real64 > const inputRhs,
                               real64 const inputDt,
                               real64 const (&inputGravityVector)[3],

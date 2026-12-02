@@ -21,6 +21,7 @@
 #define GEOS_PHYSICSSOLVERS_FLUIDFLOW_COMPOSITIONAL_DIRICHLETFLUXCOMPUTEKERNEL_IMPL_HPP
 
 #include "DirichletFluxComputeKernel.hpp"
+#include "common/AssemblyMatrixView.hpp"
 
 namespace geos
 {
@@ -40,7 +41,7 @@ DirichletFluxComputeKernel( integer const numPhases,
                             CapPressureAccessors const & capPressureAccessors,
                             PermeabilityAccessors const & permeabilityAccessors,
                             real64 const dt,
-                            CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                            AssemblyMatrixView const & localMatrix,
                             arrayView1d< real64 > const & localRhs,
                             BitFlags< KernelFlags > kernelFlags )
   : Base( numPhases,

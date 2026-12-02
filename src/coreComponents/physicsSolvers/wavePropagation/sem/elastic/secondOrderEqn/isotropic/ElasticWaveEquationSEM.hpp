@@ -44,7 +44,7 @@ public:
 
   ElasticWaveEquationSEM() = delete;
   ElasticWaveEquationSEM( ElasticWaveEquationSEM const & ) = delete;
-  ElasticWaveEquationSEM( ElasticWaveEquationSEM && ) = default;
+  ElasticWaveEquationSEM( ElasticWaveEquationSEM && ) = delete;
 
   ElasticWaveEquationSEM & operator=( ElasticWaveEquationSEM const & ) = delete;
   ElasticWaveEquationSEM & operator=( ElasticWaveEquationSEM && ) = delete;

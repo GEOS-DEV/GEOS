@@ -329,15 +329,15 @@ void MsrsbLevelBuilder< LAI >::initializeCoarseLevel( LevelBuilderBase< LAI > & 
                              m_interiorDof );
 
   // Convert the partitioning into an actual DoF-based local matrix
-  CRSMatrix< real64, globalIndex > const localProlongation =
+  CRSMatrix< real64, globalIndex > localProlongation =
     msrsb::buildTentativeProlongation( fine.dofManager(),
                                        m_dofManager,
                                        m_params.multiscale.fieldName,
                                        desc.supports.toViewConst(),
                                        desc.initialPartition );
 
-  // Assemble local pieces into a global prolongation operator and make restriction operator
-  m_prolongation.create( localProlongation.toViewConst(),
+  // localProlongation is not reused; consume it after the backend copy.
+  m_prolongation.create( std::move( localProlongation ),
                          m_dofManager.numLocalDofs(),
                          fine.matrix().comm() );
   m_restriction = msrsb::makeRestriction( m_params.multiscale, m_prolongation );

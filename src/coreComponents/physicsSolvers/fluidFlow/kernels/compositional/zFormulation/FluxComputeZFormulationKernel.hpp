@@ -21,6 +21,7 @@
 #define GEOS_PHYSICSSOLVERS_FLUIDFLOW_COMPOSITIONAL_FLUXCOMPUTEZFORMULATIONKERNEL_HPP
 
 #include "physicsSolvers/fluidFlow/kernels/compositional/FluxComputeKernelBase.hpp"
+#include "common/AssemblyMatrixView.hpp"
 
 #include "codingUtilities/Utilities.hpp"
 #include "common/DataLayouts.hpp"
@@ -100,7 +101,7 @@ public:
                                  CapPressureAccessors const & capPressureAccessors,
                                  PermeabilityAccessors const & permeabilityAccessors,
                                  real64 const dt,
-                                 CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                 AssemblyMatrixView const & localMatrix,
                                  arrayView1d< real64 > const & localRhs,
                                  BitFlags< KernelFlags > kernelFlags )
     : FluxComputeKernelBase( numPhases,
@@ -474,7 +475,7 @@ public:
                    ElementRegionManager const & elemManager,
                    STENCILWRAPPER const & stencilWrapper,
                    real64 const dt,
-                   CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                   AssemblyMatrixView const & localMatrix,
                    arrayView1d< real64 > const & localRhs )
   {
     isothermalCompositionalMultiphaseBaseKernels::internal::kernelLaunchSelectorCompSwitch( numComps, [&]( auto NC )

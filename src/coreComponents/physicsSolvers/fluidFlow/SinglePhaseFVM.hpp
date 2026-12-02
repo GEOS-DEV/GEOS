@@ -23,6 +23,8 @@
 #include "physicsSolvers/fluidFlow/FlowSolverUtilities.hpp"
 #include "physicsSolvers/fluidFlow/SinglePhaseBase.hpp"
 #include "physicsSolvers/fluidFlow/SinglePhaseProppantBase.hpp"
+#include "linearAlgebra/AssemblyMatrix.hpp"
+#include "common/AssemblyMatrixView.hpp"
 
 namespace geos
 {
@@ -69,8 +71,8 @@ public:
   /// deleted copy constructor
   SinglePhaseFVM( SinglePhaseFVM const & ) = delete;
 
-  /// default move constructor
-  SinglePhaseFVM( SinglePhaseFVM && ) = default;
+  /// deleted move constructor
+  SinglePhaseFVM( SinglePhaseFVM && ) = delete;
 
   /// deleted assignment operator
   SinglePhaseFVM & operator=( SinglePhaseFVM const & ) = delete;
@@ -108,6 +110,11 @@ public:
    */
   string getCatalogName() const override { return catalogName(); }
 
+  /// The flux, accumulation and boundary condition kernels of single-phase flow run with a device policy.
+  /// The proppant variant is not covered.
+  bool supportsNativeDeviceAssembly() const override
+  { return std::is_same< BASE, SinglePhaseBase >::value; }
+
   /**
    * @defgroup Solver Interface Function
    *
@@ -122,7 +129,7 @@ public:
   virtual void
   setupSystem( DomainPartition & domain,
                DofManager & dofManager,
-               CRSMatrix< real64, globalIndex > & localMatrix,
+               AssemblyMatrix & localMatrix,
                ParallelVector & rhs,
                ParallelVector & solution,
                bool const setSparsity = true ) override;
@@ -135,7 +142,7 @@ public:
                            real64 const dt,
                            DomainPartition & domain,
                            DofManager const & dofManager,
-                           CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                           AssemblyMatrixView const & localMatrix,
                            arrayView1d< real64 > const & localRhs ) override;
 
   virtual real64
@@ -155,21 +162,21 @@ public:
   assembleFluxTerms( real64 const dt,
                      DomainPartition const & domain,
                      DofManager const & dofManager,
-                     CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                     AssemblyMatrixView const & localMatrix,
                      arrayView1d< real64 > const & localRhs ) override;
 
   virtual void
   assembleStabilizedFluxTerms( real64 const dt,
                                DomainPartition const & domain,
                                DofManager const & dofManager,
-                               CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                               AssemblyMatrixView const & localMatrix,
                                arrayView1d< real64 > const & localRhs ) override;
   virtual void
   assembleEDFMFluxTerms( real64 const time_n,
                          real64 const dt,
                          DomainPartition const & domain,
                          DofManager const & dofManager,
-                         CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                         AssemblyMatrixView const & localMatrix,
                          arrayView1d< real64 > const & localRhs,
                          string const & jumpDofKey ) override final;
 
@@ -178,7 +185,7 @@ public:
                               real64 const dt,
                               DomainPartition const & domain,
                               DofManager const & dofManager,
-                              CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                              AssemblyMatrixView const & localMatrix,
                               arrayView1d< real64 > const & localRhs,
                               CRSMatrixView< real64, localIndex const > const & dR_dAper,
                               stdMap< string, localIndex > const * const dR_dAperOffsets ) override final;
@@ -190,7 +197,7 @@ public:
                   real64 const dt,
                   DomainPartition & domain,
                   DofManager const & dofManager,
-                  CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                  AssemblyMatrixView const & localMatrix,
                   arrayView1d< real64 > const & localRhs ) const override;
 
   virtual void initializePreSubGroups() override;
@@ -216,7 +223,7 @@ private:
                              real64 const dt,
                              DofManager const & faceSet,
                              DomainPartition & domain,
-                             CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                             AssemblyMatrixView const & localMatrix,
                              arrayView1d< real64 > const & localRhs );
 
 };

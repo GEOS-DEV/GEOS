@@ -22,6 +22,7 @@
 
 #include "physicsSolvers/fluidFlow/CompositionalMultiphaseBase.hpp"
 #include "physicsSolvers/fluidFlow/FlowSolverUtilities.hpp"
+#include "common/AssemblyMatrixView.hpp"
 
 namespace geos
 {
@@ -53,8 +54,8 @@ public:
   /// deleted copy constructor
   CompositionalMultiphaseFVM( CompositionalMultiphaseFVM const & ) = delete;
 
-  /// default move constructor
-  CompositionalMultiphaseFVM( CompositionalMultiphaseFVM && ) = default;
+  /// deleted move constructor
+  CompositionalMultiphaseFVM( CompositionalMultiphaseFVM && ) = delete;
 
   /// deleted assignment operator
   CompositionalMultiphaseFVM & operator=( CompositionalMultiphaseFVM const & ) = delete;
@@ -77,6 +78,9 @@ public:
    * @copydoc PhysicsSolverBase::getCatalogName()
    */
   string getCatalogName() const override { return catalogName(); }
+
+  /// The flux, accumulation and boundary condition kernels of compositional flow run with a device policy.
+  bool supportsNativeDeviceAssembly() const override { return true; }
 //END_SPHINX_INCLUDE_01
 
   /**
@@ -100,7 +104,7 @@ public:
                            real64 const dt,
                            DomainPartition & domain,
                            DofManager const & dofManager,
-                           CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                           AssemblyMatrixView const & localMatrix,
                            arrayView1d< real64 > const & localRhs ) override;
 
   virtual real64
@@ -139,14 +143,14 @@ public:
   assembleFluxTerms( real64 const dt,
                      DomainPartition const & domain,
                      DofManager const & dofManager,
-                     CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                     AssemblyMatrixView const & localMatrix,
                      arrayView1d< real64 > const & localRhs ) const override;
 
   virtual void
   assembleStabilizedFluxTerms( real64 const dt,
                                DomainPartition const & domain,
                                DofManager const & dofManager,
-                               CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                               AssemblyMatrixView const & localMatrix,
                                arrayView1d< real64 > const & localRhs ) const override;
 
   virtual void
@@ -154,7 +158,7 @@ public:
                               real64 const dt,
                               DomainPartition const & domain,
                               DofManager const & dofManager,
-                              CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                              AssemblyMatrixView const & localMatrix,
                               arrayView1d< real64 > const & localRhs,
                               CRSMatrixView< real64, localIndex const > const & dR_dAper,
                               stdMap< string, localIndex > const * const dR_dAperOffsets ) override final;
@@ -167,7 +171,7 @@ public:
                   real64 const dt,
                   DofManager const & dofManager,
                   DomainPartition & domain,
-                  CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                  AssemblyMatrixView const & localMatrix,
                   arrayView1d< real64 > const & localRhs ) const override;
 
   virtual void computeCFLNumbers( DomainPartition & domain,
@@ -261,7 +265,7 @@ private:
                              real64 const dt,
                              DofManager const & faceSet,
                              DomainPartition & domain,
-                             CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                             AssemblyMatrixView const & localMatrix,
                              arrayView1d< real64 > const & localRhs );
 
   // no data needed here, see CompositionalMultiphaseBase

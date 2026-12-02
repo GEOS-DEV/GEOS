@@ -21,6 +21,7 @@
 #ifndef GEOS_PHYSICSSOLVERS_CONTACT_KERNELS_SOLIDMECHANICSEFEMJUMPUPDATEKERNELS_HPP_
 #define GEOS_PHYSICSSOLVERS_CONTACT_KERNELS_SOLIDMECHANICSEFEMJUMPUPDATEKERNELS_HPP_
 
+#include "common/AssemblyMatrixView.hpp"
 #include "SolidMechanicsEFEMKernelsBase.hpp"
 
 namespace geos
@@ -97,7 +98,7 @@ public:
                   EmbeddedSurfaceSubRegion & embeddedSurfSubRegion,
                   arrayView1d< globalIndex const > const uDofNumber,
                   globalIndex const rankOffset,
-                  CRSMatrixView< real64, globalIndex const > const inputMatrix,
+                  AssemblyMatrixView const inputMatrix,
                   arrayView1d< real64 > const inputRhs,
                   real64 const inputDt,
                   real64 const (&inputGravityVector)[3] ):
@@ -236,7 +237,7 @@ using EFEMJumpUpdateFactory = finiteElement::KernelFactory< EFEMJumpUpdate,
                                                             EmbeddedSurfaceSubRegion &,
                                                             arrayView1d< globalIndex const > const,
                                                             globalIndex const,
-                                                            CRSMatrixView< real64, globalIndex const > const,
+                                                            AssemblyMatrixView const,
                                                             arrayView1d< real64 > const,
                                                             real64 const,
                                                             real64 const (&) [3] >;

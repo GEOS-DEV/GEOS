@@ -20,6 +20,8 @@
 #ifndef GEOS_COMMON_FIELDSPECIFICATIONOPS_HPP
 #define GEOS_COMMON_FIELDSPECIFICATIONOPS_HPP
 
+#include "common/AssemblyMatrixView.hpp"
+#include "common/logger/Logger.hpp"
 #include "codingUtilities/traits.hpp"
 #include "common/DataTypes.hpp"
 #include "common/GEOS_RAJA_Interface.hpp"
@@ -554,7 +556,7 @@ struct FieldSpecificationEqual : public FieldSpecificationOp< OpEqual >
   static inline void
   SpecifyFieldValue( globalIndex const dof,
                      globalIndex const dofRankOffset,
-                     CRSMatrixView< real64, globalIndex const > const & matrix,
+                     AssemblyMatrixView const & matrix,
                      real64 & rhs,
                      real64 const bcValue,
                      real64 const fieldValue )
@@ -562,8 +564,8 @@ struct FieldSpecificationEqual : public FieldSpecificationOp< OpEqual >
     globalIndex const localRow = dof - dofRankOffset;
     if( localRow >= 0 && localRow < matrix.numRows() )
     {
-      arraySlice1d< globalIndex const > const columns = matrix.getColumns( localRow );
-      arraySlice1d< real64 > const entries = matrix.getEntries( localRow );
+      auto const columns = matrix.getColumns( localRow );
+      auto const entries = matrix.getEntries( localRow );
       localIndex const numEntries = matrix.numNonZeros( localRow );
 
       real64 diagonal = 0;
@@ -656,7 +658,7 @@ struct FieldSpecificationAdd : public FieldSpecificationOp< OpAdd >
   static inline void
   SpecifyFieldValue( globalIndex const dof,
                      globalIndex const dofRankOffset,
-                     CRSMatrixView< real64, globalIndex const > const & matrix,
+                     AssemblyMatrixView const & matrix,
                      real64 & rhs,
                      real64 const bcValue,
                      real64 const fieldValue )

@@ -23,6 +23,7 @@
 #include "codingUtilities/Utilities.hpp"
 #include "constitutive/fluid/singlefluid/SingleFluidBase.hpp"
 #include "constitutive/fluid/singlefluid/SingleFluidFields.hpp"
+#include "common/AssemblyMatrixView.hpp"
 
 
 #include "physicsSolvers/fluidFlow/wells/WellControls.hpp"
@@ -59,7 +60,7 @@ struct ConstraintHelper
                                           WellElementSubRegion const & subRegion,
                                           string const & wellDofKey,
                                           localIndex const & rankOffset,
-                                          CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                          AssemblyMatrixView const & localMatrix,
                                           arrayView1d< real64 > const & localRhs )
   {
     // subRegion data
@@ -122,7 +123,7 @@ struct ConstraintHelper
                                           WellElementSubRegion const & subRegion,
                                           string const & wellDofKey,
                                           localIndex const & rankOffset,
-                                          CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                          AssemblyMatrixView const & localMatrix,
                                           arrayView1d< real64 > const & localRhs )
   {
     // subRegion data

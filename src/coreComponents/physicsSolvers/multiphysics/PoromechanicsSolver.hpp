@@ -21,6 +21,7 @@
 #ifndef GEOS_PHYSICSSOLVERS_MULTIPHYSICS_POROMECHANICSSOLVER_HPP_
 #define GEOS_PHYSICSSOLVERS_MULTIPHYSICS_POROMECHANICSSOLVER_HPP_
 
+#include "common/AssemblyMatrixView.hpp"
 #include "physicsSolvers/multiphysics/CoupledSolver.hpp"
 #include "physicsSolvers/solidMechanics/SolidMechanicsLagrangianFEM.hpp"
 #include "physicsSolvers/fluidFlow/FlowSolverBaseFields.hpp"
@@ -260,6 +261,48 @@ public:
     this->setupCoupling( domain, dofManager );
   }
 
+  /// The flow solver builds the pattern. A reservoir solver with wells adds the entries of the cell-well couplings.
+  virtual void setSparsityPattern( DomainPartition & domain,
+                                   DofManager & dofManager,
+                                   AssemblyMatrix & localMatrix,
+                                   SparsityPattern< globalIndex > & pattern ) override
+  {
+    flowSolver()->setSparsityPattern( domain, dofManager, localMatrix, pattern );
+  }
+
+  /// The entries that the flow solver adds, followed by the entries of the caller.
+  typename Base::ExtraSparsityEntries
+  deviceSparsityExtras( DomainPartition & domain,
+                        DofManager & dofManager,
+                        typename Base::ExtraSparsityEntries const & extra ) const
+  {
+    typename Base::ExtraSparsityEntries const own = flowSolver()->extraSparsityEntries( domain, dofManager );
+    typename Base::ExtraSparsityEntries all;
+    all.count = [own, extra]( arrayView1d< localIndex > const & rowLengths )
+    {
+      if( extra.count )
+      {
+        extra.count( rowLengths );
+      }
+      if( own.count )
+      {
+        own.count( rowLengths );
+      }
+    };
+    all.fill = [own, extra]( SparsityPatternView< globalIndex > const & view )
+    {
+      if( extra.fill )
+      {
+        extra.fill( view );
+      }
+      if( own.fill )
+      {
+        own.fill( view );
+      }
+    };
+    return all;
+  }
+
   virtual void setupCoupling( DomainPartition const & GEOS_UNUSED_PARAM( domain ),
                               DofManager & dofManager ) const override
   {
@@ -272,7 +315,7 @@ public:
                                real64 const dt,
                                DomainPartition & domain,
                                DofManager const & dofManager,
-                               CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                               AssemblyMatrixView const & localMatrix,
                                arrayView1d< real64 > const & localRhs ) override
   {
     GEOS_MARK_FUNCTION;
@@ -310,7 +353,7 @@ public:
                                           real64 const dt,
                                           DomainPartition & domain,
                                           DofManager const & dofManager,
-                                          CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                          AssemblyMatrixView const & localMatrix,
                                           arrayView1d< real64 > const & localRhs ) = 0;
 
   virtual bool checkSequentialConvergence( integer const cycleNumber,
@@ -497,7 +540,7 @@ protected:
                          DofManager const & dofManager,
                          string_array const & regionNames,
                          string const & materialNamesString,
-                         CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                         AssemblyMatrixView const & localMatrix,
                          arrayView1d< real64 > const & localRhs,
                          real64 const dt,
                          PARAMS && ... params )

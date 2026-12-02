@@ -21,6 +21,8 @@
 #ifndef GEOS_PHYSICSSOLVERS_MULTIPHYSICS_COUPLEDRESERVOIRANDWELLSBASE_HPP_
 #define GEOS_PHYSICSSOLVERS_MULTIPHYSICS_COUPLEDRESERVOIRANDWELLSBASE_HPP_
 
+#include "common/AssemblyMatrixView.hpp"
+#include "linearAlgebra/AssemblyMatrix.hpp"
 #include "physicsSolvers/multiphysics/CoupledSolver.hpp"
 #include "linearAlgebra/utilities/SparsityPatternUtilities.hpp"
 
@@ -116,31 +118,92 @@ public:
 
   virtual void setSparsityPattern( DomainPartition & domain,
                                    DofManager & dofManager,
-                                   CRSMatrix< real64, globalIndex > & localMatrix,
+                                   AssemblyMatrix & localMatrix,
                                    SparsityPattern< globalIndex > & pattern ) override
   {
     // Set the reservoir sparsity pattern without reservoir-well coupling
     SparsityPattern< globalIndex > patternDiag;
-    reservoirSolver()->setSparsityPattern( domain, dofManager, localMatrix, patternDiag );
+    {
+      GEOS_MARK_SCOPE( reservoirSparsity );
+      reservoirSolver()->setSparsityPattern( domain, dofManager, localMatrix, patternDiag );
+    }
 
     // Get the original row lengths (diagonal blocks only)
     array1d< localIndex > rowLengths( patternDiag.numRows());
-    for( localIndex localRow = 0; localRow < patternDiag.numRows(); ++localRow )
     {
-      rowLengths[localRow] = patternDiag.numNonZeros( localRow );
+      GEOS_MARK_SCOPE( wellRowLengths );
+      for( localIndex localRow = 0; localRow < patternDiag.numRows(); ++localRow )
+      {
+        rowLengths[localRow] = patternDiag.numNonZeros( localRow );
+      }
+
+      // Add the number of nonzeros induced by coupling on perforations
+      addCouplingNumNonzeros( domain, dofManager, rowLengths.toView());
     }
 
-    // Add the number of nonzeros induced by coupling on perforations
-    addCouplingNumNonzeros( domain, dofManager, rowLengths.toView());
-
     // Create a new pattern with enough capacity for coupled matrix
-    pattern.resizeFromRowCapacities< parallelHostPolicy >( patternDiag.numRows(), patternDiag.numColumns(), rowLengths.data());
+    {
+      GEOS_MARK_SCOPE( wellPatternResize );
+      pattern.resizeFromRowCapacities< parallelHostPolicy >( patternDiag.numRows(), patternDiag.numColumns(), rowLengths.data());
+    }
 
     // Copy the original nonzeros
-    appendSparsityPattern( pattern, patternDiag );
+    {
+      GEOS_MARK_SCOPE( wellPatternCopy );
+      appendSparsityPattern( pattern, patternDiag );
+    }
 
     // Add the nonzeros from coupling
-    addCouplingSparsityPattern( domain, dofManager, pattern.toView());
+    {
+      GEOS_MARK_SCOPE( wellCouplingPattern );
+      addCouplingSparsityPattern( domain, dofManager, pattern.toView());
+    }
+  }
+
+  /// The couplings between the reservoir cells and the wells.
+  virtual typename Base::ExtraSparsityEntries
+  extraSparsityEntries( DomainPartition & domain,
+                        DofManager & dofManager ) override
+  {
+    typename Base::ExtraSparsityEntries wells;
+    wells.count = [&domain, &dofManager, this]( arrayView1d< localIndex > const & rowLengths )
+    {
+      addCouplingNumNonzeros( domain, dofManager, rowLengths );
+    };
+    wells.fill = [&domain, &dofManager, this]( SparsityPatternView< globalIndex > const & view )
+    {
+      addCouplingSparsityPattern( domain, dofManager, view );
+    };
+    return wells;
+  }
+
+  /// The reservoir solver builds its pattern on the device, and the well couplings are merged in.
+  virtual bool setSparsityPatternOnDevice( DomainPartition & domain,
+                                           DofManager & dofManager,
+                                           AssemblyMatrix & localMatrix,
+                                           DeviceSparsityPattern & pattern,
+                                           typename Base::ExtraSparsityEntries const & extra = {} ) override
+  {
+    // The extra entries of the caller, if any, come first. The well couplings come last.
+    typename Base::ExtraSparsityEntries const wells = extraSparsityEntries( domain, dofManager );
+    typename Base::ExtraSparsityEntries all;
+    all.count = [&extra, &wells]( arrayView1d< localIndex > const & rowLengths )
+    {
+      if( extra.count )
+      {
+        extra.count( rowLengths );
+      }
+      wells.count( rowLengths );
+    };
+    all.fill = [&extra, &wells]( SparsityPatternView< globalIndex > const & view )
+    {
+      if( extra.fill )
+      {
+        extra.fill( view );
+      }
+      wells.fill( view );
+    };
+    return reservoirSolver()->setSparsityPatternOnDevice( domain, dofManager, localMatrix, pattern, all );
   }
 
   /**@}*/
@@ -208,7 +271,7 @@ public:
   assembleFluxTerms( real64 const dt,
                      DomainPartition const & domain,
                      DofManager const & dofManager,
-                     CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                     AssemblyMatrixView const & localMatrix,
                      arrayView1d< real64 > const & localRhs ) const
   { reservoirSolver()->assembleFluxTerms( dt, domain, dofManager, localMatrix, localRhs );  }
 
@@ -216,7 +279,7 @@ public:
   assembleStabilizedFluxTerms( real64 const dt,
                                DomainPartition const & domain,
                                DofManager const & dofManager,
-                               CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                               AssemblyMatrixView const & localMatrix,
                                arrayView1d< real64 > const & localRhs ) const
   { reservoirSolver()->assembleStabilizedFluxTerms( dt, domain, dofManager, localMatrix, localRhs );  }
 

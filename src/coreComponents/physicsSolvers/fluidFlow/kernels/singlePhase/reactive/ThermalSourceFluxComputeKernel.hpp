@@ -21,6 +21,7 @@
 #define GEOS_PHYSICSSOLVERS_FLUIDFLOW_SINGLEPHASEREACTIVE_THERMALSOURCEFLUXCOMPUTEKERNELS_HPP
 
 #include "physicsSolvers/fluidFlow/kernels/singlePhase/reactive/SourceFluxComputeKernel.hpp"
+#include "common/AssemblyMatrixView.hpp"
 
 namespace geos
 {
@@ -56,7 +57,7 @@ public:
                            arrayView1d< real64 const > const rhsContributionArrayView,
                            real64 const sizeScalingFactor,
                            constitutive::reactivefluid::ReactiveSinglePhaseFluid< BASE_FLUID_TYPE > const & fluid,
-                           CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                           AssemblyMatrixView const & localMatrix,
                            arrayView1d< real64 > const & localRhs,
                            RAJA::ReduceSum< parallelDeviceReduce, real64 > massProd )
     :
@@ -181,7 +182,7 @@ public:
                    arrayView1d< real64 const > const rhsContributionArrayView,
                    real64 const sizeScalingFactor,
                    constitutive::reactivefluid::ReactiveSinglePhaseFluid< BASE_FLUID_TYPE > const & fluid,
-                   CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                   AssemblyMatrixView const & localMatrix,
                    arrayView1d< real64 > const & localRhs,
                    RAJA::ReduceSum< parallelDeviceReduce, real64 > massProd )
   {

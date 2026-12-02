@@ -20,6 +20,7 @@
 #ifndef GEOS_PHYSICSSOLVERS_MULTIPHYSICS_SINGLEPHASEPOROMECHANICSDAMAGE_HPP_
 #define GEOS_PHYSICSSOLVERS_MULTIPHYSICS_SINGLEPHASEPOROMECHANICSDAMAGE_HPP_
 
+#include "common/AssemblyMatrixView.hpp"
 #include "physicsSolvers/multiphysics/PoromechanicsFields.hpp"
 #include "physicsSolvers/multiphysics/poromechanicsKernels/SinglePhasePoromechanics.hpp"
 
@@ -87,7 +88,7 @@ public:
                                   CONSTITUTIVE_TYPE & inputConstitutiveType,
                                   arrayView1d< globalIndex const > const inputDispDofNumber,
                                   globalIndex const rankOffset,
-                                  CRSMatrixView< real64, globalIndex const > const inputMatrix,
+                                  AssemblyMatrixView const inputMatrix,
                                   arrayView1d< real64 > const inputRhs,
                                   real64 const inputDt,
                                   real64 const (&gravityVector)[3],
@@ -189,7 +190,7 @@ using SinglePhasePoromechanicsDamageKernelFactory =
   finiteElement::KernelFactory< SinglePhasePoromechanicsDamage,
                                 arrayView1d< globalIndex const > const,
                                 globalIndex const,
-                                CRSMatrixView< real64, globalIndex const > const,
+                                AssemblyMatrixView const,
                                 arrayView1d< real64 > const,
                                 real64 const,
                                 real64 const (&)[3],

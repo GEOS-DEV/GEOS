@@ -29,6 +29,7 @@
 #include "finiteVolume/mimeticInnerProducts/TPFAInnerProduct.hpp"
 #include "finiteVolume/mimeticInnerProducts/QuasiTPFAInnerProduct.hpp"
 #include "finiteVolume/mimeticInnerProducts/BdVLMInnerProduct.hpp"
+#include "common/AssemblyMatrixView.hpp"
 
 namespace geos
 {
@@ -69,7 +70,7 @@ template void FluxKernel::launch< @NFACES@, NC, NP, IP >( \
   real64 const lengthTolerance, \
   real64 const dt, \
   integer const useTotalMassEquation, \
-  CRSMatrixView< real64, globalIndex const > const & localMatrix, \
+  AssemblyMatrixView const & localMatrix, \
   arrayView1d< real64 > const & localRhs );
 
 #define GEOS_INSTANTIATE_FLUX_KERNELS( NC ) \

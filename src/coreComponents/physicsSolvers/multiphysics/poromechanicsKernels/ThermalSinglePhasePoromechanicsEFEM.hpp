@@ -20,6 +20,7 @@
 #ifndef GEOS_PHYSICSSOLVERS_MULTIPHYSICS_POROMECHANICSKERNELS_THERMALSINGLEPHASEPOROMECHANICSEFEM_HPP_
 #define GEOS_PHYSICSSOLVERS_MULTIPHYSICS_POROMECHANICSKERNELS_THERMALSINGLEPHASEPOROMECHANICSEFEM_HPP_
 
+#include "common/AssemblyMatrixView.hpp"
 #include "physicsSolvers/multiphysics/poromechanicsKernels/SinglePhasePoromechanicsEFEM.hpp"
 #include "constitutive/fluid/singlefluid/SingleFluidLayouts.hpp"
 #include "constitutive/fluid/singlefluid/SingleFluidLayouts.hpp"
@@ -76,7 +77,7 @@ public:
                                        arrayView1d< globalIndex const > const jumpDofNumber,
                                        string const inputFlowDofKey,
                                        globalIndex const rankOffset,
-                                       CRSMatrixView< real64, globalIndex const > const inputMatrix,
+                                       AssemblyMatrixView const inputMatrix,
                                        arrayView1d< real64 > const inputRhs,
                                        real64 const inputDt,
                                        real64 const (&inputGravityVector)[3],
@@ -175,7 +176,7 @@ using ThermalSinglePhasePoromechanicsEFEMKernelFactory = finiteElement::KernelFa
                                                                                        arrayView1d< globalIndex const > const,
                                                                                        string const,
                                                                                        globalIndex const,
-                                                                                       CRSMatrixView< real64, globalIndex const > const,
+                                                                                       AssemblyMatrixView const,
                                                                                        arrayView1d< real64 > const,
                                                                                        real64 const,
                                                                                        real64 const (&)[3],

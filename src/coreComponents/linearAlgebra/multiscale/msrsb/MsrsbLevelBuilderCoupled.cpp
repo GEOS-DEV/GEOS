@@ -22,6 +22,9 @@
 #include "linearAlgebra/multiscale/msrsb/MsrsbUtils.hpp"
 #include "linearAlgebra/solvers/PreconditionerNull.hpp"
 
+#include <algorithm>
+#include <utility>
+
 namespace geos
 {
 
@@ -42,6 +45,8 @@ MsrsbLevelBuilderCoupled< LAI >::MsrsbLevelBuilderCoupled( string name, LinearSo
     GEOS_LOG_RANK_0_IF( m_params.multiscale.debugLevel >= 2, GEOS_FMT( "[MsRSB] {}: adding field {}: {}", m_name, m_fields.size(), m_fields.back() ) );
   }
   m_prolongationBlocks.resize( m_builders.size() );
+  m_prolongationBlockGhostDofKeys.resize( m_builders.size() );
+  m_prolongationBlockCoupledGhostDofs.resize( m_builders.size() );
   m_selectors.resize( m_builders.size() );
 }
 
@@ -141,6 +146,110 @@ makeGhostDofMap( MeshObjectManager const & manager,
   return ghostDofMap;
 }
 
+namespace
+{
+
+struct MappedBlockGhostDofs
+{
+  array1d< globalIndex > ghostDofKeys;
+  array1d< globalIndex > coupledGhostDofs;
+};
+
+MappedBlockGhostDofs mapBlockGhostDofs( stdUnorderedMap< globalIndex, globalIndex > const & ghostDofMap )
+{
+  MappedBlockGhostDofs result;
+  stdVector< std::pair< globalIndex, globalIndex > > entries;
+  entries.reserve( ghostDofMap.size() );
+  for( auto const & entry : ghostDofMap )
+  {
+    entries.emplace_back( entry.first, entry.second );
+  }
+  std::sort( entries.begin(), entries.end(), []( auto const & a, auto const & b ) { return a.first < b.first; } );
+
+  localIndex const numGhostDofs = LvArray::integerConversion< localIndex >( entries.size() );
+  result.ghostDofKeys.resize( numGhostDofs );
+  result.coupledGhostDofs.resize( numGhostDofs );
+  for( localIndex i = 0; i < numGhostDofs; ++i )
+  {
+    result.ghostDofKeys[i] = entries[i].first;
+    result.coupledGhostDofs[i] = entries[i].second;
+  }
+
+  return result;
+}
+
+template< typename MATRIX >
+void copyBlockValues( CRSMatrix< real64, globalIndex > & block,
+                      AssemblyMatrixT< MATRIX > & coupledProlongation,
+                      array1d< globalIndex > & ghostDofKeys,
+                      array1d< globalIndex > & coupledGhostDofs,
+                      localIndex const rowOffset,
+                      globalIndex const minLocalDof,
+                      globalIndex const maxLocalDof,
+                      globalIndex const colOffset,
+                      integer const numComp )
+{
+  block.move( parallelDeviceMemorySpace );
+  ghostDofKeys.move( parallelDeviceMemorySpace );
+  coupledGhostDofs.move( parallelDeviceMemorySpace );
+
+  auto const blockView = block.toViewConst();
+  auto const prolongationView = coupledProlongation.toViewConstSizes();
+  auto const ghostDofKeysView = ghostDofKeys.toViewConst();
+  auto const coupledGhostDofsView = coupledGhostDofs.toViewConst();
+
+  forAll< parallelDevicePolicy<> >( blockView.numRows(),
+                                    [blockView,
+                                     prolongationView,
+                                     ghostDofKeysView,
+                                     coupledGhostDofsView,
+                                     rowOffset,
+                                     minLocalDof,
+                                     maxLocalDof,
+                                     colOffset,
+                                     numComp]
+                                    GEOS_HOST_DEVICE ( localIndex const row )
+  {
+    auto const columns = blockView.getColumns( row );
+    auto const entries = blockView.getEntries( row );
+    for( localIndex k = 0; k < entries.size(); ++k )
+    {
+      globalIndex const col = columns[k];
+      globalIndex coupledCol;
+      if( minLocalDof <= col && col < maxLocalDof )
+      {
+        coupledCol = colOffset + col;
+      }
+      else
+      {
+        globalIndex const component = col % numComp;
+        globalIndex const ghostDof = col - component;
+        localIndex first = 0;
+        localIndex last = ghostDofKeysView.size();
+        while( first < last )
+        {
+          localIndex const middle = first + ( last - first ) / 2;
+          if( ghostDofKeysView[middle] < ghostDof )
+          {
+            first = middle + 1;
+          }
+          else
+          {
+            last = middle;
+          }
+        }
+        LVARRAY_ERROR_IF( first >= ghostDofKeysView.size() || ghostDofKeysView[first] != ghostDof,
+                          "MsRSB coupled prolongation: a ghost column has no coupled index." );
+        coupledCol = coupledGhostDofsView[first] + component;
+      }
+      prolongationView.value( row + rowOffset, coupledCol ) = entries[k];
+    }
+  } );
+  parallelDeviceSync();
+}
+
+} // namespace
+
 template< typename LAI >
 void MsrsbLevelBuilderCoupled< LAI >::buildProlongationStructure( DofManager const & fineDofManager )
 {
@@ -149,36 +258,36 @@ void MsrsbLevelBuilderCoupled< LAI >::buildProlongationStructure( DofManager con
   array1d< localIndex > rowLength( fineDofManager.numLocalDofs() );
   for( std::size_t blockId = 0; blockId < m_prolongationBlocks.size(); ++blockId )
   {
+    // Backend extraction may have produced device-resident CRS buffers. The
+    // structure merge below runs on the host; value updates move back to device.
+    m_prolongationBlocks[blockId].move( hostMemorySpace, false );
     localIndex const rowOffset = fineDofManager.localOffset( m_fields[blockId] );
-    forAll< parallelHostPolicy >( m_prolongationBlocks[blockId].numRows(),
-                                  [block = m_prolongationBlocks[blockId].toViewConst(),
-                                   rowLength = rowLength.toView(),
-                                   rowOffset]( localIndex const localRow )
+    for( localIndex localRow = 0; localRow < m_prolongationBlocks[blockId].numRows(); ++localRow )
     {
-      rowLength[localRow + rowOffset] = block.numNonZeros( localRow );
-    } );
+      rowLength[localRow + rowOffset] = m_prolongationBlocks[blockId].numNonZeros( localRow );
+    }
   }
 
-  m_localProlongation.resizeFromRowCapacities< parallelHostPolicy >( rowLength.size(),
-                                                                     m_dofManager.numGlobalDofs(),
-                                                                     rowLength.data() );
+  SparsityPattern< globalIndex > pattern;
+  pattern.resizeFromRowCapacities< parallelHostPolicy >( fineDofManager.numLocalDofs(),
+                                                         m_dofManager.numGlobalDofs(),
+                                                         rowLength.data() );
 
   for( std::size_t blockId = 0; blockId < m_prolongationBlocks.size(); ++blockId )
   {
     DofManager const & dofManager = m_builders[blockId]->dofManager();
     string const & fieldName = m_fields[blockId];
+    localIndex const rowOffset = fineDofManager.localOffset( fieldName );
+    stdUnorderedMap< globalIndex, globalIndex > const ghostDofMap =
+      makeGhostDofMap( m_builders[blockId]->manager(), dofManager.key( fieldName ), m_dofManager.key( fieldName ) );
+    MappedBlockGhostDofs mappedGhostDofs = mapBlockGhostDofs( ghostDofMap );
+    m_prolongationBlockGhostDofKeys[blockId] = std::move( mappedGhostDofs.ghostDofKeys );
+    m_prolongationBlockCoupledGhostDofs[blockId] = std::move( mappedGhostDofs.coupledGhostDofs );
 
     globalIndex const minLocalDof = dofManager.rankOffset();
     globalIndex const maxLocalDof = minLocalDof + dofManager.numLocalDofs();
-
     globalIndex const colOffset = m_dofManager.globalOffset( fieldName ) - dofManager.globalOffset( fieldName );
-    localIndex const rowOffset = fineDofManager.localOffset( fieldName );
-
     integer const numComp = m_dofManager.numComponents( fieldName );
-
-    stdUnorderedMap< globalIndex, globalIndex > const ghostDofMap =
-      makeGhostDofMap( m_builders[blockId]->manager(), dofManager.key( fieldName ), m_dofManager.key( fieldName ) );
-
     auto const mapGhostCol = [numComp, &ghostDofMap]( globalIndex const col )
     {
       if( numComp == 1 )
@@ -188,7 +297,6 @@ void MsrsbLevelBuilderCoupled< LAI >::buildProlongationStructure( DofManager con
       auto const d = std::div( col, static_cast< globalIndex >( numComp ) );
       return ghostDofMap.at( d.quot * numComp ) + d.rem;
     };
-
     auto const mapColumn = [mapGhostCol, colOffset, minLocalDof, maxLocalDof]( globalIndex const col )
     {
       return ( minLocalDof <= col && col < maxLocalDof ) ? colOffset + col : mapGhostCol( col );
@@ -196,17 +304,43 @@ void MsrsbLevelBuilderCoupled< LAI >::buildProlongationStructure( DofManager con
 
     forAll< parallelHostPolicy >( m_prolongationBlocks[blockId].numRows(),
                                   [block = m_prolongationBlocks[blockId].toViewConst(),
-                                   prolongation = m_localProlongation.toView(),
-                                   rowOffset, mapColumn]( localIndex const localRow )
+                                   pattern = pattern.toView(),
+                                   rowOffset,
+                                   mapColumn]( localIndex const localRow )
     {
-      auto const cols = block.getColumns( localRow );
-      auto const vals = block.getEntries( localRow );
-      for( localIndex k = 0; k < cols.size(); ++k )
+      auto const columns = block.getColumns( localRow );
+      for( localIndex k = 0; k < columns.size(); ++k )
       {
-        prolongation.insertNonZero( localRow + rowOffset, mapColumn( cols[k] ), vals[k] );
+        pattern.insertNonZero( localRow + rowOffset, mapColumn( columns[k] ) );
       }
     } );
   }
+
+  m_localProlongation.bind( m_prolongation, m_dofManager.numLocalDofs(), m_matrix.comm() );
+  // The prolongation blocks are filled by host loops, so device builds keep the CRS fallback here.
+  m_localProlongation.template assimilate< parallelDevicePolicy<> >( std::move( pattern ), false );
+  m_localProlongation.beginAssembly();
+
+  for( std::size_t blockId = 0; blockId < m_prolongationBlocks.size(); ++blockId )
+  {
+    DofManager const & dofManager = m_builders[blockId]->dofManager();
+    string const & fieldName = m_fields[blockId];
+    localIndex const rowOffset = fineDofManager.localOffset( fieldName );
+    globalIndex const minLocalDof = dofManager.rankOffset();
+    globalIndex const maxLocalDof = minLocalDof + dofManager.numLocalDofs();
+    globalIndex const colOffset = m_dofManager.globalOffset( fieldName ) - dofManager.globalOffset( fieldName );
+    integer const numComp = m_dofManager.numComponents( fieldName );
+    copyBlockValues( m_prolongationBlocks[blockId],
+                     m_localProlongation,
+                     m_prolongationBlockGhostDofKeys[blockId],
+                     m_prolongationBlockCoupledGhostDofs[blockId],
+                     rowOffset,
+                     minLocalDof,
+                     maxLocalDof,
+                     colOffset,
+                     numComp );
+  }
+  m_localProlongation.finishAssembly();
 }
 
 template< typename LAI >
@@ -239,47 +373,52 @@ bool MsrsbLevelBuilderCoupled< LAI >::updateProlongation( Matrix const & fineMat
 
   // Extract diagonal blocks, update and extract sub-block prolongations
   bool update = false;
-  localIndex rowOffset = 0;
+  auto const & fine = dynamicCast< MsrsbLevelBuilderCoupled< LAI > const & >( *m_fineLevel );
+  array1d< integer > updateBlocks( m_builders.size() );
   for( size_t blockId = 0; blockId < m_builders.size(); ++blockId )
   {
     Matrix fineBlock;
     {
       GEOS_MARK_SCOPE( extract blocks );
-      auto const & fine = dynamicCast< MsrsbLevelBuilderCoupled< LAI > const & >( *m_fineLevel );
       fineMatrix.multiplyPtAP( fine.m_selectors[blockId], fineBlock );
     }
 
     bool const updateBlock = m_builders[blockId]->updateProlongation( fineBlock );
-    CRSMatrixView< real64, globalIndex const > const block = m_prolongationBlocks[blockId].toViewConstSizes();
-
-    if( updateBlock )
-    {
-      GEOS_MARK_SCOPE( merge blocks );
-      m_builders[blockId]->prolongation().extract( block );
-      forAll< parallelHostPolicy >( block.numRows(),
-                                    [block = block.toViewConst(),
-                                     prolongation = m_localProlongation.toViewConstSizes(),
-                                     rowOffset]( localIndex const localRow )
-      {
-        auto const blockVals = block.getEntries( localRow );
-        auto const coupledVals = prolongation.getEntries( rowOffset + localRow );
-        GEOS_ASSERT_EQ( blockVals.size(), coupledVals.size() );
-        std::copy( blockVals.dataIfContiguous(),
-                   blockVals.dataIfContiguous() + blockVals.size(),
-                   coupledVals.dataIfContiguous() );
-      } );
-    }
+    updateBlocks[blockId] = updateBlock ? 1 : 0;
     update = update || updateBlock;
-    rowOffset += block.numRows();
   }
 
   if( update )
   {
     GEOS_MARK_SCOPE( create LAI object );
     GEOS_LOG_RANK_0_IF( m_params.multiscale.debugLevel >= 2, GEOS_FMT( "[MsRSB] {}: updating coupled prolongation", m_name ) );
-    m_prolongation.create( m_localProlongation.toViewConst(),
-                           m_dofManager.numLocalDofs(),
-                           fineMatrix.comm() );
+    m_localProlongation.beginAssembly();
+    for( size_t blockId = 0; blockId < m_builders.size(); ++blockId )
+    {
+      if( updateBlocks[blockId] == 0 )
+      {
+        continue;
+      }
+      GEOS_MARK_SCOPE( merge blocks );
+      m_builders[blockId]->prolongation().extract( m_prolongationBlocks[blockId].toViewConstSizes() );
+      DofManager const & dofManager = m_builders[blockId]->dofManager();
+      string const & fieldName = m_fields[blockId];
+      localIndex const rowOffset = fine.dofManager().localOffset( m_fields[blockId] );
+      globalIndex const minLocalDof = dofManager.rankOffset();
+      globalIndex const maxLocalDof = minLocalDof + dofManager.numLocalDofs();
+      globalIndex const colOffset = m_dofManager.globalOffset( fieldName ) - dofManager.globalOffset( fieldName );
+      integer const numComp = m_dofManager.numComponents( fieldName );
+      copyBlockValues( m_prolongationBlocks[blockId],
+                       m_localProlongation,
+                       m_prolongationBlockGhostDofKeys[blockId],
+                       m_prolongationBlockCoupledGhostDofs[blockId],
+                       rowOffset,
+                       minLocalDof,
+                       maxLocalDof,
+                       colOffset,
+                       numComp );
+    }
+    m_localProlongation.finishAssembly();
   }
 
   if( m_params.multiscale.debugLevel >= 4 )

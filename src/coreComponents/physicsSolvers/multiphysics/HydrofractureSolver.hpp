@@ -20,6 +20,8 @@
 #ifndef GEOS_PHYSICSSOLVERS_MULTIPHYSICS_HYDROFRACTURESOLVER_HPP_
 #define GEOS_PHYSICSSOLVERS_MULTIPHYSICS_HYDROFRACTURESOLVER_HPP_
 
+#include "common/AssemblyMatrixView.hpp"
+#include "linearAlgebra/AssemblyMatrix.hpp"
 #include "physicsSolvers/surfaceGeneration/SurfaceGenerator.hpp"
 #include "physicsSolvers/multiphysics/SinglePhasePoromechanics.hpp"
 #include "physicsSolvers/fluidFlow/SinglePhaseBase.hpp"
@@ -99,12 +101,15 @@ public:
 
   virtual void registerDataOnMesh( Group & MeshBodies ) override final;
 
+  /// The fracture coupling terms are written by host loops.
+  bool supportsNativeDeviceAssembly() const override { return false; }
+
   virtual void setupCoupling( DomainPartition const & domain,
                               DofManager & dofManager ) const override final;
 
   virtual void setSparsityPattern( DomainPartition & domain,
                                    DofManager & dofManager,
-                                   CRSMatrix< real64, globalIndex > & localMatrix,
+                                   AssemblyMatrix & localMatrix,
                                    SparsityPattern< globalIndex > & pattern ) override;
 
   virtual void implicitStepSetup( real64 const & time_n,
@@ -115,7 +120,7 @@ public:
                                real64 const dt,
                                DomainPartition & domain,
                                DofManager const & dofManager,
-                               CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                               AssemblyMatrixView const & localMatrix,
                                arrayView1d< real64 > const & localRhs ) override;
 
   virtual real64 setNextDt( real64 const & currentTime,
@@ -135,11 +140,11 @@ public:
   void updateHydraulicApertureAndFracturePermeability( DomainPartition & domain );
 
   void assembleForceResidualDerivativeWrtPressure( DomainPartition & domain,
-                                                   CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                                   AssemblyMatrixView const & localMatrix,
                                                    arrayView1d< real64 > const & localRhs );
 
   void assembleFluidMassResidualDerivativeWrtDisplacement( DomainPartition const & domain,
-                                                           CRSMatrixView< real64, globalIndex const > const & localMatrix );
+                                                           AssemblyMatrixView const & localMatrix );
 
   std::unique_ptr< CRSMatrix< real64, localIndex > > & getRefDerivativeFluxResidual_dAperture()
   {
@@ -229,7 +234,7 @@ private:
                                 real64 dt,
                                 DomainPartition & domain,
                                 DofManager const & dofManager,
-                                CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                AssemblyMatrixView const & localMatrix,
                                 arrayView1d< real64 > const & localRhs ) const;
   /**
    * @brief Initialize fields on the newly created elements of the fracture.

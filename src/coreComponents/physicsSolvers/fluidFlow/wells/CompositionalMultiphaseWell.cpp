@@ -42,6 +42,7 @@
 #include "physicsSolvers/fluidFlow/wells/WellFields.hpp"
 #include "physicsSolvers/fluidFlow/wells/CompositionalMultiphaseWellFields.hpp"
 #include "physicsSolvers/fluidFlow/wells/WellControls.hpp"
+#include "common/AssemblyMatrixView.hpp"
 
 #include "physicsSolvers/fluidFlow/wells/WellInjectionConstraint.hpp"
 #include "physicsSolvers/fluidFlow/wells/WellProductionConstraint.hpp"
@@ -1280,7 +1281,7 @@ void CompositionalMultiphaseWell::assembleWellFluxTerms( real64 const & time,
                                                          real64 const & dt,
                                                          WellElementSubRegion const & subRegion,
                                                          DofManager const & dofManager,
-                                                         CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                                         AssemblyMatrixView const & localMatrix,
                                                          arrayView1d< real64 > const & localRhs )
 {
   GEOS_MARK_FUNCTION;
@@ -1338,7 +1339,7 @@ void CompositionalMultiphaseWell::assembleWellAccumulationTerms( real64 const & 
                                                                  real64 const & dt,
                                                                  WellElementSubRegion & subRegion,
                                                                  DofManager const & dofManager,
-                                                                 CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                                                 AssemblyMatrixView const & localMatrix,
                                                                  arrayView1d< real64 > const & localRhs )
 {
   GEOS_MARK_FUNCTION;
@@ -1906,7 +1907,7 @@ CompositionalMultiphaseWell::applyWellBoundaryConditions( real64 const time_n,
                                                           WellElementSubRegion & subRegion,
                                                           DofManager const & dofManager,
                                                           arrayView1d< real64 > const & localRhs,
-                                                          CRSMatrixView< real64, globalIndex const > const & localMatrix )
+                                                          AssemblyMatrixView const & localMatrix )
 {
   GEOS_UNUSED_VAR( elemManager );
   GEOS_UNUSED_VAR( time_n );
@@ -2130,7 +2131,7 @@ void CompositionalMultiphaseWell::assembleWellConstraintTerms( real64 const & ti
                                                                real64 const & GEOS_UNUSED_PARAM( dt ),
                                                                WellElementSubRegion const & subRegion,
                                                                DofManager const & dofManager,
-                                                               CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                                               AssemblyMatrixView const & localMatrix,
                                                                arrayView1d< real64 > const & localRhs )
 {
   GEOS_MARK_FUNCTION;
@@ -2207,7 +2208,7 @@ void CompositionalMultiphaseWell::assembleWellPressureRelations( real64 const & 
                                                                  real64 const & GEOS_UNUSED_PARAM( dt ),
                                                                  WellElementSubRegion const & subRegion,
                                                                  DofManager const & dofManager,
-                                                                 CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                                                 AssemblyMatrixView const & localMatrix,
                                                                  arrayView1d< real64 > const & localRhs )
 {
   GEOS_MARK_FUNCTION;

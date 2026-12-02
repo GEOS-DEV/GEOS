@@ -25,6 +25,7 @@
 #include "dataRepository/Group.hpp"
 #include "functions/TableFunction.hpp"
 #include "constitutive/fluid/multifluid/MultiFluidBase.hpp"
+#include "common/AssemblyMatrixView.hpp"
 
 #include "constitutive/fluid/multifluid/MultiFluidBase.hpp"
 #include "constitutive/fluid/singlefluid/SingleFluidBase.hpp"
@@ -233,7 +234,7 @@ public:
                        ElementRegionManager & elemManager,
                        WellElementSubRegion & subRegion,
                        DofManager const & dofManager,
-                       CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                       AssemblyMatrixView const & localMatrix,
                        arrayView1d< real64 > const & localRhs );
   /**
    * @brief assembles the accumulation term for an individual well
@@ -248,7 +249,7 @@ public:
                                               real64 const & dt,
                                               WellElementSubRegion & subRegion,
                                               DofManager const & dofManager,
-                                              CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                              AssemblyMatrixView const & localMatrix,
                                               arrayView1d< real64 > const & localRhs ) = 0;
   /**
    * @brief assembles the well momentum terms for an individual well
@@ -263,7 +264,7 @@ public:
                                               real64 const & dt,
                                               WellElementSubRegion const & subRegion,
                                               DofManager const & dofManager,
-                                              CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                              AssemblyMatrixView const & localMatrix,
                                               arrayView1d< real64 > const & localRhs ) = 0;
   /**
    * @brief assembles the well constraint terms for an individual well
@@ -278,7 +279,7 @@ public:
                                             real64 const & dt,
                                             WellElementSubRegion const & subRegion,
                                             DofManager const & dofManager,
-                                            CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                            AssemblyMatrixView const & localMatrix,
                                             arrayView1d< real64 > const & localRhs ) = 0;
 
   /**
@@ -306,7 +307,7 @@ public:
                                       real64 const & dt,
                                       WellElementSubRegion const & subRegion,
                                       DofManager const & dofManager,
-                                      CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                      AssemblyMatrixView const & localMatrix,
                                       arrayView1d< real64 > const & localRhs ) = 0;
   virtual real64
   calculateWellResidualNorm( real64 const & time_n,
@@ -356,7 +357,7 @@ public:
                                             WellElementSubRegion & subRegion,
                                             DofManager const & dofManager,
                                             arrayView1d< real64 > const & localRhs,
-                                            CRSMatrixView< real64, globalIndex const > const & localMatrix ) = 0;
+                                            AssemblyMatrixView const & localMatrix ) = 0;
   /**
    * @brief Recompute all dependent quantities from primary variables (including constitutive models)
    * @param subRegion the well subregion containing all the primary and dependent fields
@@ -852,12 +853,12 @@ protected:
 
   void shutClosedSegments( WellElementSubRegion & subRegion,
                            DofManager const & dofManager,
-                           CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                           AssemblyMatrixView const & localMatrix,
                            arrayView1d< real64 > const & localRhs );
 
   void shutEntireWell( WellElementSubRegion & subRegion,
                        DofManager const & dofManager,
-                       CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                       AssemblyMatrixView const & localMatrix,
                        arrayView1d< real64 > const & localRhs );
 
   virtual void resetShutInControlState() = 0;

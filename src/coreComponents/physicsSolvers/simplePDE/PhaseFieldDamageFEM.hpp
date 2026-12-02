@@ -20,6 +20,7 @@
 #ifndef GEOS_PHYSICSSOLVERS_SIMPLEPDE_PHASEFIELDDAMAGE_HPP_
 #define GEOS_PHYSICSSOLVERS_SIMPLEPDE_PHASEFIELDDAMAGE_HPP_
 
+#include "common/AssemblyMatrixView.hpp"
 #include "linearAlgebra/DofManager.hpp"
 #include "physicsSolvers/PhysicsSolverBase.hpp"
 #include "physicsSolvers/simplePDE/PhaseFieldDamageFields.hpp"
@@ -76,13 +77,13 @@ public:
   virtual void assembleSystem( real64 const time, real64 const dt,
                                DomainPartition & domain,
                                DofManager const & dofManager,
-                               CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                               AssemblyMatrixView const & localMatrix,
                                arrayView1d< real64 > const & localRhs ) override;
 
   virtual void applyBoundaryConditions( real64 const time, real64 const dt,
                                         DomainPartition & domain,
                                         DofManager const & dofManager,
-                                        CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                        AssemblyMatrixView const & localMatrix,
                                         arrayView1d< real64 > const & localRhs ) override;
 
   virtual real64 calculateResidualNorm( real64 const & time_n,
@@ -116,12 +117,12 @@ public:
   void applyDirichletBCImplicit( real64 const time,
                                  DofManager const & dofManager,
                                  DomainPartition & domain,
-                                 CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                 AssemblyMatrixView const & localMatrix,
                                  arrayView1d< real64 > const & localRhs );
 
   void applyIrreversibilityConstraint( DofManager const & dofManager,
                                        DomainPartition & domain,
-                                       CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                       AssemblyMatrixView const & localMatrix,
                                        arrayView1d< real64 > const & localRhs );
 
   virtual void saveSequentialIterationState( DomainPartition & domain ) override;

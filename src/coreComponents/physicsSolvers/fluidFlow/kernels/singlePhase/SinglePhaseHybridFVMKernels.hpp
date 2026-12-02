@@ -40,6 +40,7 @@
 #include "physicsSolvers/fluidFlow/kernels/HybridFVMHelperKernels.hpp"
 #include "physicsSolvers/PhysicsSolverBaseKernels.hpp"
 #include "codingUtilities/Utilities.hpp"
+#include "common/AssemblyMatrixView.hpp"
 
 namespace geos
 {
@@ -275,7 +276,7 @@ public:
                               constitutive::PermeabilityBase const & permeability,
                               SortedArrayView< localIndex const > const & regionFilter,
                               real64 const & dt,
-                              CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                              AssemblyMatrixView const & localMatrix,
                               arrayView1d< real64 > const & localRhs )
     :
     m_rankOffset( rankOffset ),
@@ -630,7 +631,7 @@ protected:
   ElementViewConst< arrayView2d< real64 const > > const m_dMob;
 
   /// View on the local CRS matrix
-  CRSMatrixView< real64, globalIndex const > const m_localMatrix;
+  AssemblyMatrixView const m_localMatrix;
   /// View on the local RHS
   arrayView1d< real64 > const m_localRhs;
 
@@ -680,7 +681,7 @@ public:
                    constitutive::PermeabilityBase const & permeability,
                    SortedArrayView< localIndex const > const & regionFilter,
                    real64 const & dt,
-                   CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                   AssemblyMatrixView const & localMatrix,
                    arrayView1d< real64 > const & localRhs )
   {
     mimeticInnerProductDispatch( mimeticInnerProductBase,

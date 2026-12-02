@@ -27,6 +27,7 @@
 #include "constitutive/ConstitutiveBase.hpp"
 #include "constitutive/fluid/singlefluid/SingleFluidLayouts.hpp"
 #include "constitutive/fluid/singlefluid/SingleFluidUtils.hpp"
+#include "common/AssemblyMatrixView.hpp"
 
 
 namespace geos
@@ -64,8 +65,8 @@ public:
   /// deleted copy constructor
   SinglePhaseBase( SinglePhaseBase const & ) = delete;
 
-  /// default move constructor
-  SinglePhaseBase( SinglePhaseBase && ) = default;
+  /// deleted move constructor
+  SinglePhaseBase( SinglePhaseBase && ) = delete;
 
   /// deleted assignment operator
   SinglePhaseBase & operator=( SinglePhaseBase const & ) = delete;
@@ -98,7 +99,7 @@ public:
                   real64 const dt,
                   DomainPartition & domain,
                   DofManager const & dofManager,
-                  CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                  AssemblyMatrixView const & localMatrix,
                   arrayView1d< real64 > const & localRhs ) override;
 
   virtual void
@@ -106,7 +107,7 @@ public:
                            real64 const dt,
                            DomainPartition & domain,
                            DofManager const & dofManager,
-                           CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                           AssemblyMatrixView const & localMatrix,
                            arrayView1d< real64 > const & localRhs ) override;
 
   virtual real64
@@ -141,7 +142,7 @@ public:
    */
   void assembleAccumulationTerms( DomainPartition & domain,
                                   DofManager const & dofManager,
-                                  CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                  AssemblyMatrixView const & localMatrix,
                                   arrayView1d< real64 > const & localRhs );
 
   /**
@@ -156,7 +157,7 @@ public:
   template< typename SUBREGION_TYPE >
   void accumulationAssemblyLaunch( DofManager const & dofManager,
                                    SUBREGION_TYPE const & subRegion,
-                                   CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                   AssemblyMatrixView const & localMatrix,
                                    arrayView1d< real64 > const & localRhs );
 
   /**
@@ -172,7 +173,7 @@ public:
   assembleFluxTerms( real64 const dt,
                      DomainPartition const & domain,
                      DofManager const & dofManager,
-                     CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                     AssemblyMatrixView const & localMatrix,
                      arrayView1d< real64 > const & localRhs ) = 0;
 
   /**
@@ -188,7 +189,7 @@ public:
   assembleStabilizedFluxTerms( real64 const dt,
                                DomainPartition const & domain,
                                DofManager const & dofManager,
-                               CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                               AssemblyMatrixView const & localMatrix,
                                arrayView1d< real64 > const & localRhs ) = 0;
 
   /**
@@ -206,7 +207,7 @@ public:
                          real64 const dt,
                          DomainPartition const & domain,
                          DofManager const & dofManager,
-                         CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                         AssemblyMatrixView const & localMatrix,
                          arrayView1d< real64 > const & localRhs,
                          string const & jumpDofKey ) = 0;
 
@@ -229,7 +230,7 @@ public:
                     real64 const dt,
                     DomainPartition & domain,
                     DofManager const & dofManager,
-                    CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                    AssemblyMatrixView const & localMatrix,
                     arrayView1d< real64 > const & localRhs ) const;
 
   /**
@@ -246,7 +247,7 @@ public:
                      real64 const dt,
                      DomainPartition & domain,
                      DofManager const & dofManager,
-                     CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                     AssemblyMatrixView const & localMatrix,
                      arrayView1d< real64 > const & localRhs ) const;
 
   /**
@@ -263,7 +264,7 @@ public:
                   real64 const dt,
                   DomainPartition & domain,
                   DofManager const & dofManager,
-                  CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                  AssemblyMatrixView const & localMatrix,
                   arrayView1d< real64 > const & localRhs ) const = 0;
 
   virtual void
@@ -360,7 +361,7 @@ public:
                                             real64 const dt,
                                             DofManager const & dofManager,
                                             DomainPartition & domain,
-                                            CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                            AssemblyMatrixView const & localMatrix,
                                             arrayView1d< real64 > const & localRhs ) const;
 
 protected:
@@ -394,7 +395,7 @@ private:
 template< typename SUBREGION_TYPE >
 void SinglePhaseBase::accumulationAssemblyLaunch( DofManager const & dofManager,
                                                   SUBREGION_TYPE const & subRegion,
-                                                  CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                                  AssemblyMatrixView const & localMatrix,
                                                   arrayView1d< real64 > const & localRhs )
 {
   string const dofKey = dofManager.getKey( viewKeyStruct::elemDofFieldString() );

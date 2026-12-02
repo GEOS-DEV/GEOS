@@ -15,6 +15,7 @@
 
 #include "mainInterface/initialization.hpp"
 #include "mainInterface/GeosxState.hpp"
+#include "common/AssemblyMatrixView.hpp"
 #include "constitutive/fluid/twophaseimmisciblefluid/TwoPhaseImmiscibleFluid.hpp"
 #include "physicsSolvers/PhysicsSolverManager.hpp"
 #include "physicsSolvers/fluidFlow/ImmiscibleMultiphaseFlow.hpp"
@@ -247,7 +248,7 @@ void fillCellCenteredNumericalJacobian( ImmiscibleMultiphaseFlow & solver,
                                         real64 const perturbParameter,
                                         arrayView1d< real64 > residual,
                                         arrayView1d< real64 > residualOrig,
-                                        CRSMatrixView< real64, globalIndex > jacobian,
+                                        AssemblyMatrixView jacobian,
                                         CRSMatrixView< real64, globalIndex > jacobianFD,
                                         LAMBDA assembleFunction )
 {
@@ -338,7 +339,7 @@ void testNumericalJacobian( ImmiscibleMultiphaseFlow & solver,
                             real64 const relTol,
                             LAMBDA assembleFunction )
 {
-  CRSMatrix< real64, globalIndex > const & jacobian = solver.getLocalMatrix();
+  AssemblyMatrix & jacobian = solver.getLocalMatrix();
   array1d< real64 > residual( jacobian.numRows());
 
   // assemble the analytical residual
@@ -354,9 +355,11 @@ void testNumericalJacobian( ImmiscibleMultiphaseFlow & solver,
   array1d< real64 > residualOrig( residual );
 
   // create the numerical jacobian
-  jacobian.move( hostMemorySpace );
-  CRSMatrix< real64, globalIndex > jacobianFD( jacobian );
+  jacobian.finishAssembly();
+  CRSMatrix< real64, globalIndex > jacobianFD = jacobian.exportCRS();
+  jacobianFD.move( hostMemorySpace );
   jacobianFD.zero();
+  jacobian.beginAssembly();
 
   // fill jacobian FD
   fillCellCenteredNumericalJacobian( solver,
@@ -374,7 +377,9 @@ void testNumericalJacobian( ImmiscibleMultiphaseFlow & solver,
   residual.zero();
   jacobian.zero();
   assembleFunction( jacobian.toViewConstSizes(), residual.toView());
-  compareLocalMatrices( jacobian.toViewConst(), jacobianFD.toViewConst(), relTol );
+  jacobian.finishAssembly();
+  CRSMatrix< real64, globalIndex > const jacobianSnapshot = jacobian.exportCRS();
+  compareLocalMatrices( jacobianSnapshot.toViewConst(), jacobianFD.toViewConst(), relTol );
 }
 
 class ImmiscibleMultiphaseFlowTest : public ::testing::Test
@@ -421,7 +426,7 @@ TEST_F( ImmiscibleMultiphaseFlowTest, jacobianNumericalCheck_fluxTerm )
   DomainPartition & domain = state.getProblemManager().getDomainPartition();
 
   testNumericalJacobian( *solver, domain, perturb, tol,
-                         [&]( CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                         [&]( AssemblyMatrixView const & localMatrix,
                               arrayView1d< real64 > const & localRhs )
   {
     solver->assembleFluxTerms( dt, domain, solver->getDofManager(), localMatrix, localRhs );
@@ -437,7 +442,7 @@ TEST_F( ImmiscibleMultiphaseFlowTest, jacobianNumericalCheck_accumulationTerm )
   DomainPartition & domain = state.getProblemManager().getDomainPartition();
 
   testNumericalJacobian( *solver, domain, perturb, tol,
-                         [&] ( CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                         [&] ( AssemblyMatrixView const & localMatrix,
                                arrayView1d< real64 > const & localRhs )
   {
     solver->assembleAccumulationTerm( domain, solver->getDofManager(), localMatrix, localRhs );
@@ -453,7 +458,7 @@ TEST_F( ImmiscibleMultiphaseFlowTest, jacobianNumericalCheck_full )
   DomainPartition & domain = state.getProblemManager().getDomainPartition();
 
   testNumericalJacobian( *solver, domain, perturb, tol,
-                         [&] ( CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                         [&] ( AssemblyMatrixView const & localMatrix,
                                arrayView1d< real64 > const & localRhs )
   {
     solver->assembleSystem( time, dt, domain, solver->getDofManager(), localMatrix, localRhs );

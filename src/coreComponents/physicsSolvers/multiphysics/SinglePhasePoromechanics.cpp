@@ -20,6 +20,8 @@
 #define GEOS_DISPATCH_VEM /// enables VEM in FiniteElementDispatch
 
 #include "SinglePhasePoromechanics.hpp"
+#include "common/AssemblyMatrixView.hpp"
+#include "linearAlgebra/AssemblyMatrix.hpp"
 
 #include "constitutive/fluid/singlefluid/SingleFluidBase.hpp"
 #include "linearAlgebra/multiscale/MultiscalePreconditioner.hpp"
@@ -70,7 +72,7 @@ SinglePhasePoromechanics< FLOW_SOLVER, MECHANICS_SOLVER >::SinglePhasePoromechan
 template< typename FLOW_SOLVER, typename MECHANICS_SOLVER >
 void SinglePhasePoromechanics< FLOW_SOLVER, MECHANICS_SOLVER >::setupSystem( DomainPartition & domain,
                                                                              DofManager & dofManager,
-                                                                             CRSMatrix< real64, globalIndex > & localMatrix,
+                                                                             AssemblyMatrix & localMatrix,
                                                                              ParallelVector & rhs,
                                                                              ParallelVector & solution,
                                                                              bool const setSparsity )
@@ -229,7 +231,7 @@ void SinglePhasePoromechanics< SinglePhaseReservoirAndWells<>, SolidMechanicsLag
                                                                                                               real64 const dt,
                                                                                                               DomainPartition & domain,
                                                                                                               DofManager const & dofManager,
-                                                                                                              CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                                                                                              AssemblyMatrixView const & localMatrix,
                                                                                                               arrayView1d< real64 > const & localRhs )
 {
   GEOS_MARK_FUNCTION;
@@ -246,7 +248,7 @@ void SinglePhasePoromechanics< FLOW_SOLVER, MECHANICS_SOLVER >::assembleElementB
                                                                                            real64 const dt,
                                                                                            DomainPartition & domain,
                                                                                            DofManager const & dofManager,
-                                                                                           CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                                                                           AssemblyMatrixView const & localMatrix,
                                                                                            arrayView1d< real64 > const & localRhs )
 {
   GEOS_UNUSED_VAR( time_n );

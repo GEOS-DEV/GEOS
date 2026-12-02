@@ -21,6 +21,7 @@
 #define GEOS_PHYSICSSOLVERS_MULTIPHYSICS_COUPLEDRESERVOIRANDWELLS_HPP
 
 
+#include "common/AssemblyMatrixView.hpp"
 #include "common/DataTypes.hpp"
 #include "common/GEOS_RAJA_Interface.hpp"
 #include "constitutive/fluid/multifluid/Layouts.hpp"
@@ -92,7 +93,7 @@ public:
                                                MultiFluidBase const & fluid,
 
                                                arrayView1d< real64 > const & localRhs,
-                                               CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                               AssemblyMatrixView const & localMatrix,
                                                bool const & detectCrossflow,
                                                integer & numCrossFlowPerforations,
                                                BitFlags< isothermalCompositionalMultiphaseBaseKernels::KernelFlags > kernelFlags )
@@ -272,7 +273,7 @@ protected:
 
   // RHS and Jacobian
   arrayView1d< real64 > const m_localRhs;
-  CRSMatrixView< real64, globalIndex const >  m_localMatrix;
+  AssemblyMatrixView m_localMatrix;
 
   bool const m_detectCrossflow;
   integer & m_numCrossFlowPerforations;
@@ -313,7 +314,7 @@ public:
                    bool const & detectCrossflow,
                    integer & numCrossFlowPerforations,
                    arrayView1d< real64 > const & localRhs,
-                   CRSMatrixView< real64, globalIndex const > const & localMatrix
+                   AssemblyMatrixView const & localMatrix
                    )
   {
     isothermalCompositionalMultiphaseBaseKernels::internal::kernelLaunchSelectorCompSwitch( numComps, [&]( auto NC )
@@ -383,7 +384,7 @@ public:
                                                    PerforationData const * const perforationData,
                                                    MultiFluidBase const & fluid,
                                                    arrayView1d< real64 > const & localRhs,
-                                                   CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                                   AssemblyMatrixView const & localMatrix,
                                                    BitFlags< isothermalCompositionalMultiphaseBaseKernels::KernelFlags > kernelFlags )
     :
     m_dt( dt ),
@@ -535,7 +536,7 @@ protected:
 
 // RHS and Jacobian
   arrayView1d< real64 > const m_localRhs;
-  CRSMatrixView< real64, globalIndex const >  m_localMatrix;
+  AssemblyMatrixView m_localMatrix;
 
   integer const m_useTotalMassEquation;
 };
@@ -570,7 +571,7 @@ public:
                    PerforationData const * const perforationData,
                    MultiFluidBase const & fluid,
                    arrayView1d< real64 > const & localRhs,
-                   CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                   AssemblyMatrixView const & localMatrix,
                    BitFlags< isothermalCompositionalMultiphaseBaseKernels::KernelFlags > kernelFlags )
   {
     isothermalCompositionalMultiphaseBaseKernels::internal::kernelLaunchSelectorCompSwitch( numComps, [&]( auto NC )
@@ -648,7 +649,7 @@ public:
                                             PerforationData const * const perforationData,
                                             MultiFluidBase const & fluid,
                                             arrayView1d< real64 > const & localRhs,
-                                            CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                            AssemblyMatrixView const & localMatrix,
                                             bool const & detectCrossflow,
                                             integer & numCrossFlowPerforations,
                                             BitFlags< isothermalCompositionalMultiphaseBaseKernels::KernelFlags > kernelFlags )
@@ -820,7 +821,7 @@ public:
                    bool const & detectCrossflow,
                    integer & numCrossFlowPerforations,
                    arrayView1d< real64 > const & localRhs,
-                   CRSMatrixView< real64, globalIndex const > const & localMatrix
+                   AssemblyMatrixView const & localMatrix
                    )
   {
     isothermalCompositionalMultiphaseBaseKernels::internal::kernelLaunchSelectorCompSwitch( numComps, [&]( auto NC )
@@ -898,7 +899,7 @@ public:
                                                 PerforationData const * const perforationData,
                                                 MultiFluidBase const & fluid,
                                                 arrayView1d< real64 > const & localRhs,
-                                                CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                                AssemblyMatrixView const & localMatrix,
                                                 BitFlags< isothermalCompositionalMultiphaseBaseKernels::KernelFlags > kernelFlags )
     : Base( dt,
             rankOffset,
@@ -1048,7 +1049,7 @@ public:
                    MultiFluidBase const & fluid,
                    BitFlags< isothermalCompositionalMultiphaseBaseKernels::KernelFlags > kernelFlags,
                    arrayView1d< real64 > const & localRhs,
-                   CRSMatrixView< real64, globalIndex const > const & localMatrix
+                   AssemblyMatrixView const & localMatrix
                    )
   {
     isothermalCompositionalMultiphaseBaseKernels::internal::kernelLaunchSelectorCompSwitch( numComps, [&]( auto NC )

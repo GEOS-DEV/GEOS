@@ -19,6 +19,8 @@
  */
 #define GEOS_DISPATCH_VEM
 #include "SolidMechanicsLagrangeContact.hpp"
+#include "common/AssemblyMatrixView.hpp"
+#include "linearAlgebra/AssemblyMatrix.hpp"
 
 #include "common/TimingMacros.hpp"
 #include "constitutive/solid/SolidFields.hpp"
@@ -219,7 +221,7 @@ void SolidMechanicsLagrangeContact::initializePreSubGroups()
 
 void SolidMechanicsLagrangeContact::setSparsityPattern( DomainPartition & domain,
                                                         DofManager & dofManager,
-                                                        CRSMatrix< real64, globalIndex > & localMatrix,
+                                                        AssemblyMatrix & localMatrix,
                                                         SparsityPattern< globalIndex > & pattern )
 {
   // avoid calling SolidMechanicsLagrangianFEM::setSparsityPattern
@@ -632,7 +634,7 @@ void SolidMechanicsLagrangeContact::assembleSystem( real64 const time,
                                                     real64 const dt,
                                                     DomainPartition & domain,
                                                     DofManager const & dofManager,
-                                                    CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                                    AssemblyMatrixView const & localMatrix,
                                                     arrayView1d< real64 > const & localRhs )
 {
   GEOS_MARK_FUNCTION;
@@ -662,7 +664,7 @@ void SolidMechanicsLagrangeContact::assembleSystem( real64 const time,
 
 void SolidMechanicsLagrangeContact::assembleContact( DomainPartition & domain,
                                                      DofManager const & dofManager,
-                                                     CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                                     AssemblyMatrixView const & localMatrix,
                                                      arrayView1d< real64 > const & localRhs )
 {
   forDiscretizationOnMeshTargets( domain.getMeshBodies(), [&] ( string const &,
@@ -682,7 +684,7 @@ void SolidMechanicsLagrangeContact::
   assembleForceResidualPressureContribution( MeshLevel const & mesh,
                                              string_array const & regionNames,
                                              DofManager const & dofManager,
-                                             CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                             AssemblyMatrixView const & localMatrix,
                                              arrayView1d< real64 > const & localRhs )
 {
   GEOS_MARK_FUNCTION;
@@ -1330,7 +1332,7 @@ void SolidMechanicsLagrangeContact::
   assembleForceResidualDerivativeWrtTraction( MeshLevel const & mesh,
                                               string_array const & regionNames,
                                               DofManager const & dofManager,
-                                              CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                              AssemblyMatrixView const & localMatrix,
                                               arrayView1d< real64 > const & localRhs )
 {
   GEOS_MARK_FUNCTION;
@@ -1444,7 +1446,7 @@ void SolidMechanicsLagrangeContact::
   assembleTractionResidualDerivativeWrtDisplacementAndTraction( MeshLevel const & mesh,
                                                                 string_array const & regionNames,
                                                                 DofManager const & dofManager,
-                                                                CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                                                AssemblyMatrixView const & localMatrix,
                                                                 arrayView1d< real64 > const & localRhs )
 {
   GEOS_MARK_FUNCTION;
@@ -1711,7 +1713,7 @@ void SolidMechanicsLagrangeContact::
 void SolidMechanicsLagrangeContact::assembleStabilization( MeshLevel const & mesh,
                                                            NumericalMethodsManager const & numericalMethodManager,
                                                            DofManager const & dofManager,
-                                                           CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                                           AssemblyMatrixView const & localMatrix,
                                                            arrayView1d< real64 > const & localRhs )
 {
   GEOS_MARK_FUNCTION;

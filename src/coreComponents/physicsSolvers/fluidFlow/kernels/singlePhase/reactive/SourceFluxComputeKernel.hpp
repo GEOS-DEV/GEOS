@@ -27,6 +27,7 @@
 #include "constitutive/fluid/singlefluid/SingleFluidBase.hpp"
 #include "constitutive/fluid/singlefluid/SingleFluidUtils.hpp"
 #include "codingUtilities/Utilities.hpp"
+#include "common/AssemblyMatrixView.hpp"
 
 #include "physicsSolvers/fluidFlow/kernels/singlePhase/reactive/KernelLaunchSelectors.hpp"
 
@@ -65,7 +66,7 @@ public:
                            arrayView1d< real64 const > const rhsContributionArrayView,
                            real64 const sizeScalingFactor,
                            constitutive::reactivefluid::ReactiveSinglePhaseFluid< BASE_FLUID_TYPE > const & fluid,
-                           CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                           AssemblyMatrixView const & localMatrix,
                            arrayView1d< real64 > const & localRhs,
                            RAJA::ReduceSum< parallelDeviceReduce, real64 > massProd )
     :
@@ -253,7 +254,7 @@ protected:
   arrayView3d< real64 const, constitutive::singlefluid::USD_FLUID_DER > const m_dDensity;
 
   /// View on the local CRS matrix
-  CRSMatrixView< real64, globalIndex const > const m_localMatrix;
+  AssemblyMatrixView const m_localMatrix;
   /// View on the local RHS
   arrayView1d< real64 > const m_localRhs;
 
@@ -293,7 +294,7 @@ public:
                    arrayView1d< real64 const > const rhsContributionArrayView,
                    real64 const sizeScalingFactor,
                    constitutive::reactivefluid::ReactiveSinglePhaseFluid< BASE_FLUID_TYPE > const & fluid,
-                   CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                   AssemblyMatrixView const & localMatrix,
                    arrayView1d< real64 > const & localRhs,
                    RAJA::ReduceSum< parallelDeviceReduce, real64 > massProd )
   {

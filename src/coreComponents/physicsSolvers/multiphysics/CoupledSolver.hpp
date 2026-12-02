@@ -21,6 +21,7 @@
 #ifndef GEOS_PHYSICSSOLVERS_MULTIPHYSICS_COUPLEDSOLVER_HPP_
 #define GEOS_PHYSICSSOLVERS_MULTIPHYSICS_COUPLEDSOLVER_HPP_
 
+#include "common/AssemblyMatrixView.hpp"
 #include "physicsSolvers/PhysicsSolverBase.hpp"
 #include "physicsSolvers/LogLevelsInfo.hpp"
 
@@ -63,8 +64,8 @@ public:
   /// deleted copy constructor
   CoupledSolver( CoupledSolver const & ) = delete;
 
-  /// default move constructor
-  CoupledSolver( CoupledSolver && ) = default;
+  /// deleted move constructor
+  CoupledSolver( CoupledSolver && ) = delete;
 
   /// deleted assignment operator
   CoupledSolver & operator=( CoupledSolver const & ) = delete;
@@ -152,7 +153,7 @@ public:
                          real64 const dt,
                          DomainPartition const & domain,
                          DofManager const & dofManager,
-                         CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                         AssemblyMatrixView const & localMatrix,
                          arrayView1d< real64 > const & localRhs )
   { GEOS_UNUSED_VAR( time_n, dt, domain, dofManager, localMatrix, localRhs ); }
 
@@ -162,6 +163,17 @@ public:
    * These functions provide the primary interface that is required for derived classes
    */
   /**@{*/
+
+  /// A coupled matrix is device-safe only if every sub-solver's writers are.
+  bool supportsNativeDeviceAssembly() const override
+  {
+    bool supported = true;
+    forEachArgInTuple( m_solvers, [&]( auto & solver, auto )
+    {
+      supported = supported && solver->supportsNativeDeviceAssembly();
+    } );
+    return supported;
+  }
 
   void
   setupDofs( DomainPartition const & domain,
@@ -203,7 +215,7 @@ public:
                   real64 const dt,
                   DomainPartition & domain,
                   DofManager const & dofManager,
-                  CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                  AssemblyMatrixView const & localMatrix,
                   arrayView1d< real64 > const & localRhs ) override
   {
     /// Fully-coupled assembly.
@@ -301,7 +313,7 @@ public:
   virtual void
   setupSystem( DomainPartition & domain,
                DofManager & dofManager,
-               CRSMatrix< real64, globalIndex > & localMatrix,
+               AssemblyMatrix & localMatrix,
                ParallelVector & rhs,
                ParallelVector & solution,
                bool const setSparsity = true ) override
@@ -355,7 +367,7 @@ public:
                            real64 const dt,
                            DomainPartition & domain,
                            DofManager const & dofManager,
-                           CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                           AssemblyMatrixView const & localMatrix,
                            arrayView1d< real64 > const & localRhs ) override
   {
     forEachArgInTuple( m_solvers, [&]( auto & solver, auto )
@@ -724,8 +736,9 @@ protected:
         // loop over all the single-physics solvers
         forEachArgInTuple( m_solvers, [&]( auto & solver, auto )
         {
+          AssemblyMatrix & localMatrix = solver->getLocalMatrix();
 
-          solver->getLocalMatrix().toViewConstSizes().zero();
+          localMatrix.zero();
           solver->getSystemRhs().zero();
           arrayView1d< real64 > const localRhs = solver->getSystemRhs().open();
 
@@ -734,15 +747,16 @@ protected:
                                   dt,
                                   domain,
                                   solver->getDofManager(),
-                                  solver->getLocalMatrix().toViewConstSizes(),
+                                  localMatrix.toViewConstSizes(),
                                   localRhs );
           solver->applyBoundaryConditions( time_n,
                                            dt,
                                            domain,
                                            solver->getDofManager(),
-                                           solver->getLocalMatrix().toViewConstSizes(),
+                                           localMatrix.toViewConstSizes(),
                                            localRhs );
           solver->getSystemRhs().close();
+          localMatrix.closeNativeAssembly();
 
           // once this is done, we recompute the single-physics residual
           real64 const singlePhysicsNorm =

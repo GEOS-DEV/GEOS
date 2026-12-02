@@ -24,6 +24,7 @@
 #include "mesh/ElementRegionManager.hpp"
 #include "finiteVolume/SurfaceElementStencil.hpp"
 #include "constitutive/fluid/singlefluid/SingleFluidLayouts.hpp"
+#include "common/AssemblyMatrixView.hpp"
 
 namespace geos
 {
@@ -82,7 +83,7 @@ struct FaceElementFluxKernel
           ElementViewConst< arrayView4d< real64 const > > const & dPerm_dDispJump,
           ElementViewConst< arrayView3d< real64 const > > const & permeabilityMultiplier,
           R1Tensor const & gravityVector,
-          CRSMatrixView< real64, globalIndex const > const & localMatrix,
+          AssemblyMatrixView const & localMatrix,
           arrayView1d< real64 > const & localRhs );
 
 

@@ -809,7 +809,8 @@ void PetscMatrix::separateComponentFilter( PetscMatrix & dst,
     GEOS_LAI_CHECK_ERROR( MatRestoreRow( m_mat, row, &numEntries, &cols, &vals ) );
   }
 
-  dst.create( tempMatView.toViewConst(), numLocalCols(), MPI_COMM_GEOS );
+  // tempMat is not reused; consume it so the local CRS is released after the copy.
+  dst.create( std::move( tempMat ), numLocalCols(), MPI_COMM_GEOS );
   dst.setDofManager( dofManager() );
 }
 

@@ -20,6 +20,7 @@
 #define GEOS_LINEARALGEBRA_MULTISCALE_MSRSBLEVELBUILDERCOUPLED_HPP
 
 #include "MsrsbLevelBuilder.hpp"
+#include "linearAlgebra/AssemblyMatrix.hpp"
 #include "linearAlgebra/solvers/BlockPreconditioner.hpp"
 
 namespace geos
@@ -109,8 +110,12 @@ private:
   /// Sub-problem prolongators in extracted (local) form
   stdVector< CRSMatrix< real64, globalIndex > > m_prolongationBlocks;
 
-  /// Temporary storage for combined prolongation operator (stored to avoid recreating the structure)
-  CRSMatrix< real64, globalIndex > m_localProlongation;
+  /// Compact old-to-coupled maps for ghost columns in each extracted block
+  stdVector< array1d< globalIndex > > m_prolongationBlockGhostDofKeys;
+  stdVector< array1d< globalIndex > > m_prolongationBlockCoupledGhostDofs;
+
+  /// Combined prolongation assembly view (stored to avoid recreating the structure)
+  AssemblyMatrixT< Matrix > m_localProlongation;
 };
 
 } // namespace multiscale

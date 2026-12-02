@@ -31,6 +31,7 @@
 #include "physicsSolvers/fluidFlow/CompositionalMultiphaseBaseFields.hpp"
 #include "physicsSolvers/fluidFlow/CompositionalMultiphaseUtilities.hpp"
 #include "physicsSolvers/fluidFlow/kernels/compositional/KernelLaunchSelectors.hpp"
+#include "common/AssemblyMatrixView.hpp"
 
 namespace geos
 {
@@ -79,7 +80,7 @@ public:
                                   ElementSubRegionBase const & subRegion,
                                   constitutive::MultiFluidBase const & fluid,
                                   constitutive::CoupledSolidBase const & solid,
-                                  CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                  AssemblyMatrixView const & localMatrix,
                                   arrayView1d< real64 > const & localRhs,
                                   BitFlags< KernelFlags > const KernelFlags )
     : m_numPhases( numPhases ),
@@ -349,7 +350,7 @@ protected:
   arrayView2d< real64 const, compflow::USD_COMP > m_compAmount_n;
 
   /// View on the local CRS matrix
-  CRSMatrixView< real64, globalIndex const > const m_localMatrix;
+  AssemblyMatrixView const m_localMatrix;
   /// View on the local RHS
   arrayView1d< real64 > const m_localRhs;
 
@@ -386,7 +387,7 @@ public:
                    ElementSubRegionBase const & subRegion,
                    constitutive::MultiFluidBase const & fluid,
                    constitutive::CoupledSolidBase const & solid,
-                   CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                   AssemblyMatrixView const & localMatrix,
                    arrayView1d< real64 > const & localRhs )
   {
     internal::kernelLaunchSelectorCompSwitch( numComps, [&] ( auto NC )

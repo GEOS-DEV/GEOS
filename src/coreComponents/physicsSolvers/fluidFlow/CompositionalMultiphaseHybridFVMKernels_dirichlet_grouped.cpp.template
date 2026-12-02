@@ -29,6 +29,7 @@
 #include "finiteVolume/mimeticInnerProducts/TPFAInnerProduct.hpp"
 #include "finiteVolume/mimeticInnerProducts/QuasiTPFAInnerProduct.hpp"
 #include "finiteVolume/mimeticInnerProducts/BdVLMInnerProduct.hpp"
+#include "common/AssemblyMatrixView.hpp"
 
 namespace geos
 {
@@ -65,7 +66,7 @@ template void DirichletFluxKernel::launch< @NFACES@, NC, NP, IP >( \
   DirichletFluxKernel::CompFlowAccessors const & compFlowAccessors, \
   DirichletFluxKernel::MultiFluidAccessors const & multiFluidAccessors, \
   DirichletFluxKernel::ElementViewConst< arrayView1d< globalIndex const > > const & elemDofNumber, \
-  CRSMatrixView< real64, globalIndex const > const & localMatrix, \
+  AssemblyMatrixView const & localMatrix, \
   arrayView1d< real64 > const & localRhs );
 
 #define GEOS_INSTANTIATE_DIRICHLET_KERNELS( NC ) \

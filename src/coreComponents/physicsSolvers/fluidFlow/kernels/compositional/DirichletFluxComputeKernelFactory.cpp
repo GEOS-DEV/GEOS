@@ -19,6 +19,7 @@
 
 #include "DirichletFluxComputeKernel.hpp"
 #include "ThermalDirichletFluxComputeKernel.hpp"
+#include "common/AssemblyMatrixView.hpp"
 
 #include "constitutive/fluid/multifluid/MultiFluidSelector.hpp"
 #include "finiteVolume/BoundaryStencil.hpp"
@@ -42,7 +43,7 @@ DirichletFluxComputeKernelFactory< POLICY >::createAndLaunch( integer const numC
                                                               BoundaryStencilWrapper const & stencilWrapper,
                                                               constitutive::MultiFluidBase & fluidBase,
                                                               real64 const dt,
-                                                              CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                                              AssemblyMatrixView const & localMatrix,
                                                               arrayView1d< real64 > const & localRhs )
 {
   constitutive::constitutiveComponentUpdatePassThru( fluidBase, numComps, [&]( auto & fluid, auto NC )
@@ -88,7 +89,7 @@ createAndLaunch( integer const numComps,
                  STENCILWRAPPER const & stencilWrapper,
                  constitutive::MultiFluidBase & fluidBase,
                  real64 const dt,
-                 CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                 AssemblyMatrixView const & localMatrix,
                  arrayView1d< real64 > const & localRhs )
 {
   constitutive::constitutiveComponentUpdatePassThru< true >( fluidBase, numComps, [&]( auto & fluid, auto NC )

@@ -20,6 +20,7 @@
 #ifndef GEOS_PHYSICSSOLVERS_FLUIDFLOW_SINGLEPHASE_MIXEDMFDKERNELS_HPP
 #define GEOS_PHYSICSSOLVERS_FLUIDFLOW_SINGLEPHASE_MIXEDMFDKERNELS_HPP
 
+#include "common/AssemblyMatrixView.hpp"
 #include "common/DataTypes.hpp"
 #include "constitutive/fluid/singlefluid/SingleFluidBase.hpp"
 #include "constitutive/fluid/singlefluid/SingleFluidFields.hpp"
@@ -77,7 +78,7 @@ public:
                               constitutive::PermeabilityBase const & permeability,
                               SortedArrayView< localIndex const > const & regionFilter,
                               real64 const & dt,
-                              CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                              AssemblyMatrixView const & localMatrix,
                               arrayView1d< real64 > const & localRhs )
     :
     m_rankOffset( rankOffset ),
@@ -428,7 +429,7 @@ protected:
   SortedArrayView< localIndex const > const m_regionFilter;
 
   /// View on the local CRS matrix and RHS
-  CRSMatrixView< real64, globalIndex const > const m_localMatrix;
+  AssemblyMatrixView const m_localMatrix;
   arrayView1d< real64 > const m_localRhs;
 
 };
@@ -454,7 +455,7 @@ public:
                    constitutive::PermeabilityBase const & permeability,
                    SortedArrayView< localIndex const > const & regionFilter,
                    real64 const & dt,
-                   CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                   AssemblyMatrixView const & localMatrix,
                    arrayView1d< real64 > const & localRhs )
   {
     mixedMimeticInnerProductDispatch( mimeticInnerProductBase,
@@ -535,7 +536,7 @@ public:
                            PermeabilityAccessors const & permAccessors,
                            SortedArrayView< localIndex const > const & regionFilter,
                            real64 const & dt,
-                           CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                           AssemblyMatrixView const & localMatrix,
                            arrayView1d< real64 > const & localRhs )
     :
     m_rankOffset( rankOffset ),
@@ -762,7 +763,7 @@ protected:
   ElementViewConst< arrayView3d< real64 const > > const m_elemPerm;
 
   /// system views
-  CRSMatrixView< real64, globalIndex const > const m_localMatrix;
+  AssemblyMatrixView const m_localMatrix;
   arrayView1d< real64 > const m_localRhs;
 
 };
@@ -786,7 +787,7 @@ public:
                    ElementRegionManager const & elemManager,
                    SortedArrayView< localIndex const > const & regionFilter,
                    real64 const & dt,
-                   CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                   AssemblyMatrixView const & localMatrix,
                    arrayView1d< real64 > const & localRhs )
   {
     TpfaCondensedFluxKernel::DofNumberAccessor elemDofNumber =

@@ -18,6 +18,7 @@
  */
 
 #include "WellControls.hpp"
+#include "common/AssemblyMatrixView.hpp"
 
 #include "physicsSolvers/fluidFlow/wells/WellInjectionConstraint.hpp"
 #include "physicsSolvers/fluidFlow/wells/WellProductionConstraint.hpp"
@@ -277,7 +278,7 @@ void shutDownWell( WellElementSubRegion & subRegion,
                    DofManager const & dofManager,
                    string const & wellElementDofName,
                    integer const numDofPerWellElement,
-                   CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                   AssemblyMatrixView const & localMatrix,
                    arrayView1d< real64 > const & localRhs,
                    bool const shutClosedElementsOnly )
 {
@@ -318,7 +319,7 @@ void shutDownWell( WellElementSubRegion & subRegion,
 
 void WellControls::shutClosedSegments( WellElementSubRegion & subRegion,
                                        DofManager const & dofManager,
-                                       CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                       AssemblyMatrixView const & localMatrix,
                                        arrayView1d< real64 > const & localRhs )
 {
   shutDownWell( subRegion,
@@ -332,7 +333,7 @@ void WellControls::shutClosedSegments( WellElementSubRegion & subRegion,
 
 void WellControls::shutEntireWell( WellElementSubRegion & subRegion,
                                    DofManager const & dofManager,
-                                   CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                   AssemblyMatrixView const & localMatrix,
                                    arrayView1d< real64 > const & localRhs )
 {
   shutDownWell( subRegion,
@@ -1218,7 +1219,7 @@ WellControls::assembleSystem( real64 const & time_n,
                               ElementRegionManager & elemManager,
                               WellElementSubRegion & subRegion,
                               DofManager const & dofManager,
-                              CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                              AssemblyMatrixView const & localMatrix,
                               arrayView1d< real64 > const & localRhs )
 {
   GEOS_UNUSED_VAR( cycleNumber );

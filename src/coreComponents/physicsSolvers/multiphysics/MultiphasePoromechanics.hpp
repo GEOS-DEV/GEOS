@@ -20,9 +20,12 @@
 #ifndef GEOS_PHYSICSSOLVERS_MULTIPHYSICS_MULTIPHASEPOROMECHANICS_HPP_
 #define GEOS_PHYSICSSOLVERS_MULTIPHYSICS_MULTIPHASEPOROMECHANICS_HPP_
 
+#include "common/AssemblyMatrixView.hpp"
 #include "physicsSolvers/multiphysics/PoromechanicsSolver.hpp"
 #include "physicsSolvers/fluidFlow/CompositionalMultiphaseBase.hpp"
 #include "physicsSolvers/multiphysics/CompositionalMultiphaseReservoirAndWells.hpp"
+
+#include <typeinfo>
 
 namespace geos
 {
@@ -33,6 +36,7 @@ class MultiphasePoromechanics : public PoromechanicsSolver< FLOW_SOLVER, MECHANI
 public:
 
   using Base = PoromechanicsSolver< FLOW_SOLVER, MECHANICS_SOLVER >;
+
   using Base::m_solvers;
   using Base::m_dofManager;
   using Base::m_localMatrix;
@@ -42,6 +46,22 @@ public:
   using Base::m_stabilizationRegionNames;
   using Base::m_stabilizationMultiplier;
   using Base::updateBulkDensity;
+
+  /// Builds the pattern from the DofManager couplings, on the device. Only this exact class opts in:
+  /// a derived solver may add entries of its own.
+  virtual bool setSparsityPatternOnDevice( DomainPartition & domain,
+                                           DofManager & dofManager,
+                                           AssemblyMatrix & GEOS_UNUSED_PARAM( localMatrix ),
+                                           DeviceSparsityPattern & pattern,
+                                           typename Base::ExtraSparsityEntries const & extra = {} ) override
+  {
+    if( typeid( *this ) != typeid( MultiphasePoromechanics< FLOW_SOLVER, MECHANICS_SOLVER > ) )
+    {
+      return false;
+    }
+    typename Base::ExtraSparsityEntries const all = this->deviceSparsityExtras( domain, dofManager, extra );
+    return dofManager.setSparsityPatternDevice( pattern, all.count, all.fill );
+  }
 
   /**
    * @brief main constructor for MultiphasePoromechanics Objects
@@ -86,7 +106,7 @@ public:
                                real64 const dt,
                                DomainPartition & domain,
                                DofManager const & dofManager,
-                               CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                               AssemblyMatrixView const & localMatrix,
                                arrayView1d< real64 > const & localRhs ) override
   { Base::assembleSystem( time, dt, domain, dofManager, localMatrix, localRhs ); }
 
@@ -94,7 +114,7 @@ public:
                                           real64 const dt,
                                           DomainPartition & domain,
                                           DofManager const & dofManager,
-                                          CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                          AssemblyMatrixView const & localMatrix,
                                           arrayView1d< real64 > const & localRhs ) override;
 
   /**@}*/

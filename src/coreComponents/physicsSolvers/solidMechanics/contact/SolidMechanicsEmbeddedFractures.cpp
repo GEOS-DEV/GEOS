@@ -18,6 +18,8 @@
  */
 
 #include "SolidMechanicsEmbeddedFractures.hpp"
+#include "common/AssemblyMatrixView.hpp"
+#include "linearAlgebra/AssemblyMatrix.hpp"
 
 #include "common/TimingMacros.hpp"
 #include "common/GEOS_RAJA_Interface.hpp"
@@ -234,7 +236,7 @@ void SolidMechanicsEmbeddedFractures::setupDofs( DomainPartition const & domain,
 
 void SolidMechanicsEmbeddedFractures::setSparsityPattern( DomainPartition & domain,
                                                           DofManager & dofManager,
-                                                          CRSMatrix< real64, globalIndex > & localMatrix,
+                                                          AssemblyMatrix & localMatrix,
                                                           SparsityPattern< globalIndex > & pattern )
 {
   if( m_useStaticCondensation )
@@ -275,7 +277,7 @@ void SolidMechanicsEmbeddedFractures::assembleSystem( real64 const time,
                                                       real64 const dt,
                                                       DomainPartition & domain,
                                                       DofManager const & dofManager,
-                                                      CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                                      AssemblyMatrixView const & localMatrix,
                                                       arrayView1d< real64 > const & localRhs )
 {
   GEOS_MARK_FUNCTION;

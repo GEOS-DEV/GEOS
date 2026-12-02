@@ -20,6 +20,7 @@
 #ifndef GEOS_PHYSICSSOLVERS_SOLIDMECHANICS_KERNELS_IMPLCITSMALLSTRAINQUASISTATIC_IMPL_HPP_
 #define GEOS_PHYSICSSOLVERS_SOLIDMECHANICS_KERNELS_IMPLCITSMALLSTRAINQUASISTATIC_IMPL_HPP_
 
+#include "common/AssemblyMatrixView.hpp"
 #include "ImplicitSmallStrainQuasiStatic.hpp"
 
 namespace geos
@@ -42,7 +43,7 @@ ImplicitSmallStrainQuasiStatic( NodeManager const & nodeManager,
                                 CONSTITUTIVE_TYPE & inputConstitutiveType,
                                 arrayView1d< globalIndex const > const inputDofNumber,
                                 globalIndex const rankOffset,
-                                CRSMatrixView< real64, globalIndex const > const inputMatrix,
+                                AssemblyMatrixView const inputMatrix,
                                 arrayView1d< real64 > const inputRhs,
                                 real64 const inputDt,
                                 real64 const (&inputGravityVector)[3] ):

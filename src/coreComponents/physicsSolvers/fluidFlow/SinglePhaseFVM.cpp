@@ -18,6 +18,8 @@
  */
 
 #include "SinglePhaseFVM.hpp"
+#include "linearAlgebra/AssemblyMatrix.hpp"
+#include "common/AssemblyMatrixView.hpp"
 
 #include "common/TimingMacros.hpp"
 #include "constitutive/permeability/PermeabilityFields.hpp"
@@ -118,7 +120,7 @@ void SinglePhaseFVM< BASE >::setupDofs( DomainPartition const & domain,
 template< typename BASE >
 void SinglePhaseFVM< BASE >::setupSystem( DomainPartition & domain,
                                           DofManager & dofManager,
-                                          CRSMatrix< real64, globalIndex > & localMatrix,
+                                          AssemblyMatrix & localMatrix,
                                           ParallelVector & rhs,
                                           ParallelVector & solution,
                                           bool const setSparsity )
@@ -353,7 +355,7 @@ template<>
 void SinglePhaseFVM<>::assembleFluxTerms( real64 const dt,
                                           DomainPartition const & domain,
                                           DofManager const & dofManager,
-                                          CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                          AssemblyMatrixView const & localMatrix,
                                           arrayView1d< real64 > const & localRhs )
 {
   GEOS_MARK_FUNCTION;
@@ -409,7 +411,7 @@ template< >
 void SinglePhaseFVM< SinglePhaseBase >::assembleStabilizedFluxTerms( real64 const dt,
                                                                      DomainPartition const & domain,
                                                                      DofManager const & dofManager,
-                                                                     CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                                                     AssemblyMatrixView const & localMatrix,
                                                                      arrayView1d< real64 > const & localRhs )
 {
   GEOS_MARK_FUNCTION;
@@ -449,7 +451,7 @@ template<>
 void SinglePhaseFVM< SinglePhaseProppantBase >::assembleFluxTerms( real64 const dt,
                                                                    DomainPartition const & domain,
                                                                    DofManager const & dofManager,
-                                                                   CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                                                   AssemblyMatrixView const & localMatrix,
                                                                    arrayView1d< real64 > const & localRhs )
 {
   GEOS_MARK_FUNCTION;
@@ -503,7 +505,7 @@ template< >
 void SinglePhaseFVM< SinglePhaseProppantBase >::assembleStabilizedFluxTerms( real64 const dt,
                                                                              DomainPartition const & domain,
                                                                              DofManager const & dofManager,
-                                                                             CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                                                             AssemblyMatrixView const & localMatrix,
                                                                              arrayView1d< real64 > const & localRhs )
 {
   GEOS_UNUSED_VAR( dt, domain, dofManager, localMatrix, localRhs );
@@ -515,7 +517,7 @@ void SinglePhaseFVM< BASE >::assembleEDFMFluxTerms( real64 const GEOS_UNUSED_PAR
                                                     real64 const dt,
                                                     DomainPartition const & domain,
                                                     DofManager const & dofManager,
-                                                    CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                                    AssemblyMatrixView const & localMatrix,
                                                     arrayView1d< real64 > const & localRhs,
                                                     string const & jumpDofKey )
 {
@@ -603,7 +605,7 @@ void SinglePhaseFVM< BASE >::assembleHydrofracFluxTerms( real64 const GEOS_UNUSE
                                                          real64 const dt,
                                                          DomainPartition const & domain,
                                                          DofManager const & dofManager,
-                                                         CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                                         AssemblyMatrixView const & localMatrix,
                                                          arrayView1d< real64 > const & localRhs,
                                                          CRSMatrixView< real64, localIndex const > const & dR_dAper,
                                                          stdMap< string, localIndex > const * const dR_dAperOffsets )
@@ -710,7 +712,7 @@ SinglePhaseFVM< BASE >::applyBoundaryConditions( real64 const time_n,
                                                  real64 const dt,
                                                  DomainPartition & domain,
                                                  DofManager const & dofManager,
-                                                 CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                                 AssemblyMatrixView const & localMatrix,
                                                  arrayView1d< real64 > const & localRhs )
 {
   GEOS_MARK_FUNCTION;
@@ -741,7 +743,7 @@ void SinglePhaseFVM< BASE >::applyFaceDirichletBC( real64 const time_n,
                                                    real64 const dt,
                                                    DofManager const & dofManager,
                                                    DomainPartition & domain,
-                                                   CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                                   AssemblyMatrixView const & localMatrix,
                                                    arrayView1d< real64 > const & localRhs )
 {
   GEOS_MARK_FUNCTION;
@@ -944,7 +946,7 @@ void SinglePhaseFVM< SinglePhaseProppantBase >::applyAquiferBC( real64 const GEO
                                                                 real64 const GEOS_UNUSED_PARAM( dt ),
                                                                 DomainPartition & GEOS_UNUSED_PARAM( domain ),
                                                                 DofManager const & GEOS_UNUSED_PARAM( dofManager ),
-                                                                CRSMatrixView< real64, globalIndex const > const & GEOS_UNUSED_PARAM( localMatrix ),
+                                                                AssemblyMatrixView const & GEOS_UNUSED_PARAM( localMatrix ),
                                                                 arrayView1d< real64 > const & GEOS_UNUSED_PARAM( localRhs ) ) const
 {
   // Aquifer does not make sense for proppant flow in fractures
@@ -955,7 +957,7 @@ void SinglePhaseFVM<>::applyAquiferBC( real64 const time,
                                        real64 const dt,
                                        DomainPartition & domain,
                                        DofManager const & dofManager,
-                                       CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                       AssemblyMatrixView const & localMatrix,
                                        arrayView1d< real64 > const & localRhs ) const
 {
   GEOS_MARK_FUNCTION;

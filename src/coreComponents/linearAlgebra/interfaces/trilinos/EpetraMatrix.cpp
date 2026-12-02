@@ -649,7 +649,8 @@ void EpetraMatrix::separateComponentFilter( EpetraMatrix & dst,
     }
   } );
 
-  dst.create( tempMat.toViewConst(), numLocalCols(), MPI_COMM_GEOS );
+  // tempMat is not reused; consume it so the local CRS is released after the copy.
+  dst.create( std::move( tempMat ), numLocalCols(), MPI_COMM_GEOS );
   dst.setDofManager( dofManager() );
 }
 

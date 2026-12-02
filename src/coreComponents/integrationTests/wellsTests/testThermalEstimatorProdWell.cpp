@@ -369,7 +369,7 @@ void testWellEstimatorNumericalJacobian( CompositionalMultiphaseReservoirAndWell
   localIndex const NC = flowSolver.numFluidComponents();
 
   //ßCRSMatrix< real64, globalIndex > const & jacobian = wellSolver.getLocalMatrix();
-  CRSMatrix< real64, globalIndex > const & jacobian = solver.getLocalMatrix();
+  AssemblyMatrix & jacobian = solver.getLocalMatrix();
   array1d< real64 > residual( jacobian.numRows() );
   //DofManager const & dofManager = wellSolver.getDofManager();
   DofManager const & dofManager = solver.getDofManager();
@@ -387,8 +387,9 @@ void testWellEstimatorNumericalJacobian( CompositionalMultiphaseReservoirAndWell
   array1d< real64 > residualOrig( residual );
 
   // create the numerical jacobian
-  jacobian.move( hostMemorySpace );
-  CRSMatrix< real64, globalIndex > jacobianFD( jacobian );
+  jacobian.finishAssembly();
+  CRSMatrix< real64, globalIndex > jacobianFD = jacobian.exportCRS();
+  jacobianFD.move( hostMemorySpace );
   jacobianFD.zero();
   ////////////////////////////////////////////////
   // Step 1) Compute the terms in J_RR and J_WR //
@@ -699,8 +700,10 @@ void testWellEstimatorNumericalJacobian( CompositionalMultiphaseReservoirAndWell
   residual.zero();
   jacobian.zero();
   assembleFunction( jacobian.toViewConstSizes(), residual.toView() );
-  printCompareLocalMatrices( jacobian.toViewConst(), jacobianFD.toViewConst(), testName );
-  compareLocalMatrices( jacobian.toViewConst(), jacobianFD.toViewConst(), relTol );
+  jacobian.finishAssembly();
+  CRSMatrix< real64, globalIndex > const jacobianSnapshot = jacobian.exportCRS();
+  printCompareLocalMatrices( jacobianSnapshot.toViewConst(), jacobianFD.toViewConst(), testName );
+  compareLocalMatrices( jacobianSnapshot.toViewConst(), jacobianFD.toViewConst(), relTol );
 }
 
 class CompositionalMultiphaseReservoirSolverTest : public ::testing::Test
@@ -773,7 +776,7 @@ TEST_F( CompositionalMultiphaseReservoirSolverTest, jacobianNumericalCheck_FullS
   DomainPartition & domain = state.getProblemManager().getDomainPartition();
 
   testWellEstimatorNumericalJacobian( *solver, domain, perturb, time, tol, "Check_FullSystem",
-                                      [&] ( CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                      [&] ( AssemblyMatrixView const & localMatrix,
                                             arrayView1d< real64 > const & localRhs )
   {
     solver->assembleSystem( time, dt, domain, solver->getDofManager(), localMatrix, localRhs );
@@ -791,7 +794,7 @@ TEST_F( CompositionalMultiphaseReservoirSolverTest, jacobianNumericalCheck_Syste
   DomainPartition & domain =  state.getProblemManager().getDomainPartition();
 
   testWellEstimatorNumericalJacobian( *solver, domain, perturb, time, tol, "Check_System",
-                                      [&] ( CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                      [&] ( AssemblyMatrixView const & localMatrix,
                                             arrayView1d< real64 > const & localRhs )
   {
 
@@ -844,7 +847,7 @@ TEST_F( CompositionalMultiphaseReservoirSolverTest, jacobianNumericalCheck_Accum
   DomainPartition & domain =  state.getProblemManager().getDomainPartition();
 
   testWellEstimatorNumericalJacobian( *solver, domain, perturb, time, tol, "Check_Accum",
-                                      [&] ( CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                      [&] ( AssemblyMatrixView const & localMatrix,
                                             arrayView1d< real64 > const & localRhs )
   {
 
@@ -875,7 +878,7 @@ TEST_F( CompositionalMultiphaseReservoirSolverTest, jacobianNumericalCheck_Press
   DomainPartition & domain =  state.getProblemManager().getDomainPartition();
 
   testWellEstimatorNumericalJacobian( *solver, domain, perturb, time, tol, "Check_PressureRelation",
-                                      [&] ( CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                      [&] ( AssemblyMatrixView const & localMatrix,
                                             arrayView1d< real64 > const & localRhs )
   {
 
@@ -910,7 +913,7 @@ TEST_F( CompositionalMultiphaseReservoirSolverTest, jacobianNumericalCheck_Flux 
   DomainPartition & domain =  state.getProblemManager().getDomainPartition();
 
   testWellEstimatorNumericalJacobian( *solver, domain, perturb, time, tol, "Check_Flux",
-                                      [&] ( CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                      [&] ( AssemblyMatrixView const & localMatrix,
                                             arrayView1d< real64 > const & localRhs )
   {
 

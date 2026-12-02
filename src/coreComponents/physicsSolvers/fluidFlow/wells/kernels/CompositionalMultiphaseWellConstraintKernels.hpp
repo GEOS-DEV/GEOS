@@ -24,6 +24,7 @@
 #include "common/DataLayouts.hpp"
 #include "constitutive/fluid/multifluid/MultiFluidBase.hpp"
 #include "constitutive/fluid/multifluid/MultiFluidFields.hpp"
+#include "common/AssemblyMatrixView.hpp"
 
 
 #include "physicsSolvers/fluidFlow/wells/WellControls.hpp"
@@ -51,14 +52,12 @@ struct ConstraintHelper
                                           WellElementSubRegion const & subRegion,
                                           string const & wellDofKey,
                                           localIndex const & rankOffset,
-                                          CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                          AssemblyMatrixView const & localMatrix,
                                           arrayView1d< real64 > const & localRhs )
   {
     // subRegion data
     localIndex const iwelemRef = subRegion.getTopWellElementIndex();
     arrayView1d< globalIndex const > const & wellElemDofNumber = subRegion.getReference< array1d< globalIndex > >( wellDofKey );
-    arrayView1d< real64 const > const & pres = subRegion.getField< fields::well::pressure >();
-    arrayView1d< real64 const > const & totalMassDens = subRegion.getField< fields::well::totalMassDensity >();
     arrayView2d< real64 const, constitutive::multifluid::USD_FLUID > const & dTotalMassDens = subRegion.getField< fields::well::dTotalMassDensity >();
     arrayView1d< real64 const > const wellElemGravCoef = subRegion.getField< fields::well::gravityCoefficient >();
 
@@ -85,23 +84,13 @@ struct ConstraintHelper
     // residual
     real64 controlEqn = currentBHP - targetBHP;
 
-    // setup Jacobian terms
-    real64 dControlEqn[NC+2+IS_THERMAL]{};
-
-    // bring everything back to host, capture the scalars by reference
-    forAll< serialPolicy >( 1, [pres,
-                                totalMassDens,
-                                dTotalMassDens,
-                                wellElemGravCoef,
-                                &dControlEqn,
-                                &iwelemRef,
-                                localRhs,
-                                controlEqn,
-                                eqnRowIndex,
-                                dofColIndices,
-                                localMatrix,
-                                &refGravCoef] ( localIndex const )
+    // The fluid separator and the well fields are read through views that LvArray moves to the
+    // device on capture, so the whole constraint row is assembled where the matrix lives.
+    forAll< parallelDevicePolicy<> >( 1, [=] GEOS_HOST_DEVICE ( localIndex const )
     {
+      // setup Jacobian terms
+      real64 dControlEqn[NC+2+IS_THERMAL]{};
+
       real64 const diffGravCoef = refGravCoef - wellElemGravCoef[iwelemRef];
       dControlEqn[COFFSET_WJ::dP] =   1 + dTotalMassDens[iwelemRef][Deriv::dP] * diffGravCoef;
       for( integer ic = 0; ic < NC; ++ic )
@@ -113,11 +102,11 @@ struct ConstraintHelper
         dControlEqn[COFFSET_WJ::dT] =  dTotalMassDens[iwelemRef][Deriv::dT] * diffGravCoef;
       }
       // add solver matrices
-      localRhs[eqnRowIndex] += controlEqn;
-      localMatrix.addToRowBinarySearchUnsorted< serialAtomic >( eqnRowIndex,
-                                                                dofColIndices,
-                                                                dControlEqn,
-                                                                COFFSET_WJ::nDer );
+      RAJA::atomicAdd( parallelDeviceAtomic{}, &localRhs[eqnRowIndex], controlEqn );
+      localMatrix.addToRowBinarySearchUnsorted< parallelDeviceAtomic >( eqnRowIndex,
+                                                                        dofColIndices,
+                                                                        dControlEqn,
+                                                                        COFFSET_WJ::nDer );
     } );
 
 
@@ -131,7 +120,7 @@ struct ConstraintHelper
                                           WellElementSubRegion const & subRegion,
                                           string const & wellDofKey,
                                           localIndex const & rankOffset,
-                                          CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                          AssemblyMatrixView const & localMatrix,
                                           arrayView1d< real64 > const & localRhs )
   {
     // subRegion data
@@ -139,7 +128,6 @@ struct ConstraintHelper
     localIndex const iwelemRef = subRegion.getTopWellElementIndex();
     arrayView1d< globalIndex const > const & wellElemDofNumber = subRegion.getReference< array1d< globalIndex > >( wellDofKey );
     arrayView1d< real64 const > const & connRate = subRegion.getField< fields::well::connectionRate >();
-    arrayView2d< real64 const, compflow::USD_COMP > const & compFrac = subRegion.getField< fields::well::globalCompFraction >();
     arrayView3d< real64 const, compflow::USD_COMP_DC > const & dCompFrac_dCompDens = subRegion.getField< fields::well::dGlobalCompFraction_dGlobalCompDensity >();
 
     // setup row/column indices for constraint equation
@@ -174,27 +162,13 @@ struct ConstraintHelper
     // residual
     real64 controlEqn =  currentPhaseVolRate[ip] - targetPhaseRate;
 
-    // setup Jacobian terms
-    real64 dControlEqn[NC+2+IS_THERMAL]{};
-
-    // bring everything back to host, capture the scalars by reference
-    forAll< serialPolicy >( 1, [&ip,
-                                connRate,
-                                phaseDens,
-                                dPhaseDens,
-                                phaseFrac,
-                                dPhaseFrac,
-                                compFrac,
-                                dCompFrac_dCompDens,
-                                &dControlEqn,
-                                &useSurfaceConditions,
-                                localRhs,
-                                controlEqn,
-                                eqnRowIndex,
-                                dofColIndices,
-                                localMatrix,
-                                &iwelemRef] ( localIndex const )
+    // The fluid separator and the well fields are read through views that LvArray moves to the
+    // device on capture, so the whole constraint row is assembled where the matrix lives.
+    forAll< parallelDevicePolicy<> >( 1, [=] GEOS_HOST_DEVICE ( localIndex const )
     {
+      // setup Jacobian terms
+      real64 dControlEqn[NC+2+IS_THERMAL]{};
+
       // skip the rest of this function if phase ip is absent
       bool const phaseExists = (phaseFrac[iwelemRef][0][ip] > 0);
       if( phaseExists )
@@ -225,11 +199,11 @@ struct ConstraintHelper
         }
         applyChainRuleInPlace( NC, dCompFrac_dCompDens[iwelemRef], &dControlEqn[COFFSET_WJ::dC], work.data() );
         // add solver matrices
-        localRhs[eqnRowIndex] += controlEqn;
-        localMatrix.addToRowBinarySearchUnsorted< serialAtomic >( eqnRowIndex,
-                                                                  dofColIndices,
-                                                                  dControlEqn,
-                                                                  COFFSET_WJ::nDer );
+        RAJA::atomicAdd( parallelDeviceAtomic{}, &localRhs[eqnRowIndex], controlEqn );
+        localMatrix.addToRowBinarySearchUnsorted< parallelDeviceAtomic >( eqnRowIndex,
+                                                                          dofColIndices,
+                                                                          dControlEqn,
+                                                                          COFFSET_WJ::nDer );
       }
     } );
 
@@ -243,7 +217,7 @@ struct ConstraintHelper
                                           WellElementSubRegion const & subRegion,
                                           string const & wellDofKey,
                                           localIndex const & rankOffset,
-                                          CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                          AssemblyMatrixView const & localMatrix,
                                           arrayView1d< real64 > const & localRhs )
   {
     // subRegion data
@@ -251,7 +225,6 @@ struct ConstraintHelper
     localIndex const iwelemRef = subRegion.getTopWellElementIndex();
     arrayView1d< globalIndex const > const & wellElemDofNumber = subRegion.getReference< array1d< globalIndex > >( wellDofKey );
     arrayView1d< real64 const > const & connRate = subRegion.getField< fields::well::connectionRate >();
-    arrayView2d< real64 const, compflow::USD_COMP > const & compFrac = subRegion.getField< fields::well::globalCompFraction >();
     arrayView3d< real64 const, compflow::USD_COMP_DC > const & dCompFrac_dCompDens = subRegion.getField< fields::well::dGlobalCompFraction_dGlobalCompDensity >();
 
     // setup row/column indices for constraint equation
@@ -283,24 +256,13 @@ struct ConstraintHelper
     // residual
     real64 controlEqn =  currentTotalVolRate - targetTotalVolRate;
 
-    // setup Jacobian terms
-    real64 dControlEqn[NC+2+IS_THERMAL]{};
-
-    // bring everything back to host, capture the scalars by reference
-    forAll< serialPolicy >( 1, [connRate,
-                                totalDens,
-                                dTotalDens,
-                                compFrac,
-                                dCompFrac_dCompDens,
-                                &dControlEqn,
-                                &useSurfaceConditions,
-                                localRhs,
-                                controlEqn,
-                                eqnRowIndex,
-                                dofColIndices,
-                                localMatrix,
-                                &iwelemRef] ( localIndex const )
+    // The fluid separator and the well fields are read through views that LvArray moves to the
+    // device on capture, so the whole constraint row is assembled where the matrix lives.
+    forAll< parallelDevicePolicy<> >( 1, [=] GEOS_HOST_DEVICE ( localIndex const )
     {
+      // setup Jacobian terms
+      real64 dControlEqn[NC+2+IS_THERMAL]{};
+
       stackArray1d< real64, NC > work( NC );
 
       real64 const currentTotalRate = connRate[iwelemRef];
@@ -331,11 +293,11 @@ struct ConstraintHelper
       {
         dControlEqn[COFFSET_WJ::dC+ic] = currentTotalRate * dTotalDensInv_dCompDens[ic];
       }
-      localRhs[eqnRowIndex] += controlEqn;
-      localMatrix.addToRowBinarySearchUnsorted< serialAtomic >( eqnRowIndex,
-                                                                dofColIndices,
-                                                                dControlEqn,
-                                                                COFFSET_WJ::nDer );
+      RAJA::atomicAdd( parallelDeviceAtomic{}, &localRhs[eqnRowIndex], controlEqn );
+      localMatrix.addToRowBinarySearchUnsorted< parallelDeviceAtomic >( eqnRowIndex,
+                                                                        dofColIndices,
+                                                                        dControlEqn,
+                                                                        COFFSET_WJ::nDer );
     } );
 
   }
@@ -346,7 +308,7 @@ struct ConstraintHelper
                                           WellElementSubRegion const & subRegion,
                                           string const & wellDofKey,
                                           localIndex const & rankOffset,
-                                          CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                          AssemblyMatrixView const & localMatrix,
                                           arrayView1d< real64 > const & localRhs )
   {
     // subRegion data
@@ -354,7 +316,6 @@ struct ConstraintHelper
     localIndex const iwelemRef = subRegion.getTopWellElementIndex();
     arrayView1d< globalIndex const > const & wellElemDofNumber = subRegion.getReference< array1d< globalIndex > >( wellDofKey );
     arrayView1d< real64 const > const & connRate = subRegion.getField< fields::well::connectionRate >();
-    arrayView2d< real64 const, compflow::USD_COMP > const & compFrac = subRegion.getField< fields::well::globalCompFraction >();
     arrayView3d< real64 const, compflow::USD_COMP_DC > const & dCompFrac_dCompDens = subRegion.getField< fields::well::dGlobalCompFraction_dGlobalCompDensity >();
 
     // setup row/column indices for constraint equation
@@ -389,25 +350,13 @@ struct ConstraintHelper
     // residual
     real64 controlEqn =  massDensity*currentTotalVolRate - targetMassRate;
 
-    // setup Jacobian terms
-    real64 dControlEqn[NC+2+IS_THERMAL]{};
-
-    // bring everything back to host, capture the scalars by reference
-    forAll< serialPolicy >( 1, [connRate,
-                                massDensity,
-                                totalDens,
-                                dTotalDens,
-                                compFrac,
-                                dCompFrac_dCompDens,
-                                &dControlEqn,
-                                &useSurfaceConditions,
-                                localRhs,
-                                controlEqn,
-                                eqnRowIndex,
-                                dofColIndices,
-                                localMatrix,
-                                &iwelemRef] ( localIndex const )
+    // The fluid separator and the well fields are read through views that LvArray moves to the
+    // device on capture, so the whole constraint row is assembled where the matrix lives.
+    forAll< parallelDevicePolicy<> >( 1, [=] GEOS_HOST_DEVICE ( localIndex const )
     {
+      // setup Jacobian terms
+      real64 dControlEqn[NC+2+IS_THERMAL]{};
+
       stackArray1d< real64, NC > work( NC );
 
       real64 const currentTotalRate = connRate[iwelemRef];
@@ -440,11 +389,11 @@ struct ConstraintHelper
       }
 
       // add solver matrices
-      localRhs[eqnRowIndex] += controlEqn;
-      localMatrix.addToRowBinarySearchUnsorted< serialAtomic >( eqnRowIndex,
-                                                                dofColIndices,
-                                                                dControlEqn,
-                                                                COFFSET_WJ::nDer );
+      RAJA::atomicAdd( parallelDeviceAtomic{}, &localRhs[eqnRowIndex], controlEqn );
+      localMatrix.addToRowBinarySearchUnsorted< parallelDeviceAtomic >( eqnRowIndex,
+                                                                        dofColIndices,
+                                                                        dControlEqn,
+                                                                        COFFSET_WJ::nDer );
 
     } );
 

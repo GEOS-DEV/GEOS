@@ -21,6 +21,7 @@
 #define GEOS_PHYSICSSOLVERS_FLUIDFLOW_SINGLEPHASEREACTIVE_THERMALACCUMULATIONKERNELS_HPP
 
 #include "physicsSolvers/fluidFlow/kernels/singlePhase/reactive/AccumulationKernels.hpp"
+#include "common/AssemblyMatrixView.hpp"
 
 namespace geos
 {
@@ -75,7 +76,7 @@ public:
                       constitutive::reactivefluid::ReactiveSinglePhaseFluid< BASE_FLUID_TYPE > const & fluid,
                       constitutive::CoupledSolidBase const & solid,
                       real64 const & dt,
-                      CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                      AssemblyMatrixView const & localMatrix,
                       arrayView1d< real64 > const & localRhs )
     : Base( rankOffset, dofKey, subRegion, fluid, solid, dt, localMatrix, localRhs ),
     m_energy( subRegion.template getField< fields::flow::energy >() ),
@@ -243,7 +244,7 @@ public:
                    SUBREGION_TYPE const & subRegion,
                    constitutive::reactivefluid::ReactiveSinglePhaseFluid< BASE_FLUID_TYPE > const & fluid,
                    constitutive::CoupledSolidBase const & solid,
-                   CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                   AssemblyMatrixView const & localMatrix,
                    arrayView1d< real64 > const & localRhs )
   {
     singlePhaseReactiveBaseKernels::

@@ -22,6 +22,7 @@
 
 #include "physicsSolvers/fluidFlow/wells/WellControls.hpp"
 #include "dataRepository/Group.hpp"
+#include "common/AssemblyMatrixView.hpp"
 namespace geos
 {
 
@@ -216,7 +217,7 @@ public:
                                         real64 const GEOS_UNUSED_PARAM( dt ),
                                         DomainPartition & GEOS_UNUSED_PARAM( domain ),
                                         DofManager const & GEOS_UNUSED_PARAM( dofManager ),
-                                        CRSMatrixView< real64, globalIndex const > const & GEOS_UNUSED_PARAM( localMatrix ),
+                                        AssemblyMatrixView const & GEOS_UNUSED_PARAM( localMatrix ),
                                         arrayView1d< real64 > const & GEOS_UNUSED_PARAM( localRhs ) ) override {}
 
   /**
@@ -241,7 +242,7 @@ public:
                                real64 const dt,
                                DomainPartition & domain,
                                DofManager const & dofManager,
-                               CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                               AssemblyMatrixView const & localMatrix,
                                arrayView1d< real64 > const & localRhs ) override;
 
   /**
@@ -258,7 +259,7 @@ public:
                                   real64 const & dt,
                                   DomainPartition & domain,
                                   DofManager const & dofManager,
-                                  CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                  AssemblyMatrixView const & localMatrix,
                                   arrayView1d< real64 > const & localRhs ) = 0;
 
   /**
@@ -272,7 +273,7 @@ public:
                                           real64 const & dt,
                                           DomainPartition & domain,
                                           DofManager const & dofManager,
-                                          CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                          AssemblyMatrixView const & localMatrix,
                                           arrayView1d< real64 > const & localRhs ) = 0;
 
 

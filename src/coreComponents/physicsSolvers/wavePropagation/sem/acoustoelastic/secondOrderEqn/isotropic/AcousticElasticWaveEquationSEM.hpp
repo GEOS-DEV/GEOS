@@ -59,8 +59,8 @@ public:
   /// deleted copy constructor
   CoupledWaveSolver( CoupledWaveSolver const & ) = delete;
 
-  /// default move constructor
-  CoupledWaveSolver( CoupledWaveSolver && ) = default;
+  /// deleted move constructor
+  CoupledWaveSolver( CoupledWaveSolver && ) = delete;
 
   /// deleted assignment operator
   CoupledWaveSolver & operator=( CoupledWaveSolver const & ) = delete;

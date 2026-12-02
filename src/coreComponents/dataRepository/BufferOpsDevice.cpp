@@ -15,11 +15,65 @@
 
 #include "BufferOpsDevice.hpp"
 
+#include <cstdlib>
+#include <cstring>
+#include <utility>
+
 namespace geos
 {
 
 namespace bufferOps
 {
+
+namespace
+{
+
+/**
+ * @brief Whether the pack and unpack kernels of the ghost exchange run asynchronously, each on its own stream.
+ * @details By default the kernels run in order, on the default stream. Do not change this without a reason.
+ *          A kernel captures ArrayViews. When RAJA copies the kernel lambda, CHAI moves each captured array to the device
+ *          and queues the host-to-device copy on the default stream of camp. It does not wait for the copy. The index lists of
+ *          the ghost exchange are copied this way the first time the exchange runs on the device. A kernel on another
+ *          stream can start before that copy ends, and then it reads an index list that is not there yet. The result is
+ *          an illegal memory access in the unpack kernel, or wrong ghost values. A kernel on the default stream is queued
+ *          behind the copy, so it is safe. Measured on a large problem with the default stream held busy by a long kernel:
+ *          the old launches failed every time, and launches on the default stream never failed. One shared stream, or a
+ *          host wait for each kernel, did not help.
+ *          Set GEOS_ASYNC_GHOST_KERNELS to a value other than 0, off or false to get the old launches back. This is unsafe.
+ */
+bool ghostKernelsAreAsynchronous()
+{
+  static bool const asynchronous = []()
+  {
+    char const * const value = std::getenv( "GEOS_ASYNC_GHOST_KERNELS" );
+    return value != nullptr && std::strcmp( value, "0" ) != 0 && std::strcmp( value, "off" ) != 0 &&
+           std::strcmp( value, "false" ) != 0;
+  }();
+  return asynchronous;
+}
+
+/**
+ * @brief Launch one kernel of the ghost exchange.
+ * @tparam ASYNC_POLICY policy of the kernel when it runs on a stream of its own
+ * @param events receives the event of the kernel if it runs asynchronously
+ * @param numIndices number of indices to visit
+ * @param body kernel body
+ */
+template< typename ASYNC_POLICY, typename BODY >
+void launchGhostKernel( parallelDeviceEvents & events, localIndex const numIndices, BODY && body )
+{
+  if( ghostKernelsAreAsynchronous() )
+  {
+    parallelDeviceStream stream;
+    events.emplace_back( forAll< ASYNC_POLICY >( stream, numIndices, std::forward< BODY >( body ) ) );
+  }
+  else
+  {
+    forAll< parallelDevicePolicy<> >( numIndices, std::forward< BODY >( body ) );
+  }
+}
+
+}
 
 template< bool DO_PACKING, typename T >
 GEOS_HOST_DEVICE
@@ -167,8 +221,7 @@ PackDataByIndexDevice ( buffer_unit_type * & buffer,
   if( DO_PACKING )
   {
     T * devBuffer = reinterpret_cast< T * >( buffer );
-    parallelDeviceStream stream;
-    events.emplace_back( forAll< parallelDevicePolicy< > >( stream, numIndices, [=] GEOS_DEVICE ( localIndex const ii )
+    launchGhostKernel< parallelDevicePolicy<> >( events, numIndices, [=] GEOS_DEVICE ( localIndex const ii )
     {
       T * threadBuffer = &devBuffer[ ii * sliceSize ];
       LvArray::forValuesInSlice( var[ indices[ ii ] ], [&] GEOS_DEVICE ( T const & value )
@@ -176,7 +229,7 @@ PackDataByIndexDevice ( buffer_unit_type * & buffer,
         *threadBuffer = value;
         ++threadBuffer;
       } );
-    } ) );
+    } );
 
     buffer += packedSize;
   }
@@ -220,10 +273,9 @@ UnpackDataByIndexDevice ( buffer_unit_type const * & buffer,
   localIndex sliceSize = var.size() / var.size( 0 );
   localIndex unpackSize = numIndices * sliceSize * sizeof( T );
   T const * devBuffer = reinterpret_cast< T const * >( buffer );
-  parallelDeviceStream stream;
   if( op == MPI_SUM )
   {
-    events.emplace_back( forAll< parallelDeviceAsyncPolicy<> >( stream, numIndices, [=] GEOS_DEVICE ( localIndex const ii )
+    launchGhostKernel< parallelDeviceAsyncPolicy<> >( events, numIndices, [=] GEOS_DEVICE ( localIndex const ii )
     {
       T const * threadBuffer = &devBuffer[ ii * sliceSize ];
       LvArray::forValuesInSlice( var[ indices[ ii ] ], [&threadBuffer] GEOS_DEVICE ( T & value )
@@ -231,11 +283,11 @@ UnpackDataByIndexDevice ( buffer_unit_type const * & buffer,
         value += *threadBuffer;
         ++threadBuffer;
       } );
-    } ) );
+    } );
   }
   else if( op == MPI_REPLACE )
   {
-    events.emplace_back( forAll< parallelDeviceAsyncPolicy<> >( stream, numIndices, [=] GEOS_DEVICE ( localIndex const ii )
+    launchGhostKernel< parallelDeviceAsyncPolicy<> >( events, numIndices, [=] GEOS_DEVICE ( localIndex const ii )
     {
       T const * threadBuffer = &devBuffer[ ii * sliceSize ];
       LvArray::forValuesInSlice( var[ indices[ ii ] ], [&threadBuffer] GEOS_DEVICE ( T & value )
@@ -243,11 +295,11 @@ UnpackDataByIndexDevice ( buffer_unit_type const * & buffer,
         value = *threadBuffer;
         ++threadBuffer;
       } );
-    } ) );
+    } );
   }
   else if( op == MPI_MAX )
   {
-    events.emplace_back( forAll< parallelDeviceAsyncPolicy<> >( stream, numIndices, [=] GEOS_DEVICE ( localIndex const ii )
+    launchGhostKernel< parallelDeviceAsyncPolicy<> >( events, numIndices, [=] GEOS_DEVICE ( localIndex const ii )
     {
       T const * threadBuffer = &devBuffer[ ii * sliceSize ];
       int count = 0;
@@ -277,7 +329,7 @@ UnpackDataByIndexDevice ( buffer_unit_type const * & buffer,
           ++threadBuffer;
         } );
       }
-    } ) );
+    } );
   }
   else
   {

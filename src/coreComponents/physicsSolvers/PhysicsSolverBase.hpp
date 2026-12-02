@@ -26,6 +26,8 @@
 #include "dataRepository/ExecutableGroup.hpp"
 #include "dataRepository/RestartFlags.hpp"
 #include "linearAlgebra/interfaces/InterfaceTypes.hpp"
+#include "linearAlgebra/AssemblyMatrix.hpp"
+#include "linearAlgebra/DeviceSparsityPattern.hpp"
 #include "linearAlgebra/utilities/LinearSolverResult.hpp"
 #include "linearAlgebra/DofManager.hpp"
 #include "mesh/MeshBody.hpp"
@@ -33,6 +35,7 @@
 #include "physicsSolvers/LinearSolverParameters.hpp"
 #include "physicsSolvers/SolverStatistics.hpp"
 
+#include <functional>
 #include <limits>
 
 namespace geos
@@ -69,9 +72,9 @@ public:
                               Group * const parent );
 
   /**
-   * @brief Move constructor for PhysicsSolverBase
+   * @brief Solver groups keep stable backend addresses for borrowed assembly views.
    */
-  PhysicsSolverBase( PhysicsSolverBase && ) = default;
+  PhysicsSolverBase( PhysicsSolverBase && ) = delete;
 
   /**
    * @brief Destructor for PhysicsSolverBase
@@ -190,15 +193,20 @@ public:
 
   /**
    * @brief Getter for local matrix
-   * @return a reference to linear system matrix of this solver
+   * @return the owner of mutable assembly access to this solver matrix
    */
-  CRSMatrix< real64, globalIndex > & getLocalMatrix() { return m_localMatrix; }
+  AssemblyMatrix & getLocalMatrix() { return m_localMatrix; }
 
   /**
    * @brief Getter for local matrix
-   * @return a reference to linear system matrix of this solver
+   * @return an owning CRS snapshot; this operation allocates, deep-copies and synchronizes
+   * @note On native (HYPRE-owned) storage the snapshot reflects the values currently
+   *       held by the assembly matrix. Physics scaling and solvers that negate the
+   *       Jacobian (e.g. solid mechanics) modify those values in place, so after a
+   *       solve the snapshot is the scaled or negated matrix until the next zero().
+   *       Read the raw Jacobian before the linear solve if it is needed unscaled.
    */
-  CRSMatrixView< real64 const, globalIndex const > getLocalMatrix() const { return m_localMatrix.toViewConst(); }
+  CRSMatrix< real64, globalIndex > getLocalMatrix() const { return m_localMatrix.exportCRS(); }
 
   /**
    * @defgroup Solver Interface Functions
@@ -308,7 +316,7 @@ public:
               integer const newtonIter,
               DomainPartition & domain,
               DofManager const & dofManager,
-              CRSMatrixView< real64, globalIndex const > const & localMatrix,
+              AssemblyMatrixView const & localMatrix,
               ParallelVector & rhs,
               ParallelVector & solution,
               real64 const scaleFactor,
@@ -338,7 +346,7 @@ public:
                                          integer const newtonIter,
                                          DomainPartition & domain,
                                          DofManager const & dofManager,
-                                         CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                         AssemblyMatrixView const & localMatrix,
                                          ParallelVector & rhs,
                                          ParallelVector & solution,
                                          real64 const scaleFactor,
@@ -405,7 +413,7 @@ public:
   virtual void
   setupSystem( DomainPartition & domain,
                DofManager & dofManager,
-               CRSMatrix< real64, globalIndex > & localMatrix,
+               AssemblyMatrix & localMatrix,
                ParallelVector & rhs,
                ParallelVector & solution,
                bool const setSparsity = true );
@@ -420,8 +428,64 @@ public:
   virtual void
   setSparsityPattern( DomainPartition & domain,
                       DofManager & dofManager,
-                      CRSMatrix< real64, globalIndex > & localMatrix,
+                      AssemblyMatrix & localMatrix,
                       SparsityPattern< globalIndex > & pattern );
+
+  /// Entries that a solver adds to the sparsity pattern that its DofManager couplings define, such as well couplings.
+  struct ExtraSparsityEntries
+  {
+    /// Adds to the row lengths (incremented, not overwritten) the number of extra entries of every row.
+    std::function< void( arrayView1d< localIndex > const & ) > count;
+    /// Inserts the extra entries in a pattern that has room for the entries counted above.
+    std::function< void( SparsityPatternView< globalIndex > const & ) > fill;
+  };
+
+  /**
+   * @brief Build the sparsity pattern of the linear system matrix on the compute device.
+   * @param domain the domain containing the mesh and fields
+   * @param dofManager degree-of-freedom manager associated with the linear system
+   * @param localMatrix the system matrix
+   * @param pattern the device pattern, set only if the function returns true
+   * @param extra entries that the caller adds to the pattern of the DofManager couplings
+   * @return false if this solver does not build its pattern on the device; setSparsityPattern() is used then
+   * @details A solver opts in only when setSparsityPattern() would build exactly the pattern that the
+   *          DofManager couplings define, plus the extra entries. The base implementation does not opt in.
+   */
+  virtual bool
+  setSparsityPatternOnDevice( DomainPartition & domain,
+                              DofManager & dofManager,
+                              AssemblyMatrix & localMatrix,
+                              DeviceSparsityPattern & pattern,
+                              ExtraSparsityEntries const & extra = {} );
+
+  /**
+   * @brief Entries that this solver adds to the pattern of the DofManager couplings, on its own.
+   * @param domain the domain containing the mesh and fields
+   * @param dofManager degree-of-freedom manager associated with the linear system
+   * @return the count and fill functions; both are empty if the solver adds nothing
+   * @details A reservoir solver with wells adds the couplings between the cells and the wells.
+   */
+  virtual ExtraSparsityEntries
+  extraSparsityEntries( DomainPartition & domain,
+                        DofManager & dofManager );
+
+  /// @return false if the environment variable GEOS_DEVICE_SPARSITY is 0, off or false
+  static bool deviceSparsityEnabled();
+
+  /// @return true if the environment variable GEOS_CHECK_DEVICE_SPARSITY is 1
+  static bool deviceSparsityCheckEnabled();
+
+  /**
+   * @brief Debugging aid: stop unless the device pattern is identical to the host pattern.
+   * @param domain the domain containing the mesh and fields
+   * @param dofManager degree-of-freedom manager associated with the linear system
+   * @param localMatrix the system matrix
+   * @param devicePattern the device pattern to check
+   */
+  void checkDeviceSparsityPattern( DomainPartition & domain,
+                                   DofManager & dofManager,
+                                   AssemblyMatrix & localMatrix,
+                                   DeviceSparsityPattern & devicePattern );
 
   /**
    * @brief Create a preconditioner for this solver's linear system.
@@ -454,7 +518,7 @@ public:
                   real64 const dt,
                   DomainPartition & domain,
                   DofManager const & dofManager,
-                  CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                  AssemblyMatrixView const & localMatrix,
                   arrayView1d< real64 > const & localRhs );
 
   /**
@@ -474,7 +538,7 @@ public:
                            real64 const dt,
                            DomainPartition & domain,
                            DofManager const & dofManager,
-                           CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                           AssemblyMatrixView const & localMatrix,
                            arrayView1d< real64 > const & localRhs );
 
   /**
@@ -536,6 +600,15 @@ public:
                          DomainPartition const & domain,
                          DofManager const & dofManager,
                          arrayView1d< real64 const > const & localRhs );
+
+  /**
+   * @brief Whether every loop that writes this solver's matrix runs with a device policy.
+   * @details Native (HYPRE-owned) assembly storage lives in device memory in CUDA/HIP builds,
+   *          where a host loop cannot write it. A solver opts in once all its matrix writers use a
+   *          device policy; otherwise the matrix keeps the CRS fallback.
+   * @return false by default
+   */
+  virtual bool supportsNativeDeviceAssembly() const { return false; }
 
   /**
    * @brief function to apply a linear system solver to the assembled system.
@@ -1169,7 +1242,7 @@ protected:
   integer m_usePhysicsScaling;
 
   /// Local system matrix and rhs
-  CRSMatrix< real64, globalIndex > m_localMatrix;
+  AssemblyMatrix m_localMatrix;
 
   /// Custom linear solver for the "native" solver type
   std::unique_ptr< LinearSolverBase< LAInterface > > m_linearSolver;

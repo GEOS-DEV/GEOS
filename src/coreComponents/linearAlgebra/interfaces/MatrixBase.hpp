@@ -22,7 +22,10 @@
 
 #include "linearAlgebra/common/common.hpp"
 #include "linearAlgebra/common/LinearOperator.hpp"
+#include "common/GEOS_RAJA_Interface.hpp"
 #include "LvArray/src/output.hpp"
+
+#include <utility>
 
 namespace geos
 {
@@ -272,6 +275,43 @@ protected:
       insert( localRow + rankOffset, localMatrix.getColumns( localRow ), localMatrix.getEntries( localRow ) );
     }
     close();
+  }
+
+  /**
+   * @brief Create a parallel matrix by consuming an owning local CRS matrix.
+   * @param localMatrix the local matrix to consume
+   * @param numLocalColumns number of local columns (not available from localMatrix in general)
+   * @param comm The MPI communicator to use.
+   *
+   * @note The default implementation forwards to the view overload, so it has
+   *       the same copy semantics as the existing interface while releasing
+   *       the local CRS storage when the call returns. Hypre, PETSc, and Epetra
+   *       currently inherit this copy path: Hypre ParCSR DIAG/OFFD storage cannot
+   *       adopt a single global-index CRS buffer. Backend implementations can
+   *       override this overload when their native matrix can adopt compatible
+   *       buffers without a copy.
+   * @warning The caller must not use @p localMatrix after passing it with
+   *          @c std::move. Capture @p numLocalColumns before the call:
+   *          evaluating members of @p localMatrix in the same statement as
+   *          the move has unspecified argument order. Persistent assembly
+   *          storage must not be moved into this overload, since the next
+   *          nonlinear assembly needs it. @c PhysicsSolverBase::m_localMatrix
+   *          is an @c AssemblyMatrix: it assembles into the backend's native
+   *          storage when supported, and otherwise keeps a CRS fallback that
+   *          is passed through the view overload by @c finishAssembly().
+   *          Throwaway local matrices may use this overload so the source
+   *          buffers are released after the backend copy.
+   */
+  virtual void create( CRSMatrix< real64, globalIndex > && localMatrix,
+                       localIndex const numLocalColumns,
+                       MPI_Comm const & comm )
+  {
+    // Move the owner into a local scope before dispatching to the view
+    // overload. This makes the lifetime transfer explicit and guarantees
+    // that the source buffers are released after the backend has finished
+    // consuming the view.
+    CRSMatrix< real64, globalIndex > ownedMatrix = std::move( localMatrix );
+    create( ownedMatrix.toViewConst(), numLocalColumns, comm );
   }
 
   ///@}
@@ -876,10 +916,13 @@ protected:
   {
     array1d< localIndex > rowLengths( numLocalRows() );
     getRowLengths( rowLengths.toView() );
+    parallelDeviceSync();
     rowLengths.move( LvArray::MemorySpace::host );
     CRSMatrix< real64, globalIndex > localMat;
     localMat.resizeFromRowCapacities< parallelHostPolicy >( numLocalRows(), numGlobalCols(), rowLengths.data() );
     extract( localMat.toView() );
+    parallelDeviceSync();
+    localMat.move( hostMemorySpace );
     return localMat;
   }
 
@@ -899,9 +942,13 @@ protected:
   {
     array1d< localIndex > rowLengths( numLocalRows() );
     getRowLocalLengths( rowLengths.toView() );
+    parallelDeviceSync();
+    rowLengths.move( hostMemorySpace );
     CRSMatrix< real64, localIndex > localMat;
     localMat.resizeFromRowCapacities< parallelHostPolicy >( numLocalRows(), numGlobalCols(), rowLengths.data() );
     extractLocal( localMat.toView() );
+    parallelDeviceSync();
+    localMat.move( hostMemorySpace );
     return localMat;
   }
 

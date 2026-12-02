@@ -27,6 +27,8 @@
 #include "mainInterface/ProblemManager.hpp"
 #include "mesh/MeshManager.hpp"
 
+#include <utility>
+
 
 #include <gtest/gtest.h>
 
@@ -99,8 +101,9 @@ void computeIdentity( MPI_Comm comm,
     matrixView.insertNonZero( localRow, i, 1 );
   } );
 
-  // Construct the 2D Laplace matrix
-  I.create( matrix.toViewConst(), matrix.numRows(), comm );
+  // Throwaway local CRS: consume it after the backend copy.
+  localIndex const numLocalColumns = matrix.numRows();
+  I.create( std::move( matrix ), numLocalColumns, comm );
 
 }
 
@@ -191,8 +194,9 @@ void compute2DLaplaceOperator( MPI_Comm comm,
     matrixView.insertNonZeros( localRow, cols, values, nnz );
   } );
 
-  // Construct the 2D Laplace matrix
-  laplace2D.create( matrix.toViewConst(), matrix.numRows(), comm );
+  // Throwaway local CRS: consume it after the backend copy.
+  localIndex const numLocalColumns = matrix.numRows();
+  laplace2D.create( std::move( matrix ), numLocalColumns, comm );
 }
 
 /**
@@ -459,8 +463,9 @@ void compute2DElasticityOperator( MPI_Comm const comm,
     } );
   }
 
-  // Construct the 2D elasticity (plane strain) operator
-  elasticity2D.create( matrix.toViewConst(), matrix.numRows(), comm );
+  // Throwaway local CRS: consume it after the backend copy.
+  localIndex const numLocalColumns = matrix.numRows();
+  elasticity2D.create( std::move( matrix ), numLocalColumns, comm );
 }
 
 ///@}

@@ -20,6 +20,7 @@
 #ifndef GEOS_PHYSICSSOLVERS_MULTIPHYSICS_POROMECHANICSKERNELS_SINGLEPHASEPOROMECHANICSEFEM_HPP_
 #define GEOS_PHYSICSSOLVERS_MULTIPHYSICS_POROMECHANICSKERNELS_SINGLEPHASEPOROMECHANICSEFEM_HPP_
 
+#include "common/AssemblyMatrixView.hpp"
 #include "finiteElement/kernelInterface/ImplicitKernelBase.hpp"
 #include "constitutive/fluid/singlefluid/SingleFluidLayouts.hpp"
 #include "codingUtilities/Utilities.hpp"
@@ -78,7 +79,7 @@ public:
                                 arrayView1d< globalIndex const > const jumpDofNumber,
                                 string const inputFlowDofKey,
                                 globalIndex const rankOffset,
-                                CRSMatrixView< real64, globalIndex const > const inputMatrix,
+                                AssemblyMatrixView const inputMatrix,
                                 arrayView1d< real64 > const inputRhs,
                                 real64 const inputDt,
                                 real64 const (&inputGravityVector)[3],
@@ -297,7 +298,7 @@ using SinglePhaseKernelFactory = finiteElement::KernelFactory< SinglePhasePorome
                                                                arrayView1d< globalIndex const > const,
                                                                string const,
                                                                globalIndex const,
-                                                               CRSMatrixView< real64, globalIndex const > const,
+                                                               AssemblyMatrixView const,
                                                                arrayView1d< real64 > const,
                                                                real64 const,
                                                                real64 const (&)[3],

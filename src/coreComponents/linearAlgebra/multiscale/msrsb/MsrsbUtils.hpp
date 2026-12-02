@@ -228,7 +228,8 @@ computeRAP( LinearSolverParameters::Multiscale const & params,
   {
     CRSMatrix< real64, globalIndex > mat = coarseMatrix.extract();
     mat = dropEntries( mat.toViewConst(), params.droptol );
-    coarseMatrix.create( mat.toViewConst(), coarseMatrix.numLocalCols(), coarseMatrix.comm() );
+    // mat is not reused; consume it so the local CRS is released after the copy.
+    coarseMatrix.create( std::move( mat ), coarseMatrix.numLocalCols(), coarseMatrix.comm() );
   }
   return coarseMatrix;
 }

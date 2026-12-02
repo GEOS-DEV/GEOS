@@ -21,6 +21,7 @@
 #ifndef GEOS_PHYSICSSOLVERS_MULTIPHYSICS_HYDROFRACTURESOLVERKERNELS_HPP_
 #define GEOS_PHYSICSSOLVERS_MULTIPHYSICS_HYDROFRACTURESOLVERKERNELS_HPP_
 
+#include "common/AssemblyMatrixView.hpp"
 #include "physicsSolvers/solidMechanics/contact/FractureState.hpp"
 namespace geos
 {
@@ -231,7 +232,7 @@ struct FluidMassResidualDerivativeAssemblyKernel
           arrayView1d< globalIndex const > const dispDofNumber,
           arrayView2d< real64 const, constitutive::singlefluid::USD_FLUID > const dens,
           CRSMatrixView< real64 const, localIndex const > const dFluxResidual_dNormalJump,
-          CRSMatrixView< real64, globalIndex const > const & localMatrix )
+          AssemblyMatrixView const & localMatrix )
   {
     forAll< POLICY >( size, [=] GEOS_HOST_DEVICE ( localIndex ei )
     {

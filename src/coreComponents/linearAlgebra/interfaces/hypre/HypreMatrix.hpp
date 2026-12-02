@@ -21,10 +21,17 @@
 #define GEOS_LINEARALGEBRA_INTERFACES_HYPREMATRIX_HPP_
 
 #include "common/DataTypes.hpp"
+#include "common/AssemblyMatrixView.hpp"
+#include "linearAlgebra/DeviceSparsityPattern.hpp"
 #include "linearAlgebra/interfaces/hypre/HypreVector.hpp"
 #include "linearAlgebra/interfaces/hypre/HypreExport.hpp"
 #include "linearAlgebra/common/LinearOperator.hpp"
 #include "linearAlgebra/interfaces/MatrixBase.hpp"
+
+#include <HYPRE_utilities.h>
+
+#include <cstdint>
+#include <type_traits>
 
 /**
  * @name Hypre forward declarations.
@@ -50,11 +57,50 @@ namespace geos
  *
  * This class creates and provides basic support for the HYPRE_ParCSRMatrix object
  * type used in Hypre using the linear-algebraic system interface (IJ interface).
+ *
+ * Ownership is not symmetric between the two Hypre handles. @c m_ij_mat is the
+ * owning object created by this wrapper. @c m_parcsr_mat is a non-owning pointer
+ * obtained from @c HYPRE_IJMatrixGetObject after the first assemble; solvers and
+ * kernels use the ParCSR DIAG/OFFD CSR blocks, while reopen, zero, add, set, and
+ * insert still go through the IJ object. Destroying the IJ handle releases the
+ * ParCSR storage. A local @c CRSMatrix with global column indices cannot alias
+ * those DIAG/OFFD buffers, so the inherited consuming @c MatrixBase::create
+ * overload still copies.
  */
 class HypreMatrix final : public virtual LinearOperator< HypreVector >,
   private MatrixBase< HypreMatrix, HypreVector >
 {
 public:
+
+  /**
+   * @brief Whether this build can borrow native ParCSR storage for the generic assembly view.
+   *
+   * This is the type capability only: split CSR offsets and columns in AssemblyMatrixView use
+   * 32-bit integers, and the HYPRE scalar types must match GEOS's. Whether a given matrix
+   * really uses native storage is a run-time decision, see nativeAssemblyEnabled().
+   */
+  static constexpr bool supportsDirectAssembly =
+#if ( GEOS_USE_HYPRE_DEVICE == GEOS_USE_HYPRE_CPU && !defined(GEOS_USE_CUDA) && !defined(GEOS_USE_HIP) ) || \
+    ( GEOS_USE_HYPRE_DEVICE == GEOS_USE_HYPRE_CUDA && defined(GEOS_USE_CUDA) ) || \
+    ( GEOS_USE_HYPRE_DEVICE == GEOS_USE_HYPRE_HIP && defined(GEOS_USE_HIP) )
+    std::is_same< HYPRE_Int, std::int32_t >::value &&
+    std::is_same< HYPRE_BigInt, globalIndex >::value &&
+    std::is_same< HYPRE_Real, real64 >::value;
+#else
+    false;
+#endif
+
+  /**
+   * @brief Run-time decision to assemble into native ParCSR storage.
+   * @param deviceSafe whether every loop that writes the matrix uses a device policy
+   *        (only meaningful in builds with a device)
+   * @return true if the matrix should be assimilated into native storage.
+   * @details On whenever the build supports it. Setting the environment variable
+   *          GEOS_HYPRE_DIRECT_ASSEMBLY to 0 forces the CRS fallback. In a device build, a matrix
+   *          whose writers include host loops (@p deviceSafe false) stays on the CRS fallback,
+   *          because a host loop cannot dereference the device pointers of the native arrays.
+   */
+  static bool nativeAssemblyEnabled( bool const deviceSafe = true );
 
   /// Compatible vector type
   using Vector = HypreVector;
@@ -128,6 +174,8 @@ public:
   using MatrixBase::residual;
   using MatrixBase::setDofManager;
   using MatrixBase::dofManager;
+  // The rvalue CRS overload is inherited and still copies: ParCSR DIAG/OFFD
+  // storage cannot adopt a single global-index CRS buffer.
   using MatrixBase::create;
   using MatrixBase::extract;
   using MatrixBase::extractLocal;
@@ -137,6 +185,70 @@ public:
   virtual void create( CRSMatrixView< real64 const, globalIndex const > const & localMatrix,
                        localIndex const numLocalColumns,
                        MPI_Comm const & comm ) override;
+
+  /**
+   * @brief Construct an assembled ParCSR matrix directly from a fixed sparsity pattern.
+   * @param pattern the sparsity pattern, consumed
+   * @param localColumns number of local columns
+   * @param comm MPI communicator
+   * @details Only structural index arrays are staged on the host; coefficient arrays are
+   *          allocated once by HYPRE and remain the matrix's native DIAG/OFFD values.
+   */
+  void createFromSparsity( SparsityPattern< globalIndex > && pattern,
+                           localIndex const localColumns,
+                           MPI_Comm const & comm );
+
+  /**
+   * @brief Construct an assembled ParCSR matrix from a sparsity pattern that was built on the device.
+   * @param pattern the device sparsity pattern, consumed
+   * @param localColumns number of local columns
+   * @param comm MPI communicator
+   * @details The structure is built with device kernels directly in HYPRE storage; nothing is staged on the host.
+   */
+  void createFromSparsity( DeviceSparsityPattern && pattern,
+                           localIndex const localColumns,
+                           MPI_Comm const & comm );
+
+  /// @brief Borrow the native DIAG/OFFD arrays as a fixed-pattern assembly view.
+  /// @return the assembly view
+  AssemblyMatrixView assemblyView() const;
+
+  /// @brief Begin direct value assembly without reopening or reinitializing the IJ matrix.
+  void beginAssembly();
+
+  /// @brief Finish direct value assembly without asking IJ to rebuild the ParCSR matrix.
+  void endAssembly();
+
+  /// @brief Copy the current matrix values and structure to an owning CRS matrix.
+  /// @return the copy
+  CRSMatrix< real64, globalIndex > exportLocalMatrix();
+
+  /**
+   * @brief Declare which CRS pattern this matrix was just created from.
+   * @param patternId caller-chosen non-zero identifier of the CRS sparsity pattern
+   * @details Call right after create() so that refreshValues() can later update the coefficients
+   *          in place. Any operation that rebuilds the matrix clears the declaration.
+   */
+  void setRefreshPattern( std::uint64_t const patternId )
+  {
+    m_refreshPatternId = patternId;
+    m_refreshVerified = false;
+  }
+
+  /**
+   * @brief Overwrite the coefficients in place from a CRS matrix of the same pattern.
+   * @param localMatrix CRS matrix with the pattern that create() was given
+   * @param patternId identifier passed to setRefreshPattern()
+   * @return false if the matrix cannot be refreshed, in which case the caller must create() it again
+   * @details The ParCSR layout that HYPRE builds from sorted CRS rows is relied on: diagonal entry first
+   *          in a DIAG row when present, the other DIAG entries and all OFFD entries in the column order
+   *          of the CRS row, OFFD columns numbered by the sorted off-process column map. The first
+   *          refresh after create() checks every entry against this layout and refuses when it is
+   *          not met. The matrix is not otherwise re-validated: @p patternId must change whenever the
+   *          CRS pattern does.
+   */
+  bool refreshValues( CRSMatrixView< real64 const, globalIndex const > const & localMatrix,
+                      std::uint64_t const patternId );
 
   virtual void createWithLocalSize( localIndex const localRows,
                                     localIndex const localCols,
@@ -439,15 +551,32 @@ private:
    */
   void parCSRtoIJ( HYPRE_ParCSRMatrix const & parCSRMatrix );
 
+  /// Wait for all work that may still use the storage that createFromSparsity() replaces.
+  void retirePendingWork();
+
+  /// Finish and adopt a ParCSR matrix whose structure was built by createFromSparsity().
+  void adoptDirectParCSR( HYPRE_ParCSRMatrix const nativeMatrix );
+
   /**
-   * Pointer to underlying HYPRE_IJMatrix type.
+   * Owning pointer to the underlying HYPRE_IJMatrix.
+   * @c reset() destroys this handle and thereby the associated ParCSR storage.
    */
   HYPRE_IJMatrix m_ij_mat{};
 
   /**
-   * Pointer to underlying HYPRE_ParCSRMatrix type.
+   * Non-owning pointer to the underlying HYPRE_ParCSRMatrix.
+   * Populated by @c HYPRE_IJMatrixGetObject on first assemble; do not destroy it.
    */
   HYPRE_ParCSRMatrix m_parcsr_mat{};
+
+  /// True while native DIAG rows keep the diagonal first and remaining columns sorted.
+  bool m_nativeAssemblyRowsSorted{};
+
+  /// Identifier of the CRS pattern the matrix was created from, or 0 if refreshValues() is not allowed.
+  std::uint64_t m_refreshPatternId{};
+
+  /// Whether refreshValues() has checked the ParCSR layout since the last create().
+  bool m_refreshVerified{};
 
 };
 

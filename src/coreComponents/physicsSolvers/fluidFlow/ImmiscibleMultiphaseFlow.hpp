@@ -22,6 +22,7 @@
 
 #include "physicsSolvers/fluidFlow/FlowSolverBase.hpp"
 #include "physicsSolvers/fluidFlow/kernels/immiscibleMultiphase/ImmiscibleMultiphaseKernels.hpp"
+#include "common/AssemblyMatrixView.hpp"
 
 namespace geos
 {
@@ -50,8 +51,8 @@ public:
   /// deleted copy constructor
   ImmiscibleMultiphaseFlow( ImmiscibleMultiphaseFlow const & ) = delete;
 
-  /// default move constructor
-  ImmiscibleMultiphaseFlow( ImmiscibleMultiphaseFlow && ) = default;
+  /// deleted move constructor
+  ImmiscibleMultiphaseFlow( ImmiscibleMultiphaseFlow && ) = delete;
 
   /// deleted assignment operator
   ImmiscibleMultiphaseFlow & operator=( ImmiscibleMultiphaseFlow const & ) = delete;
@@ -85,7 +86,7 @@ public:
                   real64 const dt,
                   DomainPartition & domain,
                   DofManager const & dofManager,
-                  CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                  AssemblyMatrixView const & localMatrix,
                   arrayView1d< real64 > const & localRhs ) override;
 
   virtual real64
@@ -111,7 +112,7 @@ public:
                            real64 const dt,
                            DomainPartition & domain,
                            DofManager const & dofManager,
-                           CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                           AssemblyMatrixView const & localMatrix,
                            arrayView1d< real64 > const & localRhs ) override;
 
   virtual void
@@ -147,7 +148,7 @@ public:
    */
   void assembleAccumulationTerm( DomainPartition & domain,
                                  DofManager const & dofManager,
-                                 CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                 AssemblyMatrixView const & localMatrix,
                                  arrayView1d< real64 > const & localRhs ) const;
 
   /**
@@ -163,7 +164,7 @@ public:
   assembleFluxTerms( real64 const dt,
                      DomainPartition const & domain,
                      DofManager const & dofManager,
-                     CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                     AssemblyMatrixView const & localMatrix,
                      arrayView1d< real64 > const & localRhs ) const;
 
   /**
@@ -179,14 +180,14 @@ public:
                          real64 const dt,
                          DofManager const & dofManager,
                          DomainPartition & domain,
-                         CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                         AssemblyMatrixView const & localMatrix,
                          arrayView1d< real64 > const & localRhs ) const;
 
   void applySourceFluxBC( real64 const time,
                           real64 const dt,
                           DofManager const & dofManager,
                           DomainPartition & domain,
-                          CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                          AssemblyMatrixView const & localMatrix,
                           arrayView1d< real64 > const & localRhs ) const;
   /**
    * @brief function to set the next time step size
