@@ -9,6 +9,10 @@ PR #3824 (2026-12-02) <https://storage.googleapis.com/geosx/integratedTests/base
 =====================
 Add a volumetric strain dependent permeability model for porous rock
 
+PR #4146 (2026-12-03) <https://storage.googleapis.com/geosx/integratedTests/baseline_integratedTests-pr4146-18104-f093e3f.tar.gz>
+=====================
+Add integrated test for single-phase thermal wells, and allow a perforation in the top well element of thermal wells
+
 PR #4082 (2026-11-13) <https://storage.googleapis.com/geosx/integratedTests/baseline_integratedTests-pr4082-17987-544a26a.tar.gz>
 =====================
 Tutorial examples of a vertical fault using the ALM solver
