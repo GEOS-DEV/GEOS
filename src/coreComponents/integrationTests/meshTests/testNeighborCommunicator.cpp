@@ -17,7 +17,8 @@
 #include "mainInterface/initialization.hpp"
 #include "mesh/mpiCommunications/NeighborCommunicator.hpp"
 
-#include "mesh/NodeManager.hpp"
+#include "mesh/MeshLevel.hpp"
+#include "mesh/mpiCommunications/MPI_iCommData.hpp"
 #include "mesh/mpiCommunications/CommunicationTools.hpp"
 
 #include <gtest/gtest.h>
@@ -67,7 +68,7 @@ static void initializeFields( arrayView1d< integer > const ids, arrayView2d< rea
   } );
 }
 
-TEST( TestNeighborComms, deviceFieldExchange )
+static void checkDeviceFieldExchange()
 {
   if( MpiWrapper::commSize() != 2 ) GTEST_SKIP();
 
@@ -110,6 +111,62 @@ TEST( TestNeighborComms, deviceFieldExchange )
       for( int d = 0; d < 3; ++d ) EXPECT_EQ( velocity[5+i][d], 1000 * peer + 10 * i + d );
     }
   }
+}
+
+TEST( TestNeighborComms, deviceFieldExchange )
+{
+  checkDeviceFieldExchange();
+}
+
+TEST( TestNeighborComms, deviceFieldExchangePageable )
+{
+  bool const pinned = getPreferPinned();
+  setPreferPinned( false );
+  checkDeviceFieldExchange();
+  setPreferPinned( pinned );
+}
+
+TEST( TestNeighborComms, concurrentGhostReductions )
+{
+  int const n = MpiWrapper::commSize();
+  if( n < 2 ) GTEST_SKIP();
+  int const rank = MpiWrapper::commRank();
+  CommunicationTools communication;
+  conduit::Node rootNode;
+  dataRepository::Group root( "root", rootNode );
+  MeshLevel mesh( "level", &root );
+  NodeManager & nodes = mesh.getNodeManager();
+  array1d< integer > summed( 2 ), largest( 2 );
+  summed[0] = largest[0] = rank + 1;
+  summed[1] = largest[1] = 0;
+  nodes.registerWrapper( "sum", &summed ).setSizedFromParent( 1 );
+  nodes.registerWrapper( "max", &largest ).setSizedFromParent( 1 );
+  stdVector< NeighborCommunicator > neighbors;
+  for( int peer = 0; peer < n; ++peer )
+  {
+    if( peer != rank )
+    {
+      neighbors.emplace_back( peer );
+      nodes.addNeighbor( peer );
+      nodes.getNeighborData( peer ).ghostsToSend().emplace_back( 0 );
+      nodes.getNeighborData( peer ).ghostsToReceive().emplace_back( 1 );
+    }
+  }
+  FieldIdentifiers sumFields, maxFields;
+  sumFields.addFields( FieldLocation::Node, { "sum" } );
+  maxFields.addFields( FieldLocation::Node, { "max" } );
+  MPI_iCommData sumComm, maxComm;
+  communication.synchronizePackSendRecvSizes( sumFields, mesh, neighbors, sumComm, true );
+  communication.synchronizePackSendRecvSizes( maxFields, mesh, neighbors, maxComm, true );
+  communication.synchronizePackSendRecv( sumFields, mesh, neighbors, sumComm, true );
+  communication.synchronizePackSendRecv( maxFields, mesh, neighbors, maxComm, true );
+  parallelDeviceEvents events;
+  communication.finalizeUnpack( mesh, neighbors, maxComm, true, events, MPI_MAX );
+  communication.finalizeUnpack( mesh, neighbors, sumComm, true, events, MPI_SUM );
+  summed.move( hostMemorySpace, false );
+  largest.move( hostMemorySpace, false );
+  EXPECT_EQ( summed[1], n * ( n + 1 ) / 2 - ( rank + 1 ) );
+  EXPECT_EQ( largest[1], rank == n - 1 ? n - 1 : n );
 }
 #endif
 

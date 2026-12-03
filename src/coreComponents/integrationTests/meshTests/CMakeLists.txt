@@ -144,7 +144,7 @@ endforeach()
 
 if( ENABLE_MPI AND ( ENABLE_CUDA OR ENABLE_HIP ) )
   geos_add_test( NAME testNeighborCommunicator_device_mpi
-                 COMMAND testNeighborCommunicator --gtest_filter=TestNeighborComms.deviceFieldExchange
+                 COMMAND testNeighborCommunicator
                  NUM_MPI_TASKS 2 )
 endif()
 
