@@ -166,7 +166,7 @@ public:
   {
     if constexpr ( requires { buffer.dataBuffer().getPreviousSpace(); } )
     {
-      if( gpuAwareMPI() && !buffer.empty() && buffer.getPreviousSpace() != LvArray::MemorySpace::undefined )
+      if( gpuAwareMPI() && buffer.capacity() > 0 && buffer.getPreviousSpace() != LvArray::MemorySpace::undefined )
       {
         return buffer.getPreviousSpace();
       }

@@ -60,6 +60,8 @@ TEST( MpiWrapperTesting, deviceBuffers )
   EXPECT_EQ( view.getPreviousSpace(), space );
   array1d< int > gathered( 1 );
   gathered.move( space );
+  // An empty receive followed by a larger message should reuse the same memory space.
+  MpiWrapper::resizeReceive( gathered, 0 );
   ASSERT_EQ( MpiWrapper::allGatherv( values.toViewConst(), gathered ), MPI_SUCCESS );
   EXPECT_EQ( gathered.getPreviousSpace(), space );
   auto atRoot = MpiWrapper::gatherBufferRank0( values );
