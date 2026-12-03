@@ -18,6 +18,8 @@
 #include "mesh/mpiCommunications/NeighborCommunicator.hpp"
 
 #include "mesh/MeshLevel.hpp"
+#include "mesh/ParticleSubRegion.hpp"
+#include "mesh/mpiCommunications/SpatialPartition.hpp"
 #include "mesh/mpiCommunications/MPI_iCommData.hpp"
 #include "mesh/mpiCommunications/CommunicationTools.hpp"
 #include "mesh/mpiCommunications/NeighborExchange.hpp"
@@ -148,6 +150,59 @@ TEST( TestNeighborComms, typedNeighborArrays )
     result.move( hostMemorySpace, false );
     for( localIndex i = 0; i < result.size(); ++i ) EXPECT_EQ( result[i], 100 * peer + i );
     result.move( space );
+  }
+}
+
+TEST( TestNeighborComms, particleFields )
+{
+  if( MpiWrapper::commSize() != 2 ) GTEST_SKIP();
+  int const rank = MpiWrapper::commRank();
+  int const peer = 1 - rank;
+  CommunicationTools communication;
+  MPI_iCommData comm;
+  SpatialPartition partition;
+  partition.setPartitions( 2, 1, 1 );
+  real64 const low[3] = { 0, 0, 0 }, high[3] = { 1, 1, 1 };
+  partition.setSizes( low, high );
+  conduit::Node node;
+  dataRepository::Group root( "root", node );
+  ParticleSubRegion particles( "particles", &root );
+  particles.resize( 3 );
+  using Components = array2d< real64, camp::idx_seq< 1, 0 > >;
+  auto & field = particles.registerWrapper< Components >( "state" ).setApplyDefaultValue( -17.0 ).reference();
+  auto & mixed = particles.registerWrapper< array1d< integer > >( "mixed" ).reference();
+  auto & labels = particles.registerWrapper< array1d< integer > >( "label" ).reference();
+  field.resize( 3, 2 );
+  for( int i = 0; i < 3; ++i )
+  {
+    for( int d = 0; d < 2; ++d ) field[i][d] = 100 * rank + 10 * i + d;
+    mixed[i] = labels[i] = 100 * rank + i;
+  }
+  field.move( parallelDeviceMemorySpace );
+  if( rank == 0 ) mixed.move( parallelDeviceMemorySpace );
+  stdVector< array1d< localIndex > > indices( 1 );
+  indices[0].emplace_back( 2 );
+  if( rank == 1 ) indices[0].emplace_back( 1 );
+  int const incoming = rank == 0 ? 2 : 1;
+  // Leave a new row untouched to verify that growth preserves the field default.
+  partition.sendParticlesToNeighbor( particles, { 4 }, { incoming }, comm, indices );
+  EXPECT_EQ( particles.size(), 4 + incoming );
+  EXPECT_EQ( field.getPreviousSpace(), MpiWrapper::gpuAwareMPI() ? parallelDeviceMemorySpace : hostMemorySpace );
+  EXPECT_EQ( mixed.getPreviousSpace(), MpiWrapper::gpuAwareMPI() && rank == 0 ? parallelDeviceMemorySpace : hostMemorySpace );
+  EXPECT_EQ( labels.getPreviousSpace(), hostMemorySpace );
+  field.move( hostMemorySpace, false );
+  mixed.move( hostMemorySpace, false );
+  for( int i = 0; i < 3; ++i )
+  {
+    EXPECT_EQ( mixed[i], 100 * rank + i );
+    for( int d = 0; d < 2; ++d ) EXPECT_EQ( field[i][d], 100 * rank + 10 * i + d );
+  }
+  for( int d = 0; d < 2; ++d ) EXPECT_DOUBLE_EQ( field[3][d], -17.0 );
+  for( int i = 0; i < incoming; ++i )
+  {
+    EXPECT_EQ( labels[4+i], 100 * peer + 2 - i );
+    EXPECT_EQ( mixed[4+i], 100 * peer + 2 - i );
+    for( int d = 0; d < 2; ++d ) EXPECT_EQ( field[4+i][d], 100 * peer + 10 * ( 2 - i ) + d );
   }
 }
 
