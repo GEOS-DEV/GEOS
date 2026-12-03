@@ -35,10 +35,10 @@ EpetraExport::EpetraExport() = default;
 
 EpetraExport::EpetraExport( EpetraMatrix const & mat,
                             integer targetRank )
-  : m_targetRank( targetRank )
+  : m_vectors( mat.numLocalRows(), targetRank, mat.comm() )
 {
   globalIndex const numGlobalRows = mat.numGlobalRows();
-  localIndex const numLocalRows = ( m_targetRank == MpiWrapper::commRank( mat.comm() ) ) ? numGlobalRows : 0;
+  localIndex const numLocalRows = ( m_vectors.root() == MpiWrapper::commRank( mat.comm() ) ) ? numGlobalRows : 0;
   m_serialMap = std::make_unique< Epetra_Map >( numGlobalRows, numLocalRows, 0, mat.unwrapped().Comm() );
   m_serialImport = std::make_unique< Epetra_Import >( *m_serialMap, mat.unwrapped().RowMap() );
 }
@@ -61,14 +61,14 @@ void EpetraExport::exportCRS( EpetraMatrix const & mat,
 
   // import on target rank if needed
   std::unique_ptr< Epetra_CrsMatrix > serialMatrix;
-  if( m_targetRank >= 0 )
+  if( m_vectors.root() >= 0 )
   {
     serialMatrix = std::make_unique< Epetra_CrsMatrix >( mat.unwrapped(), *m_serialImport, m_serialMap.get() );
     localMatrix = serialMatrix.get();
   }
 
   // export the raw CRS data
-  if( m_targetRank < 0 || m_targetRank == rank )
+  if( m_vectors.root() < 0 || m_vectors.root() == rank )
   {
     int * ia;
     int * ja;
@@ -87,38 +87,31 @@ void EpetraExport::exportCRS( EpetraMatrix const & mat,
 void EpetraExport::exportVector( EpetraVector const & vec,
                                  arrayView1d< real64 > const & values ) const
 {
-  values.move( hostMemorySpace, false );
-  if( m_targetRank >= 0 )
+  if( m_vectors.root() >= 0 )
   {
-    // Create a local vector that directly wraps the user-provided buffer and gather
-    Epetra_MultiVector localVec( View, *m_serialMap, values.data(), 0, 1 );
-    localVec.Import( vec.unwrapped(), *m_serialImport, Insert );
+    m_vectors.gather( vec.values(), values, vec.comm() );
+    return;
   }
-  else
-  {
-    arrayView1d< real64 const > const data = vec.values();
-    data.move( hostMemorySpace, false );
-    std::copy( data.begin(), data.end(), values.data() );
-  }
+  arrayView1d< real64 const > const data = vec.values();
+  data.move( hostMemorySpace, false );
+  values.move( hostMemorySpace, true );
+  std::copy( data.begin(), data.end(), values.data() );
 }
 
 void EpetraExport::importVector( arrayView1d< const real64 > const & values,
                                  EpetraVector & vec ) const
 {
-  values.move( hostMemorySpace, false );
-  if( m_targetRank >= 0 )
+  if( m_vectors.root() >= 0 )
   {
-    // HACK: const_cast required in order to create an Epetra vector that wraps user data;
-    //       we promise the values won't be changed since the only thing we do is scatter.
-    Epetra_MultiVector localVector( View, *m_serialMap, const_cast< real64 * >( values.data() ), LvArray::integerConversion< int >( vec.globalSize() ), 1 );
-    vec.unwrapped().Export( localVector, *m_serialImport, Insert );
-  }
-  else
-  {
-    arrayView1d< real64 > const data = vec.open();
-    std::copy( values.data(), values.data() + vec.localSize(), data.begin() );
+    m_vectors.scatter( values, vec.open(), vec.comm() );
     vec.close();
+    return;
   }
+  arrayView1d< real64 > const data = vec.open();
+  data.move( hostMemorySpace, true );
+  values.move( hostMemorySpace, false );
+  std::copy( values.begin(), values.end(), data.begin() );
+  vec.close();
 }
 
 /**

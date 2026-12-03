@@ -71,6 +71,7 @@ void HypreInterface::initialize()
 #endif
 #if GEOS_USE_HYPRE_DEVICE == GEOS_USE_HYPRE_CUDA || GEOS_USE_HYPRE_DEVICE == GEOS_USE_HYPRE_HIP
   HYPRE_SetExecutionPolicy( HYPRE_EXEC_DEVICE );
+  HYPRE_SetGpuAwareMPI( MpiWrapper::gpuAwareMPI() );
 #if GEOS_USE_HYPRE_DEVICE == GEOS_USE_HYPRE_CUDA
   HYPRE_SetSpGemmUseVendor( 0 );
 #else

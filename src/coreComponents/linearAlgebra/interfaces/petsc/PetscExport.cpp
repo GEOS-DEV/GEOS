@@ -31,29 +31,19 @@ PetscExport::PetscExport() = default;
 
 PetscExport::PetscExport( PetscMatrix const & mat,
                           integer targetRank )
-  : m_targetRank( targetRank )
+  : m_vectors( mat.numLocalRows(), targetRank, mat.comm() )
 {
   globalIndex const numGlobalRows = mat.numGlobalRows();
-  localIndex const numLocalRows = mat.numLocalRows();
 
   int const rank = MpiWrapper::commRank( mat.comm() );
-  localIndex const N = ( rank == m_targetRank ) ? numGlobalRows : 0;
+  localIndex const N = ( rank == m_vectors.root() ) ? numGlobalRows : 0;
 
-  // create vector scatter context
-  Vec tmpGlobal;
-  Vec tmpLocal;
-  GEOS_LAI_CHECK_ERROR( VecCreateMPI( mat.comm(), numLocalRows, numGlobalRows, &tmpGlobal ) );
-  GEOS_LAI_CHECK_ERROR( VecCreateSeq( PETSC_COMM_SELF, N, &tmpLocal ) );
   GEOS_LAI_CHECK_ERROR( ISCreateStride( PETSC_COMM_SELF, N, 0, 1, &m_indexSet ) );
-  GEOS_LAI_CHECK_ERROR( VecScatterCreate( tmpGlobal, m_indexSet, tmpLocal, m_indexSet, &m_scatter ) );
-  GEOS_LAI_CHECK_ERROR( VecDestroy( &tmpGlobal ) );
-  GEOS_LAI_CHECK_ERROR( VecDestroy( &tmpLocal ) );
 }
 
 PetscExport::~PetscExport()
 {
   ISDestroy( &m_indexSet );
-  VecScatterDestroy( &m_scatter );
 }
 
 template< typename OFFSET_TYPE, typename COLUMN_TYPE >
@@ -72,19 +62,19 @@ void PetscExport::exportCRS( PetscMatrix const & mat,
   colIndices.move( hostMemorySpace, false );
   values.move( hostMemorySpace, false );
 
-  if( m_targetRank < 0 )
+  if( m_vectors.root() < 0 )
   {
     GEOS_LAI_CHECK_ERROR( MatMPIAIJGetLocalMat( mat.unwrapped(), MAT_INITIAL_MATRIX, &localMatrix ) );
   }
   else
   {
-    GEOS_LAI_CHECK_ERROR( MatCreateSubMatrices( mat.unwrapped(), rank == m_targetRank ? 1 : 0,
+    GEOS_LAI_CHECK_ERROR( MatCreateSubMatrices( mat.unwrapped(), rank == m_vectors.root() ? 1 : 0,
                                                 &m_indexSet, &m_indexSet, MAT_INITIAL_MATRIX, &submat ) );
-    localMatrix = rank == m_targetRank ? submat[0] : nullptr;
+    localMatrix = rank == m_vectors.root() ? submat[0] : nullptr;
   }
 
   // export the raw CRS data
-  if( m_targetRank < 0 || m_targetRank == rank )
+  if( m_vectors.root() < 0 || m_vectors.root() == rank )
   {
     PetscInt numRows;
     PetscInt const * ia;
@@ -108,62 +98,44 @@ void PetscExport::exportCRS( PetscMatrix const & mat,
     GEOS_LAI_CHECK_ERROR( MatRestoreRowIJ( localMatrix, 0, PETSC_FALSE, PETSC_FALSE, &numRows, &ia, &ja, &status ) );
   }
 
-  if( m_targetRank < 0 )
+  if( m_vectors.root() < 0 )
   {
     GEOS_LAI_CHECK_ERROR( MatDestroy( &localMatrix ));
   }
   else
   {
-    GEOS_LAI_CHECK_ERROR( MatDestroySubMatrices( rank == m_targetRank ? 1 : 0, &submat ) );
+    GEOS_LAI_CHECK_ERROR( MatDestroySubMatrices( rank == m_vectors.root() ? 1 : 0, &submat ) );
   }
 }
 
 void PetscExport::exportVector( PetscVector const & vec,
                                 arrayView1d< real64 > const & values ) const
 {
-  values.move( hostMemorySpace, false );
-  if( m_targetRank >= 0 )
+  if( m_vectors.root() >= 0 )
   {
-    int const rank = MpiWrapper::commRank( vec.comm() );
-    localIndex const N = ( rank == m_targetRank ) ? vec.globalSize() : 0;
-
-    Vec localVector;
-    GEOS_LAI_CHECK_ERROR( VecCreateSeqWithArray( PETSC_COMM_SELF, 1, N, values.data(), &localVector ) );
-    GEOS_LAI_CHECK_ERROR( VecScatterBegin( m_scatter, vec.unwrapped(), localVector, INSERT_VALUES, SCATTER_FORWARD ) );
-    GEOS_LAI_CHECK_ERROR( VecScatterEnd( m_scatter, vec.unwrapped(), localVector, INSERT_VALUES, SCATTER_FORWARD ) );
-    GEOS_LAI_CHECK_ERROR( VecDestroy( &localVector ) );
+    m_vectors.gather( vec.values(), values, vec.comm() );
+    return;
   }
-  else
-  {
-    arrayView1d< real64 const > const data = vec.values();
-    data.move( hostMemorySpace, false );
-    std::copy( data.begin(), data.end(), values.data() );
-  }
+  arrayView1d< real64 const > const data = vec.values();
+  data.move( hostMemorySpace, false );
+  values.move( hostMemorySpace, true );
+  std::copy( data.begin(), data.end(), values.data() );
 }
 
 void PetscExport::importVector( arrayView1d< const real64 > const & values,
                                 PetscVector & vec ) const
 {
-  values.move( hostMemorySpace, false );
-  if( m_targetRank >= 0 )
+  if( m_vectors.root() >= 0 )
   {
-    int const rank = MpiWrapper::commRank( vec.comm() );
-    localIndex const N = ( rank == m_targetRank ) ? vec.globalSize() : 0;
-
-    // Note: PETSc creates a vector wrapper around values by taking a pointer-to-const and casting away const-ness (!)
-    //       This would lead to UB if we did anything that modified values, but here we only scatter (read) them.
-    Vec localVector;
-    GEOS_LAI_CHECK_ERROR( VecCreateSeqWithArray( PETSC_COMM_SELF, 1, N, values.data(), &localVector ) );
-    GEOS_LAI_CHECK_ERROR( VecScatterBegin( m_scatter, localVector, vec.unwrapped(), INSERT_VALUES, SCATTER_REVERSE ) );
-    GEOS_LAI_CHECK_ERROR( VecScatterEnd( m_scatter, localVector, vec.unwrapped(), INSERT_VALUES, SCATTER_REVERSE ) );
-    GEOS_LAI_CHECK_ERROR( VecDestroy( &localVector ) );
-  }
-  else
-  {
-    arrayView1d< real64 > const data = vec.open();
-    std::copy( values.data(), values.data() + vec.localSize(), data.begin() );
+    m_vectors.scatter( values, vec.open(), vec.comm() );
     vec.close();
+    return;
   }
+  arrayView1d< real64 > const data = vec.open();
+  data.move( hostMemorySpace, true );
+  values.move( hostMemorySpace, false );
+  std::copy( values.begin(), values.end(), data.begin() );
+  vec.close();
 }
 
 /**

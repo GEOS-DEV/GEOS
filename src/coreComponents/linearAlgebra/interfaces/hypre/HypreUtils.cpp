@@ -97,82 +97,69 @@ void clearKrylovDofLabels()
 
 }
 
-HYPRE_Vector parVectorToVectorAll( HYPRE_ParVector const vec )
+namespace
 {
-  if( hypre_ParVectorMemoryLocation( vec ) == HYPRE_MEMORY_HOST )
+
+hypre_Vector * gatherVector( HYPRE_ParVector vec, int targetRank, MPI_Comm comm )
+{
+  hypre_Vector * local = hypre_ParVectorLocalVector( vec );
+  bool const stage = !MpiWrapper::gpuAwareMPI() && hypre_VectorMemoryLocation( local ) != HYPRE_MEMORY_HOST;
+  if( stage )
   {
-    return (HYPRE_Vector)hypre_ParVectorToVectorAll( vec );
+    local = hypre_SeqVectorCloneDeep_v2( local, HYPRE_MEMORY_HOST );
+  }
+
+  int const count = LvArray::integerConversion< int >( hypre_VectorSize( local ) );
+  int const first = LvArray::integerConversion< int >( hypre_ParVectorFirstIndex( vec ) );
+  bool const all = targetRank < 0;
+  bool const receive = all || MpiWrapper::commRank( comm ) == targetRank;
+  int const n = receive ? MpiWrapper::commSize( comm ) : 0;
+  array1d< int > counts( n ), offsets( n );
+  hypre_Vector * result = nullptr;
+  HYPRE_Real * dst = nullptr;
+  if( receive )
+  {
+    result = hypre_SeqVectorCreate( LvArray::integerConversion< HYPRE_Int >( hypre_ParVectorGlobalSize( vec ) ) );
+    hypre_SeqVectorInitialize_v2( result, HYPRE_MEMORY_HOST );
+    dst = hypre_VectorData( result );
+  }
+
+  if( all )
+  {
+    MPI_CHECK_ERROR( MpiWrapper::allgather( &count, 1, counts.data(), 1, comm ) );
+    MPI_CHECK_ERROR( MpiWrapper::allgather( &first, 1, offsets.data(), 1, comm ) );
+    MPI_CHECK_ERROR( MpiWrapper::allgatherv( hypre_VectorData( local ), count, dst, counts.data(), offsets.data(), comm ) );
   }
   else
   {
-    // Explicitly copy data to host before gathering, since hypre_ParVectorToVectorAll relies on UM.
-    hypre_ParVector * const hostVec = hypre_ParVectorCloneDeep_v2( vec, HYPRE_MEMORY_HOST );
-    hypre_Vector * const fullVec = hypre_ParVectorToVectorAll( hostVec );
-    hypre_ParVectorDestroy( hostVec );
-    return (HYPRE_Vector)fullVec;
+    MPI_CHECK_ERROR( MpiWrapper::gather( &count, 1, counts.data(), 1, targetRank, comm ) );
+    MPI_CHECK_ERROR( MpiWrapper::gather( &first, 1, offsets.data(), 1, targetRank, comm ) );
+    MPI_CHECK_ERROR( MpiWrapper::gatherv( hypre_VectorData( local ), count, dst, counts.data(), offsets.data(), targetRank, comm ) );
   }
+  if( stage )
+  {
+    hypre_SeqVectorDestroy( local );
+  }
+  return result;
+}
+
+}
+
+HYPRE_Vector parVectorToVectorAll( HYPRE_ParVector const vec )
+{
+  // Preserve the host-readable result on ranks which own entries.
+  MPI_Comm const parent = hypre_ParVectorComm( vec );
+  MPI_Comm comm = MpiWrapper::commSplit( parent, hypre_VectorSize( hypre_ParVectorLocalVector( vec ) ) ? 0 : MPI_UNDEFINED,
+                                         MpiWrapper::commRank( parent ) );
+  if( comm == MPI_COMM_NULL ) return nullptr;
+  auto * result = gatherVector( vec, -1, comm );
+  MpiWrapper::commFree( comm );
+  return (HYPRE_Vector) result;
 }
 
 HYPRE_Vector parVectorToVector( HYPRE_ParVector const vec, int const targetRank )
 {
-  // If input vector on device, clone to host so MPI can access its data
-  hypre_ParVector * const hostVec = hypre_ParVectorMemoryLocation( vec ) == HYPRE_MEMORY_HOST
-                                  ? (hypre_ParVector *)vec
-                                  : hypre_ParVectorCloneDeep_v2( vec, HYPRE_MEMORY_HOST );
-
-  MPI_Comm const comm = hypre_ParVectorComm( hostVec );
-  int const rank = MpiWrapper::commRank( comm );
-  int const numProcs = MpiWrapper::commSize( comm );
-  int constexpr tag = 1337;
-
-  HYPRE_Int const globalSize = LvArray::integerConversion< HYPRE_Int >( hypre_ParVectorGlobalSize( hostVec ) );
-  HYPRE_Int const firstIndex = LvArray::integerConversion< HYPRE_Int >( hypre_ParVectorFirstIndex( hostVec ) );
-
-  hypre_Vector const * localVec = hypre_ParVectorLocalVector( hostVec );
-  HYPRE_Int const localSize = hypre_VectorSize( localVec );
-  HYPRE_Real const * const localData = hypre_VectorData( localVec );
-
-  array1d< HYPRE_Int > offsets;
-  if( rank == targetRank )
-  {
-    offsets.resize( numProcs + 1 );
-    offsets[numProcs] = globalSize;
-  }
-  MpiWrapper::gather( &firstIndex, 1, offsets.data(), 1, targetRank, comm );
-
-  hypre_Vector * newVec{};
-
-  if( rank == targetRank )
-  {
-    newVec = hypre_SeqVectorCreate( globalSize );
-    hypre_SeqVectorInitialize_v2( newVec, HYPRE_MEMORY_HOST );
-
-    stdVector< MPI_Request > requests( numProcs, MPI_REQUEST_NULL );
-    for( int i = 0; i < numProcs; ++i )
-    {
-      HYPRE_Real * const data = hypre_VectorData( newVec ) + offsets[i];
-      if( i != rank )
-      {
-        MpiWrapper::iRecv( data, offsets[i + 1] - offsets[i], i, tag, comm, &requests[i] );
-      }
-      else
-      {
-        std::copy( localData, localData + localSize, data );
-      }
-    }
-    MpiWrapper::waitAll( numProcs, requests.data(), MPI_STATUSES_IGNORE );
-  }
-  else
-  {
-    MpiWrapper::send( localData, localSize, targetRank, tag, comm );
-  }
-
-  if( hostVec != vec )
-  {
-    hypre_ParVectorDestroy( hostVec );
-  }
-
-  return (HYPRE_Vector)newVec;
+  return (HYPRE_Vector) gatherVector( vec, targetRank, hypre_ParVectorComm( vec ) );
 }
 
 HYPRE_Int dummySetup( HYPRE_Solver,

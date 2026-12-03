@@ -35,22 +35,8 @@ HypreExport::HypreExport() = default;
 
 HypreExport::HypreExport( HypreMatrix const & mat,
                           integer const targetRank )
-  : m_targetRank( targetRank )
-{
-  // make a sub-communicator for scatter and ensure target rank is mapped to 0 in new comm
-  int const rank = MpiWrapper::commRank( mat.comm() );
-  int const color = ( mat.numLocalRows() > 0 ) ? 0 : MPI_UNDEFINED;
-  int const key = ( rank == m_targetRank ) ? 0 : ( rank < m_targetRank ) ? rank + 1 : rank;
-  m_subComm = MpiWrapper::commSplit( mat.comm(), color, key );
-}
-
-HypreExport::~HypreExport()
-{
-  if( m_subComm != MPI_COMM_NULL )
-  {
-    MpiWrapper::commFree( m_subComm );
-  }
-}
+  : m_vectors( mat.numLocalRows(), targetRank, mat.comm() )
+{}
 
 namespace
 {
@@ -115,6 +101,81 @@ void exportArray( HYPRE_MemoryLocation const location,
   }
 }
 
+// Gather sorted CSR rows directly from each GPU. HYPRE's gather-to-all
+// implementation clones the entire distributed matrix to host first.
+template< typename OFFSET, typename COLUMN >
+void gatherDeviceCRS( HypreMatrix const & mat, int root,
+                      arrayView1d< OFFSET > const & rowOffsets,
+                      arrayView1d< COLUMN > const & colIndices,
+                      arrayView1d< real64 > const & values )
+{
+  auto * local = hypre_MergeDiagAndOffd( mat.unwrapped() );
+  int const rank = MpiWrapper::commRank( mat.comm() );
+  int const n = MpiWrapper::commSize( mat.comm() );
+  int const rows = hypre_CSRMatrixNumRows( local );
+  int const entries = hypre_CSRMatrixNumNonzeros( local );
+
+  // Send the terminal CSR offset once, including when the last rank owns no rows.
+  int const offsetsToSend = rows + ( rank == n - 1 );
+  array1d< int > rowCounts, entryCounts;
+  MpiWrapper::allGather( offsetsToSend, rowCounts, mat.comm() );
+  MpiWrapper::allGather( entries, entryCounts, mat.comm() );
+  array1d< int > rowStarts( n + 1 ), entryStarts( n + 1 );
+  for( int r = 0; r < n; ++r )
+  {
+    rowStarts[r+1] = LvArray::integerConversion< int >( size_t( rowStarts[r] ) + rowCounts[r] );
+    entryStarts[r+1] = LvArray::integerConversion< int >( size_t( entryStarts[r] ) + entryCounts[r] );
+  }
+  if( rank == root )
+  {
+    GEOS_ERROR_IF_NE( rowOffsets.size(), rowStarts[n] );
+    GEOS_ERROR_IF_NE( colIndices.size(), entryStarts[n] );
+    GEOS_ERROR_IF_NE( values.size(), entryStarts[n] );
+  }
+
+  auto const * offsets = hypre_CSRMatrixI( local );
+  auto * columns = hypre_CSRMatrixBigJ( local );
+  auto * data = hypre_CSRMatrixData( local );
+  forAll< hypre::execPolicy >( rows, [=] GEOS_HYPRE_DEVICE ( localIndex i )
+  {
+    if( offsets[i] != offsets[i+1] )
+    {
+      LvArray::sortedArrayManipulation::dualSort( columns + offsets[i], columns + offsets[i+1], data + offsets[i] );
+    }
+  } );
+
+  auto const space = hypre::getLvArrayMemorySpace( hypre_CSRMatrixMemoryLocation( local ) );
+  array1d< OFFSET > globalOffsets;
+  globalOffsets.resizeWithoutInitializationOrDestruction( space, offsetsToSend );
+  OFFSET * const out = globalOffsets.data();
+  auto const first = entryStarts[rank];
+  forAll< hypre::execPolicy >( offsetsToSend, [=] GEOS_HYPRE_DEVICE ( localIndex i )
+  {
+    out[i] = static_cast< OFFSET >( first ) + offsets[i];
+  } );
+
+  array1d< COLUMN > converted;
+  COLUMN const * sendColumns;
+  if constexpr ( std::is_same_v< COLUMN, HYPRE_BigInt > )
+  {
+    sendColumns = columns;
+  }
+  else
+  {
+    converted.resizeWithoutInitializationOrDestruction( space, entries );
+    exportArray( hypre_CSRMatrixMemoryLocation( local ), columns, converted.toView() );
+    sendColumns = converted.data();
+  }
+
+  MPI_CHECK_ERROR( MpiWrapper::gatherv( out, offsetsToSend, MpiWrapper::bufferData( rowOffsets, true ),
+                                        rowCounts.data(), rowStarts.data(), root, mat.comm() ) );
+  MPI_CHECK_ERROR( MpiWrapper::gatherv( sendColumns, entries, MpiWrapper::bufferData( colIndices, true ),
+                                        entryCounts.data(), entryStarts.data(), root, mat.comm() ) );
+  MPI_CHECK_ERROR( MpiWrapper::gatherv( data, entries, MpiWrapper::bufferData( values, true ),
+                                        entryCounts.data(), entryStarts.data(), root, mat.comm() ) );
+  GEOS_LAI_CHECK_ERROR( hypre_CSRMatrixDestroy( local ) );
+}
+
 } // namespace
 
 template< typename OFFSET_TYPE, typename COLUMN_TYPE >
@@ -125,13 +186,19 @@ void HypreExport::exportCRS( HypreMatrix const & mat,
 {
   int const rank = MpiWrapper::commRank( mat.comm() );
 
+  if( m_vectors.root() >= 0 && MpiWrapper::gpuAwareMPI() && hypre_ParCSRMatrixMemoryLocation( mat.unwrapped() ) == HYPRE_MEMORY_DEVICE )
+  {
+    gatherDeviceCRS( mat, m_vectors.root(), rowOffsets, colIndices, values );
+    return;
+  }
+
   // import on target rank if needed, or extract diag+offd part in each rank
-  hypre_CSRMatrix * const localMatrix = m_targetRank < 0
+  hypre_CSRMatrix * const localMatrix = m_vectors.root() < 0
                                       ? hypre_MergeDiagAndOffd( mat.unwrapped() )
                                       : hypre_ParCSRMatrixToCSRMatrixAll( mat.unwrapped() );
-  GEOS_ERROR_IF( rank == m_targetRank && !localMatrix, "HypreExport: matrix is empty on target rank" );
+  GEOS_ERROR_IF( rank == m_vectors.root() && !localMatrix, "HypreExport: matrix is empty on target rank" );
 
-  if( m_targetRank < 0 || m_targetRank == rank )
+  if( m_vectors.root() < 0 || m_vectors.root() == rank )
   {
     HYPRE_Int const numRow = hypre_CSRMatrixNumRows( localMatrix );
     HYPRE_Int const numNz  = hypre_CSRMatrixNumNonzeros( localMatrix );
@@ -147,7 +214,7 @@ void HypreExport::exportCRS( HypreMatrix const & mat,
 
     // We have to handle two cases differently because hypre uses two different struct members
     // (j/big_j) to store the column indices depending on how we obtained the local matrix.
-    if( m_targetRank < 0 )
+    if( m_vectors.root() < 0 )
     {
       exportArray( location, hypre_CSRMatrixBigJ( localMatrix ), colIndices );
     }
@@ -171,95 +238,28 @@ void HypreExport::exportCRS( HypreMatrix const & mat,
 void HypreExport::exportVector( HypreVector const & vec,
                                 arrayView1d< real64 > const & values ) const
 {
-  int const rank = MpiWrapper::commRank( vec.comm() );
-
-  // Gather vector on target rank, or just get the local part
-  hypre_Vector * const localVector = m_targetRank < 0
-                                   ? hypre_ParVectorLocalVector( vec.unwrapped() )
-                                   : (hypre_Vector *)hypre::parVectorToVector( vec.unwrapped(), m_targetRank );
-  GEOS_ERROR_IF( rank == m_targetRank && !localVector, "HypreExport: vector is empty on target rank" );
-
-  if( m_targetRank < 0 || m_targetRank == rank )
+  if( m_vectors.root() >= 0 )
   {
-    GEOS_LAI_ASSERT_EQ( values.size(), hypre_VectorSize( localVector ) );
-    exportArray( hypre_VectorMemoryLocation( localVector ),
-                 hypre_VectorData( localVector ),
-                 values );
+    m_vectors.gather( vec.values(), values, vec.comm() );
+    return;
   }
-
-  if( m_targetRank >= 0 )
-  {
-    GEOS_LAI_CHECK_ERROR( hypre_SeqVectorDestroy( localVector ) );
-  }
+  auto * local = hypre_ParVectorLocalVector( vec.unwrapped() );
+  GEOS_LAI_ASSERT_EQ( values.size(), vec.localSize() );
+  exportArray( hypre_VectorMemoryLocation( local ), hypre_VectorData( local ), values );
 }
 
 void HypreExport::importVector( arrayView1d< real64 const > const & values,
                                 HypreVector & vec ) const
 {
-  hypre_Vector * const localVector = hypre_ParVectorLocalVector( vec.unwrapped() );
-
-  // Single-rank import: scatter the global vector from target rank to all ranks with rows
-  if( m_targetRank >= 0 && m_subComm != MPI_COMM_NULL )
+  if( m_vectors.root() >= 0 )
   {
-    int const subRank = MpiWrapper::commRank( m_subComm );
-    int const subSize = MpiWrapper::commSize( m_subComm );
-    int const parentRank = MpiWrapper::commRank( vec.comm() );
-
-    // Root of the sub-communicator must be the target rank (the constructor maps it to 0)
-    if( subRank == 0 )
-    {
-      GEOS_ERROR_IF( parentRank != m_targetRank,
-                     "HypreExport::importVector: target rank has no rows and is not in the sub-communicator" );
-    }
-
-    // Build counts and displacements from actual local sizes
-    int const myLocal = LvArray::integerConversion< int >( vec.localSize() );
-    array1d< int > counts( subSize );
-    MPI_CHECK_ERROR( MpiWrapper::allgather( &myLocal, 1, counts.data(), 1, m_subComm ) );
-
-    array1d< int > displs( subSize );
-    displs[0] = 0;
-    for( int i = 1; i < subSize; ++i )
-    {
-      displs[i] = displs[i-1] + counts[i-1];
-    }
-
-    // Root validates buffer size and prepares send pointer
-    real64 const * sendBuf = nullptr;
-    if( subRank == 0 )
-    {
-      int const total = displs[subSize-1] + counts[subSize-1];
-      GEOS_ERROR_IF_NE( vec.globalSize(), total );
-      GEOS_ERROR_IF_NE( values.size(), vec.globalSize() );
-      values.move( hostMemorySpace, false );
-      sendBuf = values.data();
-    }
-
-    // Receive local chunk into host buffer and then copy to hypre local vector (host/device)
-    array1d< real64 > recvBuf( myLocal );
-
-    MPI_CHECK_ERROR( MpiWrapper::scatterv( sendBuf,
-                                           counts.data(),
-                                           displs.data(),
-                                           recvBuf.data(),
-                                           myLocal,
-                                           /*root*/ 0,
-                                           m_subComm ) );
-
-    hypre_TMemcpy( hypre_VectorData( localVector ),
-                   recvBuf.data(),
-                   HYPRE_Real,
-                   vec.localSize(),
-                   hypre_VectorMemoryLocation( localVector ),
-                   HYPRE_MEMORY_HOST );
+    m_vectors.scatter( values, vec.open(), vec.comm() );
+    vec.close();
+    return;
   }
-  else
-  {
-    exportArray( hypre_VectorMemoryLocation( localVector ),
-                 values,
-                 hypre_VectorData( localVector ) );
-  }
-
+  auto * local = hypre_ParVectorLocalVector( vec.unwrapped() );
+  GEOS_LAI_ASSERT_EQ( values.size(), vec.localSize() );
+  exportArray( hypre_VectorMemoryLocation( local ), values, hypre_VectorData( local ) );
   vec.touch();
 }
 

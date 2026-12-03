@@ -20,7 +20,7 @@
 #ifndef GEOS_LINEARALGEBRA_INTERFACES_EPETRAEXPORT_HPP_
 #define GEOS_LINEARALGEBRA_INTERFACES_EPETRAEXPORT_HPP_
 
-#include "common/DataTypes.hpp"
+#include "linearAlgebra/interfaces/VectorScatter.hpp"
 
 #include <memory>
 
@@ -115,7 +115,7 @@ public:
 private:
 
   /// Target rank for single-rank export/import
-  integer m_targetRank = -1;
+  VectorScatter m_vectors;
 
   /// Epetra Map for the local vector used in single-rank export/import
   std::unique_ptr< Epetra_Map > m_serialMap;

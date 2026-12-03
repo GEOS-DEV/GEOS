@@ -289,9 +289,60 @@ TYPED_TEST_P( MatrixTest, RectangularMatrixOperations )
   EXPECT_DOUBLE_EQ( c, std::sqrt( static_cast< real64 >( nRows * ( nRows + 1 ) * ( 2 * nRows + 1 ) ) / 3.0 ) );
 }
 
+TYPED_TEST_P( MatrixTest, gatherAndScatter )
+{
+  using Matrix = typename TypeParam::ParallelMatrix;
+  using Vector = typename TypeParam::ParallelVector;
+  int const rank = MpiWrapper::commRank();
+  int const n = MpiWrapper::commSize();
+  int const root = n - 1;
+  // The last partition may be empty, including on the gather/scatter root.
+  int const localSize = ( n > 1 && rank == root && MpiWrapper::gpuAwareMPI() ) ? 0 : rank + 2;
+  Matrix matrix;
+  matrix.createWithLocalSize( localSize, localSize, 1, MPI_COMM_GEOS );
+  matrix.open();
+  for( globalIndex i = matrix.ilower(); i < matrix.iupper(); ++i )
+  {
+    matrix.insert( i, i, 2.0 + i );
+  }
+  matrix.close();
+  typename Matrix::Export transfer( matrix, root );
+  localIndex const size = rank == root ? LvArray::integerConversion< localIndex >( matrix.numGlobalRows() ) : 0;
+
+  array1d< long > offsets( rank == root ? size + 1 : 0 ), columns( size );
+  array1d< real64 > vals( size );
+  if( MpiWrapper::gpuAwareMPI() )
+  {
+    offsets.move( parallelDeviceMemorySpace );
+    columns.move( parallelDeviceMemorySpace );
+    vals.move( parallelDeviceMemorySpace );
+  }
+  transfer.exportCRS( matrix, offsets.toView(), columns.toView(), vals.toView() );
+  offsets.move( hostMemorySpace, false );
+  columns.move( hostMemorySpace, false );
+  vals.move( hostMemorySpace, false );
+  for( localIndex i = 0; i < size; ++i )
+  {
+    EXPECT_EQ( offsets[i], i );
+    EXPECT_EQ( columns[i], i );
+    EXPECT_EQ( vals[i], 2.0 + i );
+  }
+  if( rank == root ) EXPECT_EQ( offsets[size], size );
+
+  Vector vec;
+  vec.create( localSize, MPI_COMM_GEOS );
+  vals.move( parallelDeviceMemorySpace );
+  transfer.importVector( vals.toViewConst(), vec );
+  vec.scale( 3.0 );
+  transfer.exportVector( vec, vals.toView() );
+  vals.move( hostMemorySpace, false );
+  for( localIndex i = 0; i < size; ++i ) EXPECT_EQ( vals[i], 3.0 * ( 2.0 + i ) );
+}
+
 REGISTER_TYPED_TEST_SUITE_P( MatrixTest,
                              MatrixMatrixOperations,
-                             RectangularMatrixOperations );
+                             RectangularMatrixOperations,
+                             gatherAndScatter );
 
 #ifdef GEOS_USE_TRILINOS
 INSTANTIATE_TYPED_TEST_SUITE_P( Trilinos, MatrixTest, TrilinosInterface, );

@@ -206,8 +206,7 @@ inline HYPRE_BigInt const * toHypreBigInt( geos::globalIndex const * const index
  * @return a newly allocated serial vector (may be null on ranks that don't have any elements)
  * @note caller takes ownership and must dispose of the vector appropriately
  *
- * This is a wrapper around hypre_ParVectorToVectorAll() that works for both host-based
- * and device-based vectors without relying on Unified Memory.
+ * Returns host-readable values for output, including when the source vector is on device.
  */
 HYPRE_Vector parVectorToVectorAll( HYPRE_ParVector const vec );
 

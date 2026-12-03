@@ -20,13 +20,10 @@
 #ifndef GEOS_LINEARALGEBRA_INTERFACES_PETSCEXPORT_HPP_
 #define GEOS_LINEARALGEBRA_INTERFACES_PETSCEXPORT_HPP_
 
-#include "common/DataTypes.hpp"
+#include "linearAlgebra/interfaces/VectorScatter.hpp"
 
 /// IS struct forward declaration
 extern "C" struct _p_IS;
-
-/// VecScatter struct forward declaration
-extern "C" struct _p_PetscSF;
 
 namespace geos
 {
@@ -118,17 +115,12 @@ private:
   /// Alias for PETSc index set struct pointer
   using IS = struct _p_IS *;
 
-  /// Alias for PETSc vector scatter struct pointer
-  using VecScatter = struct _p_PetscSF *;
-
   /// Target rank for single-rank export/import
-  integer m_targetRank = -1;
+  VectorScatter m_vectors;
 
   /// Index set used in single-rank export/import
   IS m_indexSet{};
 
-  /// PETSc vector scatter context used in single-rank export/import
-  VecScatter m_scatter{};
 };
 
 } // namespace geos

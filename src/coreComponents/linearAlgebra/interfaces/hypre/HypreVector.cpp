@@ -369,15 +369,9 @@ void HypreVector::write( string const & filename,
 
       if( globalSize() > 0 )
       {
-        // Copy distributed parVector in a local vector on every process with at least one component
-        // Warning: works for a parVector that is smaller than 2^31-1
-        hypre_Vector * const fullVector = (hypre_Vector *)hypre::parVectorToVectorAll( m_vec );
-
-        // Identify the smallest process where vector exists
-        int const printRank = MpiWrapper::min( fullVector ? rank : MpiWrapper::commSize( comm() ), comm() );
-
-        // Write to file vector
-        if( MpiWrapper::commRank( comm() ) == printRank )
+        // Only the writer needs a host copy of the distributed vector.
+        hypre_Vector * const fullVector = (hypre_Vector *)hypre::parVectorToVector( m_vec, 0 );
+        if( rank == 0 )
         {
           std::ofstream os( filename, std::ios_base::app );
           GEOS_ERROR_IF( !os, GEOS_FMT( "Unable to open file for writing on rank {}: {}", rank, filename ) );

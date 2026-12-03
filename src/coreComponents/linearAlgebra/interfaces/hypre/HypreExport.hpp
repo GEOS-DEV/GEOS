@@ -20,7 +20,7 @@
 #ifndef GEOS_LINEARALGEBRA_INTERFACES_HYPREEXPORT_HPP_
 #define GEOS_LINEARALGEBRA_INTERFACES_HYPREEXPORT_HPP_
 
-#include "common/DataTypes.hpp"
+#include "linearAlgebra/interfaces/VectorScatter.hpp"
 
 namespace geos
 {
@@ -57,7 +57,7 @@ public:
   /**
    * @brief Destructor.
    */
-  ~HypreExport();
+  ~HypreExport() = default;
 
   /**
    * @brief Export the matrix into CRS arrays provided by the user.
@@ -110,10 +110,8 @@ public:
 private:
 
   /// Target rank for single-rank export/import
-  integer m_targetRank = -1;
+  VectorScatter m_vectors;
 
-  /// Subcommunicator for ranks that have rows (needed by hypre's scatter op).
-  MPI_Comm m_subComm = MPI_COMM_NULL;
 };
 
 } // namespace geos
