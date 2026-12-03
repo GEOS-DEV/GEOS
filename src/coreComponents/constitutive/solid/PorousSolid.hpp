@@ -297,7 +297,7 @@ private:
    *       points of an element are visited in order.
    */
   GEOS_HOST_DEVICE
-  void updatePermeabilityFromPorosity( localIndex const k,
+  void updatePermeabilityFromPressureAndPorosity( localIndex const k,
                                        localIndex const q,
                                        real64 const & pressure,
                                        integer const useInitialPorosity ) const
