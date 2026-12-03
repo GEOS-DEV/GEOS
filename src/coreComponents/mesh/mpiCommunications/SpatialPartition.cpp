@@ -13,6 +13,7 @@
  * ------------------------------------------------------------------------------------------------------------
  */
 
+#include "NeighborExchange.hpp"
 #include "SpatialPartition.hpp"
 #include "codingUtilities/Utilities.hpp"
 #include "LvArray/src/genericTensorOps.hpp"
@@ -845,93 +846,9 @@ void SpatialPartition::sendCoordinateListToNeighbors( arrayView1d< R1Tensor > co
                                                       stdVector< array1d< R1Tensor > > & particleCoordinatesReceivedFromNeighbors
                                                       )
 {
-  // Number of neighboring partitions
-  unsigned int nn = m_neighbors.size();
-
-  // The send buffer is identical for each neighbor, and contains the packed coordinate list.
-  unsigned int sizeToBePacked = 0;                                                        // size of the outgoing data with packing=false
-                                                                                          // (we need to run through it first without
-                                                                                          // packing so we can size the buffer)
-  unsigned int sizeOfPacked = 0;                                                          // size of the outgoing data with packing=true
-  buffer_unit_type * junk;                                                                // junk buffer, stores nothing since we're just
-                                                                                          // getting the buffer size on the first pass
-  sizeToBePacked += bufferOps::Pack< false >( junk,
-                                              particleCoordinatesSendingToNeighbors );    // get the size of the coordinate list
-  buffer_type sendBuffer( sizeToBePacked );                                               // the actual sized buffer that we pack into
-  buffer_unit_type * sendBufferPtr = sendBuffer.data();                                   // get a pointer to the buffer
-  sizeOfPacked += bufferOps::Pack< true >( sendBufferPtr,
-                                           particleCoordinatesSendingToNeighbors );       // pack the coordinate list into the buffer
-  GEOS_ERROR_IF_NE( sizeToBePacked, sizeOfPacked );                                       // make sure the packer is self-consistent
-
-  // Declare the receive buffers
-  stdVector< unsigned int > sizeOfReceived( nn );
-  stdVector< buffer_type > receiveBuffer( nn );
-
-  // send the coordinate list to each neighbor.  Using an asynchronous send,
-  // the mpi request will be different for each send, but the buffer is the same
-  {
-    array1d< MPI_Request > sendRequest( nn );
-    array1d< MPI_Status >  sendStatus( nn );
-    array1d< MPI_Request > receiveRequest( nn );
-    array1d< MPI_Status >  receiveStatus( nn );
-
-    // Send/receive the size of the packed buffer
-    for( size_t n=0; n<nn; n++ )
-    {
-      // Initialize to null
-      sendRequest[n] = MPI_REQUEST_NULL;
-      receiveRequest[n] = MPI_REQUEST_NULL;
-
-      // Perform comms
-      m_neighbors[n].mpiISendReceive( &sizeOfPacked,
-                                      1,
-                                      sendRequest[n],
-                                      &(sizeOfReceived[n]),
-                                      1,
-                                      receiveRequest[n],
-                                      commData.commID(),
-                                      MPI_COMM_GEOS );
-    }
-    MPI_Waitall( nn, sendRequest.data(), sendStatus.data());
-    MPI_Waitall( nn, receiveRequest.data(), receiveStatus.data());
-  }
-
-  // Send/receive the buffer containing the list of coordinates
-  {
-    array1d< MPI_Request > sendRequest( nn );
-    array1d< MPI_Status >  sendStatus( nn );
-    array1d< MPI_Request > receiveRequest( nn );
-    array1d< MPI_Status >  receiveStatus( nn );
-
-    for( size_t n=0; n<nn; n++ )
-    {
-      // Initialize to null
-      sendRequest[n] = MPI_REQUEST_NULL;
-      receiveRequest[n] = MPI_REQUEST_NULL;
-
-      // Perform comms
-      receiveBuffer[n].resize( sizeOfReceived[n] );
-      m_neighbors[n].mpiISendReceive( sendBuffer.data(),   // TODO: This can't be sendBufferPtr, why not? I guess cuz sendBufferPtr gets
-                                                           // incremented (moved) during packing.
-                                      sizeOfPacked,
-                                      sendRequest[n],
-                                      receiveBuffer[n].data(),
-                                      sizeOfReceived[n],
-                                      receiveRequest[n],
-                                      commData.commID(),
-                                      MPI_COMM_GEOS );
-    }
-    MPI_Waitall( nn, sendRequest.data(), sendStatus.data());
-    MPI_Waitall( nn, receiveRequest.data(), receiveStatus.data());
-  }
-
-  // Unpack the received coordinate list from each neighbor
-  for( size_t n=0; n<nn; n++ )
-  {
-    // Unpack the buffer to an array of coordinates.
-    const buffer_unit_type * receiveBufferPtr = receiveBuffer[n].data();  // needed for const cast
-    bufferOps::Unpack( receiveBufferPtr, particleCoordinatesReceivedFromNeighbors[n] );
-  }
+  exchangeNeighborArrays( m_neighbors, commData,
+                          [&]( int ) -> auto const & { return particleCoordinatesSendingToNeighbors; },
+                          particleCoordinatesReceivedFromNeighbors );
 }
 
 template< typename indexType >
@@ -939,98 +856,9 @@ void SpatialPartition::sendListOfIndicesToNeighbors( stdVector< array1d< indexTy
                                                      MPI_iCommData & commData,
                                                      stdVector< array1d< indexType > > & listReceivedFromEachNeighbor )
 {
-  // Number of neighboring partitions
-  unsigned int nn = m_neighbors.size();
-
-  // Pack the outgoing lists of local indices
-  stdVector< unsigned int > sizeOfPacked( nn );
-  stdVector< buffer_type > sendBuffer( nn );
-  for( size_t n=0; n<nn; n++ )
-  {
-    unsigned int sizeToBePacked = 0;                                                  // size of the outgoing data with packing=false (we
-                                                                                      // need to run through it first without packing so we
-                                                                                      // can size the buffer)
-    sizeOfPacked[n] = 0;                                                              // size of the outgoing data with packing=true
-    buffer_unit_type * junk;                                                          // junk buffer, stores nothing since we're just
-                                                                                      // getting the buffer size on the first pass
-    sizeToBePacked += bufferOps::Pack< false >( junk,
-                                                listSendingToEachNeighbor[n] );       // get the size of the list of local indices
-    sendBuffer[n].resize( sizeToBePacked );                                           // the actual sized buffer that we pack into
-    buffer_unit_type * sendBufferPtr = sendBuffer[n].data();                          // get a pointer to the buffer
-    sizeOfPacked[n] += bufferOps::Pack< true >( sendBufferPtr,
-                                                listSendingToEachNeighbor[n] );       // pack the list of local indices into the buffer
-    GEOS_ERROR_IF_NE( sizeToBePacked, sizeOfPacked[n] );                             // make sure the packer is self-consistent
-  }
-
-  // Declare the receive buffers
-  stdVector< unsigned int > sizeOfReceived( nn ); // TODO: decide if these number-of-neighbor-sized arrays should be array1d, stdVector
-                                                  // or std::array
-  stdVector< buffer_type > receiveBuffer( nn );
-
-  // send the list of local indices to each neighbor using an asynchronous send
-  {
-    array1d< MPI_Request > sendRequest( nn );
-    array1d< MPI_Status >  sendStatus( nn );
-    array1d< MPI_Request > receiveRequest( nn );
-    array1d< MPI_Status >  receiveStatus( nn );
-
-    // Send/receive the size of the packed buffer
-    for( size_t n=0; n<nn; n++ )
-    {
-      // Initialize to null
-      sendRequest[n] = MPI_REQUEST_NULL;
-      receiveRequest[n] = MPI_REQUEST_NULL;
-
-      // Perform comms
-      m_neighbors[n].mpiISendReceive( &(sizeOfPacked[n]),
-                                      1,
-                                      sendRequest[n],
-                                      &(sizeOfReceived[n]),
-                                      1,
-                                      receiveRequest[n],
-                                      commData.commID(),
-                                      MPI_COMM_GEOS );
-    }
-    MPI_Waitall( nn, sendRequest.data(), sendStatus.data());
-    MPI_Waitall( nn, receiveRequest.data(), receiveStatus.data());
-  }
-
-  // Send/receive the buffer containing the list of local indices
-  {
-    array1d< MPI_Request > sendRequest( nn );
-    array1d< MPI_Status >  sendStatus( nn );
-    array1d< MPI_Request > receiveRequest( nn );
-    array1d< MPI_Status >  receiveStatus( nn );
-
-    for( size_t n=0; n<nn; n++ )
-    {
-      // Initialize to null
-      sendRequest[n] = MPI_REQUEST_NULL;
-      receiveRequest[n] = MPI_REQUEST_NULL;
-
-      // Perform comms
-      receiveBuffer[n].resize( sizeOfReceived[n] );
-      m_neighbors[n].mpiISendReceive( sendBuffer[n].data(),   // TODO: This can't be sendBufferPtr, why not? I guess cuz sendBufferPtr gets
-                                                              // incremented (moved) during packing.
-                                      sizeOfPacked[n],
-                                      sendRequest[n],
-                                      receiveBuffer[n].data(),
-                                      sizeOfReceived[n],
-                                      receiveRequest[n],
-                                      commData.commID(),
-                                      MPI_COMM_GEOS );
-    }
-    MPI_Waitall( nn, sendRequest.data(), sendStatus.data());
-    MPI_Waitall( nn, receiveRequest.data(), receiveStatus.data());
-  }
-
-  // Unpack the received list of local indices from each neighbor
-  for( size_t n=0; n<nn; n++ )
-  {
-    // Unpack the buffer to an array of coordinates.
-    const buffer_unit_type * receiveBufferPtr = receiveBuffer[n].data();  // needed for const cast
-    bufferOps::Unpack( receiveBufferPtr, listReceivedFromEachNeighbor[n] );
-  }
+  exchangeNeighborArrays( m_neighbors, commData,
+                          [&]( int n ) -> auto const & { return listSendingToEachNeighbor[n]; },
+                          listReceivedFromEachNeighbor );
 }
 
 void SpatialPartition::sendParticlesToNeighbor( ParticleSubRegionBase & subRegion,

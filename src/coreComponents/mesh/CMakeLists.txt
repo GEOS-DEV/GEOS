@@ -100,6 +100,7 @@ set( mesh_headers
      mpiCommunications/CommunicationTools.hpp
      mpiCommunications/MPI_iCommData.hpp
      mpiCommunications/NeighborCommunicator.hpp
+     mpiCommunications/NeighborExchange.hpp
      mpiCommunications/NeighborData.hpp
      mpiCommunications/PartitionBase.hpp
      mpiCommunications/SpatialPartition.hpp

@@ -865,7 +865,7 @@ void SinglePhaseReactiveTransport::initializePostInitialConditionsPreSubGroups()
     fieldsToBeSync.addElementFields( { fields::flow::logPrimarySpeciesConcentration::key() },
                                      regionNames );
 
-    CommunicationTools::getInstance().synchronizeFields( fieldsToBeSync, mesh, domain.getNeighbors(), false );
+    CommunicationTools::getInstance().synchronizeFields( fieldsToBeSync, mesh, domain.getNeighbors(), MpiWrapper::gpuAwareMPI() );
   } );
 
   FlowSolverBase::initializeState( domain );

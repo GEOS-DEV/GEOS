@@ -472,7 +472,7 @@ void ImmiscibleMultiphaseFlow::initializePostInitialConditionsPreSubGroups()
                                        fields::immiscibleMultiphaseFlow::phaseVolumeFraction::key() },
                                      regionNames );
 
-    CommunicationTools::getInstance().synchronizeFields( fieldsToBeSync, mesh, domain.getNeighbors(), false );
+    CommunicationTools::getInstance().synchronizeFields( fieldsToBeSync, mesh, domain.getNeighbors(), MpiWrapper::gpuAwareMPI() );
   } );
 
   initializeState( domain );

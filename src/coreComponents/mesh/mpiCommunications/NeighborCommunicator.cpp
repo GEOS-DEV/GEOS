@@ -20,6 +20,7 @@
 
 #include "NeighborCommunicator.hpp"
 #include "MPI_iCommData.hpp"
+#include "LvArray/src/umpireInterface.hpp"
 
 #include "common/TimingMacros.hpp"
 #include "mesh/ObjectManagerBase.hpp"
@@ -112,6 +113,7 @@ void NeighborCommunicator::mpiWaitAll( int const GEOS_UNUSED_PARAM( commID ),
 
 void NeighborCommunicator::clear()
 {
+  m_deviceExchanges.clear();
   for( int i = 0; i < maxComm; ++i )
   {
     m_sendBuffer[i].clear();
@@ -490,213 +492,325 @@ void NeighborCommunicator::unpackAndRebuildSyncLists( MeshLevel & mesh,
 }
 
 
-int NeighborCommunicator::packCommSizeForSync( string_array const & fieldNames,
-                                               ObjectManagerBase const & manager,
-                                               int const commID,
-                                               bool onDevice,
-                                               parallelDeviceEvents & events )
+namespace
 {
-  arrayView1d< localIndex const > const & ghostsToSend = manager.getNeighborData( m_neighborRank ).ghostsToSend();
-  localIndex const bufferSize = manager.packSize( fieldNames, ghostsToSend, 0, onDevice, events );
-  m_sendBufferSize[commID] = LvArray::integerConversion< int >( bufferSize );
-  return m_sendBufferSize[commID];
+
+bool useDeviceMessage( bool onDevice )
+{
+#if defined( GEOS_USE_CHAI ) && ( defined( GEOS_USE_CUDA ) || defined( GEOS_USE_HIP ) )
+  return onDevice && ( MpiWrapper::gpuAwareMPI() || !getPreferPinned() );
+#else
+  GEOS_UNUSED_VAR( onDevice );
+  return false;
+#endif
 }
 
-
-int NeighborCommunicator::packCommSizeForSync( FieldIdentifiers const & fieldsToBeSync,
-                                               MeshLevel const & mesh,
-                                               int const commID,
-                                               bool onDevice,
-                                               parallelDeviceEvents & events )
+// Apply the same manager ordering to sizing, packing and unpacking.
+template< typename MESH, typename F >
+void forFieldManagers( FieldIdentifiers const & fields, MESH & mesh, F && visit )
 {
-  GEOS_MARK_FUNCTION;
-
-  NodeManager const & nodeManager = mesh.getNodeManager();
-  EdgeManager const & edgeManager = mesh.getEdgeManager();
-  FaceManager const & faceManager = mesh.getFaceManager();
-  ElementRegionManager const & elemManager = mesh.getElemManager();
-
-  arrayView1d< localIndex const > const & nodeGhostsToSend = nodeManager.getNeighborData( m_neighborRank ).ghostsToSend();
-  arrayView1d< localIndex const > const & edgeGhostsToSend = edgeManager.getNeighborData( m_neighborRank ).ghostsToSend();
-  arrayView1d< localIndex const > const & faceGhostsToSend = faceManager.getNeighborData( m_neighborRank ).ghostsToSend();
-
-  int bufferSize = 0;
-
-  for( auto const & iter : fieldsToBeSync.getFields() )
+  for( auto const & [key, names] : fields.getFields() )
   {
-    FieldLocation const location = fieldsToBeSync.getLocation( iter.first );
+    FieldLocation const location = fields.getLocation( key );
     switch( location )
     {
-      case FieldLocation::Node:
-      {
-        bufferSize += nodeManager.packSize( iter.second, nodeGhostsToSend, 0, onDevice, events );
-        break;
-      }
-      case FieldLocation::Edge:
-      {
-        bufferSize += edgeManager.packSize( iter.second, edgeGhostsToSend, 0, onDevice, events );
-        break;
-      }
-      case FieldLocation::Face:
-      {
-        bufferSize += faceManager.packSize( iter.second, faceGhostsToSend, 0, onDevice, events );
-        break;
-      }
+      case FieldLocation::Node: visit( mesh.getNodeManager(), names, location ); break;
+      case FieldLocation::Edge: visit( mesh.getEdgeManager(), names, location ); break;
+      case FieldLocation::Face: visit( mesh.getFaceManager(), names, location ); break;
       case FieldLocation::Elem:
-      {
-        elemManager.getRegion( fieldsToBeSync.getRegionName( iter.first ) ).forElementSubRegions< ElementSubRegionBase >( [&]( ElementSubRegionBase const & subRegion )
-        {
-          bufferSize += subRegion.packSize( iter.second, subRegion.getNeighborData( m_neighborRank ).ghostsToSend(), 0, onDevice, events );
-        } );
+        mesh.getElemManager().getRegion( fields.getRegionName( key ) ).template forElementSubRegions< ElementSubRegionBase >(
+          [&]( auto & subRegion ){ visit( subRegion, names, location ); } );
         break;
-      }
     }
   }
-  this->m_sendBufferSize[commID] = bufferSize;
-  return bufferSize;
 }
 
-void NeighborCommunicator::packCommBufferForSync( string_array const & fieldNames,
-                                                  ObjectManagerBase const & manager,
-                                                  int const commID,
-                                                  bool onDevice,
-                                                  parallelDeviceEvents & events )
+int nextFieldOffset( int offset, localIndex bytes )
 {
-  arrayView1d< localIndex const > const & ghostsToSend = manager.getNeighborData( m_neighborRank ).ghostsToSend();
-
-  buffer_type & sendBuff = sendBuffer( commID );
-  localIndex const bufferSize =  LvArray::integerConversion< localIndex >( sendBuff.size() );
-  buffer_unit_type * sendBufferPtr = sendBuff.data();
-
-  localIndex const packedSize = manager.pack( sendBufferPtr, fieldNames, ghostsToSend, 0, onDevice, events );
-  GEOS_ERROR_IF_NE( bufferSize, packedSize );
+  constexpr size_t alignment = alignof( std::max_align_t );
+  size_t const end = size_t( offset ) + LvArray::integerConversion< size_t >( bytes );
+  return LvArray::integerConversion< int >( ( end + alignment - 1 ) / alignment * alignment );
 }
 
+template< typename T >
+void appendMetadata( buffer_type & metadata, T const & value )
+{
+  size_t const start = metadata.size();
+  buffer_unit_type * ptr = nullptr;
+  metadata.resize( start + bufferOps::Pack< false >( ptr, value ) );
+  ptr = metadata.data() + start;
+  bufferOps::Pack< true >( ptr, value );
+}
 
-void NeighborCommunicator::packCommBufferForSync( FieldIdentifiers const & fieldsToBeSync,
-                                                  MeshLevel const & mesh,
-                                                  int const commID,
-                                                  bool onDevice,
-                                                  parallelDeviceEvents & events )
+}
+
+void NeighborCommunicator::DeviceMessage::allocate()
+{
+  GEOS_ERROR_IF_LT( sizes.payload, 0 );
+  GEOS_ERROR_IF_LT( sizes.directory, 0 );
+  // Discard the previous message before growing an allocation in device memory.
+  storage.resizeWithoutInitializationOrDestruction( parallelDeviceMemorySpace, 0 );
+  storage.resizeWithoutInitializationOrDestruction( parallelDeviceMemorySpace, sizes.payload );
+  directory.resize( sizes.directory );
+  if( !MpiWrapper::gpuAwareMPI() )
+  {
+    staging.resize( sizes.payload );
+  }
+}
+
+buffer_unit_type * NeighborCommunicator::DeviceMessage::mpiData()
+{
+  return MpiWrapper::gpuAwareMPI() ? storage.data() : staging.data();
+}
+
+void NeighborCommunicator::DeviceExchange::waitDirectory()
+{
+  MpiWrapper::wait( &receive.directoryRequest, MPI_STATUS_IGNORE );
+  MpiWrapper::wait( &send.directoryRequest, MPI_STATUS_IGNORE );
+  if( !MpiWrapper::gpuAwareMPI() && receive.sizes.payload )
+  {
+    LvArray::umpireInterface::copy( receive.storage.data(), receive.staging.data(), receive.sizes.payload );
+  }
+}
+
+void NeighborCommunicator::DeviceExchange::reset()
+{
+  fields.clear();
+  send.directory.clear();
+  send.sizes.payload = 0;
+  send.sizes.directory = 0;
+}
+
+void NeighborCommunicator::DeviceExchange::add( ObjectManagerBase const & manager, string_array const & names,
+                                                int neighbor, parallelDeviceEvents & events )
+{
+  auto const indices = manager.getNeighborData( neighbor ).ghostsToSend();
+  appendMetadata( send.directory, manager.getName() );
+  appendMetadata( send.directory, indices.size() );
+  if( indices.empty() )
+  {
+    return;
+  }
+
+  auto const wrappers = manager.getWrappersForPacking( names );
+  appendMetadata( send.directory, LvArray::integerConversion< localIndex >( wrappers.size() ) );
+  for( auto const * wrapper : wrappers )
+  {
+    buffer_unit_type * unused = nullptr;
+    localIndex const bytes = wrapper->packByIndex< false >( unused, indices, false, true, events );
+    appendMetadata( send.directory, wrapper->getName() );
+    appendMetadata( send.directory, bytes );
+    if( bytes > 0 )
+    {
+      fields.push_back( { wrapper, indices, send.sizes.payload, bytes } );
+    }
+    send.sizes.payload = nextFieldOffset( send.sizes.payload, bytes );
+  }
+}
+
+void NeighborCommunicator::DeviceExchange::pack( parallelDeviceEvents & events )
+{
+  for( SendField const & field : fields )
+  {
+    auto * ptr = send.storage.data() + field.offset;
+    localIndex const bytes = field.wrapper->packByIndex< true >( ptr, field.indices, false, true, events );
+    GEOS_ERROR_IF_NE( bytes, field.bytes );
+  }
+
+}
+
+void NeighborCommunicator::DeviceReader::unpack( ObjectManagerBase & manager, int neighbor,
+                                                 MPI_Op op, parallelDeviceEvents & events )
+{
+  string name;
+  bufferOps::Unpack( metadata, name );
+  GEOS_ERROR_IF_NE( name, manager.getName() );
+  auto const indices = manager.getNeighborData( neighbor ).ghostsToReceive().toViewConst();
+  localIndex count;
+  bufferOps::Unpack( metadata, count );
+  GEOS_ERROR_IF_NE( indices.size(), count );
+  if( count == 0 )
+  {
+    return;
+  }
+
+  localIndex numFields;
+  bufferOps::Unpack( metadata, numFields );
+  for( localIndex i = 0; i < numFields; ++i )
+  {
+    bufferOps::Unpack( metadata, name );
+    localIndex sentBytes;
+    bufferOps::Unpack( metadata, sentBytes );
+    auto & wrapper = manager.getWrapperBase( name );
+    buffer_unit_type * unused = nullptr;
+    localIndex const bytes = wrapper.packByIndex< false >( unused, indices, false, true, events );
+    GEOS_ERROR_IF_NE( bytes, sentBytes );
+    if( bytes == 0 )
+    {
+      continue;
+    }
+    auto const * ptr = message.storage.data() + offset;
+    offset = nextFieldOffset( offset, bytes );
+    GEOS_ERROR_IF_GT( offset, message.sizes.payload );
+    wrapper.unpackByIndex( ptr, indices, false, true, events, op );
+  }
+}
+
+void NeighborCommunicator::DeviceReader::finish() const
+{
+  GEOS_ERROR_IF_NE( offset, message.sizes.payload );
+  GEOS_ERROR_IF( message.sizes.directory && metadata != message.directory.data() + message.sizes.directory, "Incorrect field directory size" );
+}
+
+void NeighborCommunicator::exchangeFieldSizes( MPI_iCommData & comm, int neighbor, bool onDevice )
+{
+  int const id = comm.commID();
+  if( useDeviceMessage( onDevice ) )
+  {
+    auto & exchange = m_deviceExchanges.at( id );
+    exchange.send.sizes.directory = LvArray::integerConversion< int >( exchange.send.directory.size() );
+    exchange.send.allocate();
+    mpiISendReceive( &exchange.send.sizes, 1, comm.mpiSendBufferSizeRequest( neighbor ),
+                     &exchange.receive.sizes, 1, comm.mpiRecvBufferSizeRequest( neighbor ), id, MPI_COMM_GEOS );
+  }
+  else
+  {
+    mpiISendReceiveBufferSizes( id, comm.mpiSendBufferSizeRequest( neighbor ), comm.mpiRecvBufferSizeRequest( neighbor ), MPI_COMM_GEOS );
+    resizeSendBuffer( id, m_sendBufferSize[id] );
+  }
+}
+
+void NeighborCommunicator::exchangeFields( MPI_iCommData & comm, int neighbor, bool onDevice )
+{
+  int const id = comm.commID();
+  if( useDeviceMessage( onDevice ) )
+  {
+    auto & exchange = m_deviceExchanges.at( id );
+    exchange.receive.allocate();
+    if( !MpiWrapper::gpuAwareMPI() && exchange.send.sizes.payload )
+    {
+      LvArray::umpireInterface::copy( exchange.send.staging.data(), exchange.send.storage.data(), exchange.send.sizes.payload );
+    }
+    // MPI matches the directory before the payload for the same source and tag.
+    mpiISendReceive( exchange.send.directory.data(), exchange.send.sizes.directory, exchange.send.directoryRequest,
+                     exchange.receive.directory.data(), exchange.receive.sizes.directory, exchange.receive.directoryRequest, id, MPI_COMM_GEOS );
+    mpiISendReceive( exchange.send.mpiData(), exchange.send.sizes.payload, comm.mpiSendBufferRequest( neighbor ),
+                     exchange.receive.mpiData(), exchange.receive.sizes.payload, comm.mpiRecvBufferRequest( neighbor ), id, MPI_COMM_GEOS );
+  }
+  else
+  {
+    mpiISendReceiveBuffers( id, comm.mpiSendBufferRequest( neighbor ), comm.mpiRecvBufferRequest( neighbor ), MPI_COMM_GEOS );
+  }
+}
+
+int NeighborCommunicator::packCommSizeForSync( string_array const & names, ObjectManagerBase const & manager,
+                                               int const id, bool onDevice, parallelDeviceEvents & events )
+{
+  if( useDeviceMessage( onDevice ) )
+  {
+    auto & exchange = m_deviceExchanges[id];
+    exchange.reset();
+    exchange.add( manager, names, m_neighborRank, events );
+    return LvArray::integerConversion< int >( exchange.send.sizes.payload + exchange.send.directory.size() );
+  }
+  auto const & indices = manager.getNeighborData( m_neighborRank ).ghostsToSend();
+  return m_sendBufferSize[id] = LvArray::integerConversion< int >( manager.packSize( names, indices, 0, onDevice, events ) );
+}
+
+int NeighborCommunicator::packCommSizeForSync( FieldIdentifiers const & fields, MeshLevel const & mesh,
+                                               int const id, bool onDevice, parallelDeviceEvents & events )
 {
   GEOS_MARK_FUNCTION;
-
-  NodeManager const & nodeManager = mesh.getNodeManager();
-  EdgeManager const & edgeManager = mesh.getEdgeManager();
-  FaceManager const & faceManager = mesh.getFaceManager();
-  ElementRegionManager const & elemManager = mesh.getElemManager();
-
-  arrayView1d< localIndex const > const & nodeGhostsToSend = nodeManager.getNeighborData( m_neighborRank ).ghostsToSend();
-  arrayView1d< localIndex const > const & edgeGhostsToSend = edgeManager.getNeighborData( m_neighborRank ).ghostsToSend();
-  arrayView1d< localIndex const > const & faceGhostsToSend = faceManager.getNeighborData( m_neighborRank ).ghostsToSend();
-
-  buffer_type & sendBuff = sendBuffer( commID );
-  localIndex const bufferSize =  LvArray::integerConversion< localIndex >( sendBuff.size() );
-  buffer_unit_type * sendBufferPtr = sendBuff.data();
-
-  localIndex packedSize = 0;
-
-  for( auto const & iter : fieldsToBeSync.getFields() )
+  if( useDeviceMessage( onDevice ) )
   {
-    FieldLocation const location = fieldsToBeSync.getLocation( iter.first );
-    switch( location )
+    auto & exchange = m_deviceExchanges[id];
+    exchange.reset();
+    forFieldManagers( fields, mesh, [&]( auto const & manager, auto const & names, FieldLocation )
     {
-      case FieldLocation::Node:
-      {
-        packedSize += nodeManager.pack( sendBufferPtr, iter.second, nodeGhostsToSend, 0, onDevice, events );
-        break;
-      }
-      case FieldLocation::Edge:
-      {
-        packedSize += edgeManager.pack( sendBufferPtr, iter.second, edgeGhostsToSend, 0, onDevice, events );
-        break;
-      }
-      case FieldLocation::Face:
-      {
-        packedSize += faceManager.pack( sendBufferPtr, iter.second, faceGhostsToSend, 0, onDevice, events );
-        break;
-      }
-      case FieldLocation::Elem:
-      {
-        elemManager.getRegion( fieldsToBeSync.getRegionName( iter.first ) ).forElementSubRegions< ElementSubRegionBase >( [&]( ElementSubRegionBase const & subRegion )
-        {
-          packedSize += subRegion.pack( sendBufferPtr, iter.second, subRegion.getNeighborData( m_neighborRank ).ghostsToSend(), 0, onDevice, events );
-        } );
-        break;
-      }
-    }
+      exchange.add( manager, names, m_neighborRank, events );
+    } );
+    return LvArray::integerConversion< int >( exchange.send.sizes.payload + exchange.send.directory.size() );
   }
-
-  GEOS_ERROR_IF_NE( bufferSize, packedSize );
+  localIndex bytes = 0;
+  forFieldManagers( fields, mesh, [&]( auto const & manager, auto const & names, FieldLocation )
+  {
+    bytes += manager.packSize( names, manager.getNeighborData( m_neighborRank ).ghostsToSend(), 0, onDevice, events );
+  } );
+  return m_sendBufferSize[id] = LvArray::integerConversion< int >( bytes );
 }
 
-
-void NeighborCommunicator::unpackBufferForSync( ObjectManagerBase & manager,
-                                                int const commID,
-                                                bool onDevice,
-                                                parallelDeviceEvents & events )
+void NeighborCommunicator::packCommBufferForSync( string_array const & names, ObjectManagerBase const & manager,
+                                                  int const id, bool onDevice, parallelDeviceEvents & events )
 {
-  buffer_type const & receiveBuff = receiveBuffer( commID );
-  buffer_unit_type const * receiveBufferPtr = receiveBuff.data();
-
-  array1d< localIndex > & ghostsToReceive = manager.getNeighborData( m_neighborRank ).ghostsToReceive();
-  manager.unpack( receiveBufferPtr, ghostsToReceive, 0, onDevice, events );
+  if( useDeviceMessage( onDevice ) )
+  {
+    m_deviceExchanges.at( id ).pack( events );
+    return;
+  }
+  auto * ptr = sendBuffer( id ).data();
+  auto const & indices = manager.getNeighborData( m_neighborRank ).ghostsToSend();
+  auto const bytes = manager.pack( ptr, names, indices, 0, onDevice, events );
+  GEOS_ERROR_IF_NE( m_sendBufferSize[id], bytes );
 }
 
-
-void NeighborCommunicator::unpackBufferForSync( FieldIdentifiers const & fieldsToBeSync,
-                                                MeshLevel & mesh,
-                                                int const commID,
-                                                bool onDevice,
-                                                parallelDeviceEvents & events,
-                                                MPI_Op op )
+void NeighborCommunicator::packCommBufferForSync( FieldIdentifiers const & fields, MeshLevel const & mesh,
+                                                  int const id, bool onDevice, parallelDeviceEvents & events )
 {
   GEOS_MARK_FUNCTION;
-
-  buffer_type const & receiveBuff = receiveBuffer( commID );
-  buffer_unit_type const * receiveBufferPtr = receiveBuff.data();
-
-  NodeManager & nodeManager = mesh.getNodeManager();
-  EdgeManager & edgeManager = mesh.getEdgeManager();
-  FaceManager & faceManager = mesh.getFaceManager();
-  ElementRegionManager & elemManager = mesh.getElemManager();
-
-  array1d< localIndex > & nodeGhostsToReceive = nodeManager.getNeighborData( m_neighborRank ).ghostsToReceive();
-  array1d< localIndex > & edgeGhostsToReceive = edgeManager.getNeighborData( m_neighborRank ).ghostsToReceive();
-  array1d< localIndex > & faceGhostsToReceive = faceManager.getNeighborData( m_neighborRank ).ghostsToReceive();
-
-  int unpackedSize = 0;
-
-  for( auto const & iter : fieldsToBeSync.getFields() )
+  if( useDeviceMessage( onDevice ) )
   {
-    FieldLocation const location = fieldsToBeSync.getLocation( iter.first );
-    switch( location )
-    {
-      case FieldLocation::Node:
-      {
-        unpackedSize += nodeManager.unpack( receiveBufferPtr, nodeGhostsToReceive, 0, onDevice, events, op );
-        break;
-      }
-      case FieldLocation::Edge:
-      {
-        unpackedSize += edgeManager.unpack( receiveBufferPtr, edgeGhostsToReceive, 0, onDevice, events );
-        break;
-      }
-      case FieldLocation::Face:
-      {
-        unpackedSize += faceManager.unpack( receiveBufferPtr, faceGhostsToReceive, 0, onDevice, events );
-        break;
-      }
-      case FieldLocation::Elem:
-      {
-        elemManager.getRegion( fieldsToBeSync.getRegionName( iter.first ) ).forElementSubRegions< ElementSubRegionBase >( [&]( ElementSubRegionBase & subRegion )
-        {
-          unpackedSize += subRegion.unpack( receiveBufferPtr, subRegion.getNeighborData( m_neighborRank ).ghostsToReceive(), 0, onDevice, events );
-        } );
-        break;
-      }
-    }
+    m_deviceExchanges.at( id ).pack( events );
+    return;
   }
+  auto * ptr = sendBuffer( id ).data();
+  localIndex bytes = 0;
+  forFieldManagers( fields, mesh, [&]( auto const & manager, auto const & names, FieldLocation )
+  {
+    bytes += manager.pack( ptr, names, manager.getNeighborData( m_neighborRank ).ghostsToSend(), 0, onDevice, events );
+  } );
+  GEOS_ERROR_IF_NE( m_sendBufferSize[id], bytes );
+}
+
+void NeighborCommunicator::unpackBufferForSync( ObjectManagerBase & manager, int const id, bool onDevice, parallelDeviceEvents & events )
+{
+  if( useDeviceMessage( onDevice ) )
+  {
+    auto & exchange = m_deviceExchanges.at( id );
+    exchange.waitDirectory();
+    auto const & receive = exchange.receive;
+    DeviceReader reader{ receive, receive.directory.data() };
+    reader.unpack( manager, m_neighborRank, MPI_REPLACE, events );
+    reader.finish();
+    return;
+  }
+  auto const * ptr = receiveBuffer( id ).data();
+  auto & indices = manager.getNeighborData( m_neighborRank ).ghostsToReceive();
+  manager.unpack( ptr, indices, 0, onDevice, events );
+}
+
+void NeighborCommunicator::unpackBufferForSync( FieldIdentifiers const & fields, MeshLevel & mesh,
+                                                int const id, bool onDevice, parallelDeviceEvents & events, MPI_Op op )
+{
+  GEOS_MARK_FUNCTION;
+  if( useDeviceMessage( onDevice ) )
+  {
+    auto & exchange = m_deviceExchanges.at( id );
+    exchange.waitDirectory();
+    auto const & receive = exchange.receive;
+    DeviceReader reader{ receive, receive.directory.data() };
+    forFieldManagers( fields, mesh, [&]( auto & manager, auto const &, FieldLocation loc )
+    {
+      reader.unpack( manager, m_neighborRank, loc == FieldLocation::Node ? op : MPI_REPLACE, events );
+    } );
+    reader.finish();
+    return;
+  }
+  auto const * ptr = receiveBuffer( id ).data();
+  forFieldManagers( fields, mesh, [&]( auto & manager, auto const &, FieldLocation loc )
+  {
+    auto & indices = manager.getNeighborData( m_neighborRank ).ghostsToReceive();
+    manager.unpack( ptr, indices, 0, onDevice, events, loc == FieldLocation::Node ? op : MPI_REPLACE );
+  } );
 }
 
 

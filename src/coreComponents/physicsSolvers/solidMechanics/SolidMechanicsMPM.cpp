@@ -1248,12 +1248,6 @@ void SolidMechanicsMPM::syncGridFields( stdVector< std::string > const & fieldNa
                                         MeshLevel & mesh,
                                         MPI_Op op )
 {
-  // (0) Bring grid fields to host
-  for( auto const & name : fieldNames )
-  {
-    WrapperBase & wrapper = nodeManager.getWrapperBase( name );
-    wrapper.move( LvArray::MemorySpace::host, true );
-  }
 
   // (1) Initialize
   FieldIdentifiers fieldsToBeSynced;
@@ -1269,9 +1263,7 @@ void SolidMechanicsMPM::syncGridFields( stdVector< std::string > const & fieldNa
     int const neighborRank = neighbors[n].neighborRank();
     array1d< localIndex > & nodeGhostsToReceive = nodeManager.getNeighborData( neighborRank ).ghostsToReceive();
     array1d< localIndex > & nodeGhostsToSend = nodeManager.getNeighborData( neighborRank ).ghostsToSend();
-    array1d< localIndex > temp = nodeGhostsToSend;
-    nodeGhostsToSend = nodeGhostsToReceive;
-    nodeGhostsToReceive = temp;
+    std::swap( nodeGhostsToSend, nodeGhostsToReceive );
   }
 
   // (3) Additive sync
@@ -1290,9 +1282,7 @@ void SolidMechanicsMPM::syncGridFields( stdVector< std::string > const & fieldNa
     int const neighborRank = neighbors[n].neighborRank();
     array1d< localIndex > & nodeGhostsToReceive = nodeManager.getNeighborData( neighborRank ).ghostsToReceive();
     array1d< localIndex > & nodeGhostsToSend = nodeManager.getNeighborData( neighborRank ).ghostsToSend();
-    array1d< localIndex > temp = nodeGhostsToSend;
-    nodeGhostsToSend = nodeGhostsToReceive;
-    nodeGhostsToReceive = temp;
+    std::swap( nodeGhostsToSend, nodeGhostsToReceive );
   }
 
   // (5) Perform sync

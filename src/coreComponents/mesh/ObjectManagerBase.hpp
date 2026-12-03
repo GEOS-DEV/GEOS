@@ -71,6 +71,9 @@ public:
   virtual string getCatalogName() const = 0;
   ///@}
 
+  /// Return the requested, parent-sized wrappers in deterministic packing order.
+  stdVector< dataRepository::WrapperBase const * > getWrappersForPacking( string_array const & wrapperNames ) const;
+
   using dataRepository::Group::packSize;
   using dataRepository::Group::pack;
 

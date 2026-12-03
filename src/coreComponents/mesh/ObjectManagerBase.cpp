@@ -242,6 +242,21 @@ localIndex ObjectManagerBase::pack( buffer_unit_type * & buffer,
   return this->packImpl< true >( buffer, wrapperNames, packList, recursive, onDevice, events );
 }
 
+stdVector< WrapperBase const * > ObjectManagerBase::getWrappersForPacking( string_array const & wrapperNames ) const
+{
+  std::set< string > const names( wrapperNames.begin(), wrapperNames.end() );
+  stdVector< WrapperBase const * > result;
+  for( string const & name : names )
+  {
+    WrapperBase const & wrapper = getWrapperBase( name );
+    if( !m_packingExclusionList.count( name ) && wrapper.sizedFromParent() )
+    {
+      result.push_back( &wrapper );
+    }
+  }
+  return result;
+}
+
 template< bool DO_PACKING >
 localIndex ObjectManagerBase::packImpl( buffer_unit_type * & buffer,
                                         string_array const & wrapperNames,
@@ -260,45 +275,7 @@ localIndex ObjectManagerBase::packImpl( buffer_unit_type * & buffer,
   packedSize += bufferOps::Pack< DO_PACKING >( buffer, numPackedIndices );
   if( numPackedIndices > 0 )
   {
-    std::set< string > input;
-    std::copy( wrapperNames.begin(), wrapperNames.end(), std::inserter( input, input.end() ) );
-
-    std::set< string > const & exclusion = m_packingExclusionList;
-    std::set< string > const available = mapKeys< std::set >( wrappers() );
-
-    // Checking that all the requested wrappers are available.
-    std::set< string > reqNotAvail;
-    std::set_difference( input.cbegin(), input.cend(), available.cbegin(), available.cend(), std::inserter( reqNotAvail, reqNotAvail.end() ) );
-    if( !reqNotAvail.empty() )
-    {
-      GEOS_ERROR( GEOS_FMT( "Wrapper(s) \"{}\" was (were) requested from \"{}\" but is (are) not available.",
-                            stringutilities::join( reqNotAvail, ", " ),
-                            getName() ),
-                  getDataContext() );
-    }
-    // From now on all the requested wrappers are guarantied to be available.
-
-    // Discarding the wrappers that are excluded.
-    std::set< string > reqNotExcl;
-    std::set_difference( input.cbegin(), input.cend(), exclusion.cbegin(), exclusion.cend(), std::inserter( reqNotExcl, reqNotExcl.end() ) );
-
-    // Now we build the final list.
-    // No packing by index is allowed if the registered wrapper does not share the size of the owning group.
-    // Hence, the sufficient (but not necessary...) condition on `wrapper.sizedFromParent()`.
-    stdVector< string > reqNotExclAndSized;
-    auto predicate = [this]( string const & wrapperName ) -> bool
-    {
-      return bool( this->getWrapperBase( wrapperName ).sizedFromParent() );
-    };
-    std::copy_if( reqNotExcl.cbegin(), reqNotExcl.cend(), std::back_inserter( reqNotExclAndSized ), predicate );
-
-    // Extracting the wrappers
-    stdVector< WrapperBase const * > wrappers;
-    auto transformer = [this]( string const & wrapperName ) -> WrapperBase const *
-    {
-      return &this->getWrapperBase( wrapperName );
-    };
-    std::transform( reqNotExclAndSized.cbegin(), reqNotExclAndSized.cend(), std::back_inserter( wrappers ), transformer );
+    auto const wrappers = getWrappersForPacking( wrapperNames );
 
     // Additional refactoring should be done by using `Group::packImpl` that duplicates the following pack code.
     packedSize += bufferOps::Pack< DO_PACKING >( buffer, string( "Wrappers" ) );

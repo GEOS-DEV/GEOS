@@ -17,15 +17,8 @@
 #include "mainInterface/initialization.hpp"
 #include "mesh/mpiCommunications/NeighborCommunicator.hpp"
 
-#ifdef UMPIRE_ENABLE_CUDA
-#include "common/GEOS_RAJA_Interface.hpp"
-
-#include "umpire/alloc/CudaPinnedAllocator.hpp"
-
-#include "LvArray/src/Array.hpp"
-
-#include "codingUtilities/UnitTestUtilities.hpp"
-#endif
+#include "mesh/NodeManager.hpp"
+#include "mesh/mpiCommunications/CommunicationTools.hpp"
 
 #include <gtest/gtest.h>
 
@@ -64,60 +57,57 @@ TEST( TestNeighborComms, testBuffers )
 }
 
 
-#if defined(UMPIRE_ENABLE_CUDA) && defined(USE_CHAI)
-void pack( buffer_unit_type * buf, arrayView1d< const int > & veloc_view, localIndex size )
+#if defined( GEOS_USE_MPI ) && ( defined( GEOS_USE_CUDA ) || defined( GEOS_USE_HIP ) )
+static void initializeFields( arrayView1d< integer > const ids, arrayView2d< real64 > const v, int rank )
 {
-  forAll< parallelDevicePolicy< > >( size, [=] GEOS_HOST_DEVICE ( localIndex ii )
+  geos::forAll< geos::parallelDevicePolicy<> >( ids.size(), [=] GEOS_DEVICE ( localIndex i )
   {
-    reinterpret_cast< int * >(buf)[ii] = veloc_view.data()[ii];
+    ids[i] = 100 * rank + i;
+    for( int d = 0; d < 3; ++d ) v[i][d] = 1000 * rank + 10 * i + d;
   } );
 }
 
-void unpack( buffer_unit_type * buf, arrayView1d< int > & veloc_view, localIndex size )
+TEST( TestNeighborComms, deviceFieldExchange )
 {
-  forAll< parallelDevicePolicy< > >( size, [=] GEOS_HOST_DEVICE ( localIndex ii )
+  if( MpiWrapper::commSize() != 2 ) GTEST_SKIP();
+
+  int const rank = MpiWrapper::commRank();
+  int const peer = 1 - rank;
+  CommunicationTools communication;
+  conduit::Node rootNode;
+  dataRepository::Group root( "root", rootNode );
+  NodeManager nodes( "nodes", &root );
+  array1d< integer > labels( 10 );
+  array2d< real64 > velocity( 10, 3 );
+  nodes.registerWrapper( "label", &labels ).setSizedFromParent( 1 );
+  nodes.registerWrapper( "velocity", &velocity ).setSizedFromParent( 1 );
+  nodes.addNeighbor( peer );
+  stdVector< NeighborCommunicator > neighbors;
+  neighbors.emplace_back( peer );
+
+  for( int const width : { 1, 5, 0, 3 } )
   {
-    veloc_view.data()[ii] = reinterpret_cast< int * >(buf)[ii];
-  } );
-}
-
-TEST( TestNeighborComms, testMPICommunication_fromPinnedSetOnDevice )
-{
-  SKIP_TEST_IN_SERIAL( "Parallel test" );
-  {
-    int rnk = MpiWrapper::commRank( MPI_COMM_GEOS );
-
-    constexpr localIndex size = 1000;
-    constexpr localIndex byte_size = 1000 * sizeof(int);
-    array1d< int > veloc( size );
-    for( int ii = 0; ii < size; ++ii )
-      veloc[ii] = rnk == 0 ? ii : 0;
-
-    auto nc = NeighborCommunicator();
-    nc.resizeSendBuffer( 0, byte_size );
-    auto & sb = nc.SendBuffer( 0 );
-    buffer_unit_type * buf = &sb[0];
-
-    MPI_Request request;
-    if( rnk == 0 )
+    // Different counts in the two directions include a zero-byte field payload.
+    int const sends = rank == 0 ? width : 2;
+    int const recvs = rank == 0 ? 2 : width;
+    auto & sendList = nodes.getNeighborData( peer ).ghostsToSend();
+    auto & recvList = nodes.getNeighborData( peer ).ghostsToReceive();
+    sendList.move( hostMemorySpace );
+    recvList.move( hostMemorySpace );
+    sendList.resize( sends );
+    recvList.resize( recvs );
+    for( int i = 0; i < sends; ++i ) sendList[i] = i;
+    for( int i = 0; i < recvs; ++i ) recvList[i] = 5 + i;
+    initializeFields( labels.toView(), velocity.toView(), rank );
+    communication.synchronizeFields( { "velocity", "label" }, nodes, neighbors, true );
+    EXPECT_EQ( labels.getPreviousSpace(), parallelDeviceMemorySpace );
+    EXPECT_EQ( velocity.getPreviousSpace(), parallelDeviceMemorySpace );
+    labels.move( hostMemorySpace, false );
+    velocity.move( hostMemorySpace, false );
+    for( int i = 0; i < recvs; ++i )
     {
-      veloc.move( parallelDeviceMemorySpace );
-      auto veloc_view = veloc.toViewConst();
-      pack( buf, veloc_view, size );
-      MpiWrapper::iSend( buf, byte_size, 1, 0, MPI_COMM_GEOS, &request );
-    }
-    else
-    {
-      int err = MpiWrapper::iRecv( buf, byte_size, 0, 0, MPI_COMM_GEOS, &request );
-      EXPECT_EQ( err, MPI_SUCCESS );
-      MPI_Status status;
-      err = MpiWrapper::Wait( &request, &status );
-      EXPECT_EQ( err, MPI_SUCCESS );
-      auto veloc_view = veloc.toView();
-      unpack( buf, veloc_view, size );
-      veloc.move( hostMemorySpace );
-      for( int ii = 0; ii < size; ++ii )
-        EXPECT_EQ( veloc[ii], ii );
+      EXPECT_EQ( labels[5+i], 100 * peer + i );
+      for( int d = 0; d < 3; ++d ) EXPECT_EQ( velocity[5+i][d], 1000 * peer + 10 * i + d );
     }
   }
 }
@@ -126,7 +116,7 @@ TEST( TestNeighborComms, testMPICommunication_fromPinnedSetOnDevice )
 int main( int ac, char * av[] )
 {
   ::testing::InitGoogleTest( &ac, av );
-  geos::basicSetup( ac, av );
+  geos::basicSetup( ac, av, false );
   int const result = RUN_ALL_TESTS();
   geos::basicCleanup();
   return result;

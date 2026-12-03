@@ -84,10 +84,10 @@ public:
                         MPI_Comm mpiComm )
   {
     mpiISendReceive( reinterpret_cast< buffer_unit_type const * >( sendBuffer ),
-                     sendSize * sizeof(T),
+                     LvArray::integerConversion< int >( sendSize * sizeof(T) ),
                      sendReq,
                      reinterpret_cast< buffer_unit_type * >( recvBuffer ),
-                     recvSize * sizeof(T),
+                     LvArray::integerConversion< int >( recvSize * sizeof(T) ),
                      recvReq,
                      commID,
                      mpiComm );
@@ -95,14 +95,14 @@ public:
 
 
   template< typename T >
-  void mpiISendReceiveSizes( array1d< T > const & sendBuffer,
+  void mpiISendReceiveSizes( arrayView1d< T const > const & sendBuffer,
                              MPI_Request & sendReq,
                              MPI_Request & recvReq,
                              int const commID,
                              MPI_Comm mpiComm );
 
   template< typename T >
-  void mpiISendReceiveData( array1d< T > const & sendBuffer,
+  void mpiISendReceiveData( arrayView1d< T const > const & sendBuffer,
                             MPI_Request & sendReq,
                             array1d< T > & recvBuffer,
                             MPI_Request & recvReq,
@@ -262,6 +262,10 @@ public:
                             parallelDeviceEvents & events,
                             MPI_Op op=MPI_REPLACE );
 
+  /// Exchange sizes and allocate transport buffers for a field synchronization.
+  void exchangeFieldSizes( MPI_iCommData & comm, int neighbor, bool onDevice );
+  void exchangeFields( MPI_iCommData & comm, int neighbor, bool onDevice );
+
   int neighborRank() const { return m_neighborRank; }
 
   void clear();
@@ -311,6 +315,55 @@ public:
 
 private:
 
+  // Field values and the CPU-readable field directory have independent MPI
+  // buffers. Both live until the corresponding nonblocking requests complete.
+  struct DeviceMessage
+  {
+    struct Sizes
+    {
+      int payload = 0; // includes alignment between fields
+      int directory = 0;
+    } sizes;
+    array1d< buffer_unit_type > storage;
+    buffer_type directory;
+    buffer_type staging; // used only for device packing with pageable, host-only MPI
+
+    void allocate();
+    buffer_unit_type * mpiData();
+    MPI_Request directoryRequest = MPI_REQUEST_NULL;
+  };
+
+  struct SendField
+  {
+    dataRepository::WrapperBase const * wrapper;
+    arrayView1d< localIndex const > indices;
+    int offset;
+    localIndex bytes;
+  };
+
+  struct DeviceExchange
+  {
+    DeviceMessage send;
+    DeviceMessage receive;
+    stdVector< SendField > fields;
+
+    void reset();
+    void add( ObjectManagerBase const & manager, string_array const & names, int neighbor, parallelDeviceEvents & events );
+    void pack( parallelDeviceEvents & events );
+    void waitDirectory();
+  };
+
+  struct DeviceReader
+  {
+    DeviceMessage const & message;
+    buffer_unit_type const * metadata;
+    int offset = 0;
+
+    void unpack( ObjectManagerBase & manager, int neighbor, MPI_Op op, parallelDeviceEvents & events );
+    void finish() const;
+  };
+
+  std::map< int, DeviceExchange > m_deviceExchanges;
   int m_neighborRank;
 
   int m_sendBufferSize[maxComm];
@@ -331,7 +384,7 @@ private:
 };
 
 template< typename T >
-void NeighborCommunicator::mpiISendReceiveSizes( array1d< T > const & sendBuffer,
+void NeighborCommunicator::mpiISendReceiveSizes( arrayView1d< T const > const & sendBuffer,
                                                  MPI_Request & sendReq,
                                                  MPI_Request & recvReq,
                                                  int const commID,
@@ -350,16 +403,16 @@ void NeighborCommunicator::mpiISendReceiveSizes( array1d< T > const & sendBuffer
 }
 
 template< typename T >
-void NeighborCommunicator::mpiISendReceiveData( array1d< T > const & sendBuffer,
+void NeighborCommunicator::mpiISendReceiveData( arrayView1d< T const > const & sendBuffer,
                                                 MPI_Request & sendReq,
                                                 array1d< T > & recvBuffer,
                                                 MPI_Request & recvReq,
                                                 int const commID,
                                                 MPI_Comm mpiComm )
 {
-  recvBuffer.resize( m_receiveBufferSize[commID] );
+  MpiWrapper::resizeReceive( recvBuffer, m_receiveBufferSize[commID], MpiWrapper::bufferSpace( sendBuffer ) );
 
-  mpiISendReceive( sendBuffer.data(),
+  mpiISendReceive( MpiWrapper::bufferData( sendBuffer, false ),
                    m_sendBufferSize[commID],
                    sendReq,
                    recvBuffer.data(),

@@ -142,6 +142,12 @@ foreach( mesh_file ${dfn_market_mesh_files} )
         DESTINATION ${TEST_OUTPUT_DIRECTORY} )
 endforeach()
 
+if( ENABLE_MPI AND ( ENABLE_CUDA OR ENABLE_HIP ) )
+  geos_add_test( NAME testNeighborCommunicator_device_mpi
+                 COMMAND testNeighborCommunicator --gtest_filter=TestNeighborComms.deviceFieldExchange
+                 NUM_MPI_TASKS 2 )
+endif()
+
 if( ENABLE_MPI AND NOT ENABLE_CUDA AND NOT ENABLE_HIP )
 
   set( nranks 2 )

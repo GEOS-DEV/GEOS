@@ -511,7 +511,7 @@ void FlowSolverBase::initializePostInitialConditionsPreSubGroups()
     fieldsToBeSync.addElementFields( { flow::pressure::key(), flow::temperature::key() },
                                      regionNames );
 
-    CommunicationTools::getInstance().synchronizeFields( fieldsToBeSync, mesh, domain.getNeighbors(), false );
+    CommunicationTools::getInstance().synchronizeFields( fieldsToBeSync, mesh, domain.getNeighbors(), MpiWrapper::gpuAwareMPI() );
   } );
 }
 

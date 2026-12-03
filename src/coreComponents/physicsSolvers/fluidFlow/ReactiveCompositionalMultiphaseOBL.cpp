@@ -561,7 +561,7 @@ void ReactiveCompositionalMultiphaseOBL::initializePostInitialConditionsPreSubGr
     fieldsToBeSync.addElementFields( { flow::pressure::key() }, regionNames );
     fieldsToBeSync.addElementFields( { flow::globalCompFraction::key() }, regionNames );
 
-    CommunicationTools::getInstance().synchronizeFields( fieldsToBeSync, mesh, domain.getNeighbors(), false );
+    CommunicationTools::getInstance().synchronizeFields( fieldsToBeSync, mesh, domain.getNeighbors(), MpiWrapper::gpuAwareMPI() );
 
     mesh.getElemManager().forElementSubRegions( regionNames, [&]( localIndex const,
                                                                   ElementSubRegionBase & subRegion )

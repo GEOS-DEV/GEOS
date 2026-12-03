@@ -17,7 +17,7 @@
 
 #include "common/TimingMacros.hpp"
 #include "mesh/mpiCommunications/MPI_iCommData.hpp"
-#include "mesh/mpiCommunications/NeighborCommunicator.hpp"
+#include "mesh/mpiCommunications/NeighborExchange.hpp"
 #include "mesh/MeshLevel.hpp"
 #include "mesh/ObjectManagerBase.hpp"
 #include "common/GEOS_RAJA_Interface.hpp"
@@ -335,52 +335,6 @@ CommunicationTools::assignNewGlobalIndices( ElementRegionManager & elementManage
 }
 
 
-/**
- * @brief Exchange some @p data with all the @p neighbors. The data received from the @p neighbors is the returned by the function.
- * @tparam DATA_PROVIDER Callable that takes neighbor index @p i and returns an <tt>array1d\< globalIndex \></tt> which will be sent.
- * Note that the index @p i is the index of the @p neighbor in the @p neighbors list, not its MPI rank.
- * @param commId MPI communicator Id.
- * @param neighbors List of all the concerned neighbor communicators.
- * @param data Provides the data to be sent to each neighbor.
- * @return The data received from all the @p neighbors. Data at index @p i coming from neighbor at index @p i in the list of @p neighbors.
- */
-template< class DATA_PROVIDER >
-array1d< array1d< globalIndex > > exchange( stdVector< NeighborCommunicator > & neighbors,
-                                            DATA_PROVIDER const & data )
-{
-  MPI_iCommData commData;
-  int commId = commData.commID();
-  integer const numNeighbors = LvArray::integerConversion< integer >( neighbors.size() );
-  commData.resize( numNeighbors );
-  for( integer i = 0; i < numNeighbors; ++i )
-  {
-    neighbors[i].mpiISendReceiveSizes( data( i ),
-                                       commData.mpiSendBufferSizeRequest( i ),
-                                       commData.mpiRecvBufferSizeRequest( i ),
-                                       commId,
-                                       MPI_COMM_GEOS );
-  }
-
-  MpiWrapper::waitAll( numNeighbors, commData.mpiSendBufferSizeRequest(), commData.mpiSendBufferSizeStatus() );
-  MpiWrapper::waitAll( numNeighbors, commData.mpiRecvBufferSizeRequest(), commData.mpiRecvBufferSizeStatus() );
-
-  array1d< array1d< globalIndex > > output( neighbors.size() );
-
-  for( integer i = 0; i < numNeighbors; ++i )
-  {
-    neighbors[i].mpiISendReceiveData( data( i ),
-                                      commData.mpiSendBufferRequest( i ),
-                                      output[i],
-                                      commData.mpiRecvBufferRequest( i ),
-                                      commId,
-                                      MPI_COMM_GEOS );
-  }
-  MpiWrapper::waitAll( numNeighbors, commData.mpiSendBufferRequest(), commData.mpiSendBufferStatus() );
-  MpiWrapper::waitAll( numNeighbors, commData.mpiRecvBufferRequest(), commData.mpiRecvBufferStatus() );
-
-  return output;
-}
-
 
 array1d< array1d< globalIndex > >
 CommunicationTools::buildNeighborPartitionBoundaryObjects( ObjectManagerBase & manager,
@@ -396,7 +350,9 @@ CommunicationTools::buildNeighborPartitionBoundaryObjects( ObjectManagerBase & m
   {
     return std::cref( globalPartitionBoundaryObjectsIndices );
   };
-  array1d< array1d< globalIndex > > const neighborPartitionBoundaryObjects = exchange( allNeighbors, data );
+  MPI_iCommData commData;
+  array1d< array1d< globalIndex > > neighborPartitionBoundaryObjects;
+  exchangeNeighborArrays( allNeighbors, commData, data, neighborPartitionBoundaryObjects );
 
   integer const numNeighbors = LvArray::integerConversion< integer >( allNeighbors.size() );
   for( integer i = 0; i < numNeighbors; ++i )
@@ -572,7 +528,9 @@ void CommunicationTools::findMatchedPartitionBoundaryNodes( NodeManager & nodeMa
   {
     return req.at( allNeighbors[i].neighborRank() );
   };
-  array1d< array1d< globalIndex > > const nodesRequestedByNeighbors = exchange( allNeighbors, data );
+  MPI_iCommData commData;
+  array1d< array1d< globalIndex > > nodesRequestedByNeighbors;
+  exchangeNeighborArrays( allNeighbors, commData, data, nodesRequestedByNeighbors );
 
   // Then we store the requested nodes for each receiver.
   for( integer i = 0; i < numNeighbors; ++i )
@@ -950,14 +908,8 @@ void CommunicationTools::synchronizePackSendRecvSizes( string_array const & fiel
   for( std::size_t neighborIndex = 0; neighborIndex < neighbors.size(); ++neighborIndex )
   {
     NeighborCommunicator & neighbor = neighbors[neighborIndex];
-    int const bufferSize = neighbor.packCommSizeForSync( fieldNames, manager, icomm.commID(), onDevice, events );
-
-    neighbor.mpiISendReceiveBufferSizes( icomm.commID(),
-                                         icomm.mpiSendBufferSizeRequest( neighborIndex ),
-                                         icomm.mpiRecvBufferSizeRequest( neighborIndex ),
-                                         MPI_COMM_GEOS );
-
-    neighbor.resizeSendBuffer( icomm.commID(), bufferSize );
+    neighbor.packCommSizeForSync( fieldNames, manager, icomm.commID(), onDevice, events );
+    neighbor.exchangeFieldSizes( icomm, neighborIndex, onDevice );
   }
   waitAllDeviceEvents( events );
 }
@@ -976,14 +928,8 @@ void CommunicationTools::synchronizePackSendRecvSizes( FieldIdentifiers const & 
   for( std::size_t neighborIndex = 0; neighborIndex < neighbors.size(); ++neighborIndex )
   {
     NeighborCommunicator & neighbor = neighbors[neighborIndex];
-    int const bufferSize = neighbor.packCommSizeForSync( fieldsToBeSync, mesh, icomm.commID(), onDevice, events );
-
-    neighbor.mpiISendReceiveBufferSizes( icomm.commID(),
-                                         icomm.mpiSendBufferSizeRequest( neighborIndex ),
-                                         icomm.mpiRecvBufferSizeRequest( neighborIndex ),
-                                         MPI_COMM_GEOS );
-
-    neighbor.resizeSendBuffer( icomm.commID(), bufferSize );
+    neighbor.packCommSizeForSync( fieldsToBeSync, mesh, icomm.commID(), onDevice, events );
+    neighbor.exchangeFieldSizes( icomm, neighborIndex, onDevice );
   }
   waitAllDeviceEvents( events );
 }
@@ -1045,10 +991,7 @@ void CommunicationTools::asyncSendRecv( stdVector< NeighborCommunicator > & neig
 
     NeighborCommunicator & neighbor = neighbors[neighborIndex];
 
-    neighbor.mpiISendReceiveBuffers( icomm.commID(),
-                                     icomm.mpiSendBufferRequest( neighborIndex ),
-                                     icomm.mpiRecvBufferRequest( neighborIndex ),
-                                     MPI_COMM_GEOS );
+    neighbor.exchangeFields( icomm, neighborIndex, onDevice );
   }
 }
 
@@ -1086,7 +1029,7 @@ bool CommunicationTools::asyncUnpack( ObjectManagerBase & manager,
 
   int recvCount = 0;
   stdVector< int > neighborIndices;
-  neighborIndices.reserve( icomm.size() );
+  neighborIndices.resize( icomm.size() );
   MpiWrapper::testSome( icomm.size(),
                         icomm.mpiRecvBufferRequest(),
                         &recvCount,
@@ -1138,6 +1081,13 @@ bool CommunicationTools::asyncUnpack( MeshLevel & mesh,
   for( int recvIdx = 0; recvIdx < recvCount; ++recvIdx )
   {
     NeighborCommunicator & neighbor = neighbors[ neighborIndices[ recvIdx ] ];
+    // Different neighbors can reduce into the same owned node. Finish the
+    // previous neighbor's writes before launching another read-modify-write.
+    if( onDevice && op != MPI_REPLACE )
+    {
+      waitAllDeviceEvents( events );
+      events.clear();
+    }
     neighbor.unpackBufferForSync( icomm.getFieldsToBeSync(), mesh, icomm.commID(), onDevice, events, op );
   }
 

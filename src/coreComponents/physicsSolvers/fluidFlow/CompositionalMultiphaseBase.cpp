@@ -1634,7 +1634,7 @@ void CompositionalMultiphaseBase::initializePostInitialConditionsPreSubGroups()
                                        flow::globalCompFraction::key() : flow::globalCompDensity::key() },
                                      regionNames );
 
-    CommunicationTools::getInstance().synchronizeFields( fieldsToBeSync, mesh, domain.getNeighbors(), false );
+    CommunicationTools::getInstance().synchronizeFields( fieldsToBeSync, mesh, domain.getNeighbors(), MpiWrapper::gpuAwareMPI() );
 
     mesh.getElemManager().forElementSubRegions< CellElementSubRegion, SurfaceElementSubRegion >( regionNames,
                                                                                                  [&]( localIndex const,

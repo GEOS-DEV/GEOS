@@ -1046,7 +1046,7 @@ real64 CompositionalMultiphaseWell::updateSubRegionState( real64 const time_n,
     // Broad case the updated well state to other ranks
     real64 & currentBHP =
       getReference< real64 >( CompositionalMultiphaseWell::viewKeyStruct::currentBHPString() );
-    array1d< real64 >   currentPhaseVolRate =
+    array1d< real64 > & currentPhaseVolRate =
       getReference< array1d< real64 > >( CompositionalMultiphaseWell::viewKeyStruct::currentPhaseVolRateString() );
     real64 & currentTotalVolRate =
       getReference< real64 >( CompositionalMultiphaseWell::viewKeyStruct::currentTotalVolRateString() );
@@ -1055,15 +1055,9 @@ real64 CompositionalMultiphaseWell::updateSubRegionState( real64 const time_n,
     integer topRank =
       subRegion.getReference< integer >( WellElementSubRegion::viewKeyStruct::topRankString() );
     MpiWrapper::broadcast( currentBHP, topRank );
-    MpiWrapper::bcast( currentPhaseVolRate.data(), LvArray::integerConversion< int >( currentPhaseVolRate.size() ), topRank );
+    MpiWrapper::bcast( MpiWrapper::bufferData( currentPhaseVolRate, MpiWrapper::commRank() != topRank ), LvArray::integerConversion< int >( currentPhaseVolRate.size() ), topRank );
     MpiWrapper::broadcast( currentTotalVolRate, topRank );
     MpiWrapper::broadcast( currentMassRate, topRank );
-    if( !subRegion.isLocallyOwned() )
-    {
-      getReference< array1d< real64 > >(
-        CompositionalMultiphaseWell::viewKeyStruct::currentPhaseVolRateString() ) =currentPhaseVolRate;
-
-    }
 
     WellConstraintBase * constraint = getCurrentConstraint();
     if( constraint != nullptr )
