@@ -437,13 +437,15 @@ string TableCSVFormatter::toString< TableFunction >( TableFunction const & table
     array1d< real64 > coordsY;
     coordsY.insert( 0, coordinates[1].begin(), coordinates[1].end());
 
+    // The table values are stored in Fortran order (first dimension fastest): one row per value of the second
+    // coordinate, one column per value of the first, as in the log output.
     TableData2D tableData2D;
     TableData2D::TableDataHolder const tableConverted =
       tableData2D.convertTable2D( coordsX, coordsY,
-                                  tableFunction.getCoordsDescription( 0, false ),
                                   tableFunction.getCoordsDescription( 1, false ),
+                                  tableFunction.getCoordsDescription( 0, false ),
                                   values,
-                                  false,
+                                  true,
                                   tableFunction.getValuesDescription() );
 
     tableLayout.addColumns( tableConverted.headerNames );
