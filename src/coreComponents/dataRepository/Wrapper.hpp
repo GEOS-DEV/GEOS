@@ -479,41 +479,49 @@ public:
       using Value = typename T::value_type;
       // Constitutive subgroups and their field clones may refer to the same array.
       if( newSize == m_data->size( 0 ) ) return;
-      if( indexedDataSpace() == parallelDeviceMemorySpace && m_data->size() > 0 && newSize > m_data->size( 0 ) )
+      if( indexedDataSpace() == parallelDeviceMemorySpace && m_data->size() > 0 )
       {
         auto & array = *m_data;
         auto const space = parallelDeviceMemorySpace;
+        auto reshape = [&]< size_t ... D >( localIndex rows, std::index_sequence< D... > )
+        {
+          array.resizeWithoutInitializationOrDestruction( space, ( D == 0 ? rows : array.size( D ) )... );
+        };
+        if( newSize == 0 )
+        {
+          reshape( 0, std::make_index_sequence< T::NDIM >{} );
+          return;
+        }
         localIndex const oldRows = array.size( 0 );
         localIndex const stride = array.strides()[0];
         localIndex const oldPitch = oldRows * stride;
         localIndex const newPitch = LvArray::integerConversion< localIndex >( size_t( newSize ) * stride );
         localIndex const blocks = array.size() / oldPitch;
 
-        // Growing dimension zero changes the pitch of each outer block in permuted layouts.
+        // Resizing dimension zero changes the pitch of each outer block in permuted layouts.
         // Save the live values on the GPU before ChaiBuffer replaces its allocation.
         array.move( space, false );
         array1d< Value > saved;
         saved.resizeWithoutInitializationOrDestruction( space, array.size() );
         LvArray::umpireInterface::copy( saved.data(), array.data(), size_t( array.size() ) * sizeof( Value ) );
-        array1d< Value > defaults( newPitch - oldPitch );
+        array1d< Value > defaults( std::max< localIndex >( 0, newPitch - oldPitch ) );
         if constexpr ( DefaultValue< T >::has_default_value )
         {
           std::fill( defaults.begin(), defaults.end(), m_default.value );
         }
-        defaults.move( space, false );
+        if( !defaults.empty() ) defaults.move( space, false );
 
-        auto reshape = [&]< size_t ... D >( localIndex rows, std::index_sequence< D... > )
-        {
-          array.resizeWithoutInitializationOrDestruction( space, ( D == 0 ? rows : array.size( D ) )... );
-        };
         reshape( 0, std::make_index_sequence< T::NDIM >{} );
         reshape( newSize, std::make_index_sequence< T::NDIM >{} );
         array.move( space, true );
         for( localIndex b = 0; b < blocks; ++b )
         {
           Value * block = array.data() + size_t( b ) * newPitch;
-          LvArray::umpireInterface::copy( block, saved.data() + size_t( b ) * oldPitch, size_t( oldPitch ) * sizeof( Value ) );
-          LvArray::umpireInterface::copy( block + oldPitch, defaults.data(), size_t( defaults.size() ) * sizeof( Value ) );
+          LvArray::umpireInterface::copy( block, saved.data() + size_t( b ) * oldPitch, size_t( std::min( oldPitch, newPitch ) ) * sizeof( Value ) );
+          if( !defaults.empty() )
+          {
+            LvArray::umpireInterface::copy( block + oldPitch, defaults.data(), size_t( defaults.size() ) * sizeof( Value ) );
+          }
         }
         return;
       }

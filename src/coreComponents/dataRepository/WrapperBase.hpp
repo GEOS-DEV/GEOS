@@ -142,7 +142,7 @@ public:
    */
   virtual void resize( localIndex newsize ) = 0;
 
-  /// Grow first-dimension particle storage in its current memory space, preserving existing rows and defaults.
+  /// Resize particle storage in its current memory space, preserving retained rows and defaults.
   virtual void resizeInResidentSpace( localIndex newSize ) = 0;
 
   /**

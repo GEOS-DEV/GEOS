@@ -129,24 +129,60 @@ void ParticleSubRegionBase::particleUnpack( buffer_type & buffer,
 
 void ParticleSubRegionBase::erase( std::set< localIndex > const & indicesToErase )
 {
-  if( indicesToErase.size() > 0 )
+  if( indicesToErase.empty() ) return;
+  localIndex const newSize = size() - LvArray::integerConversion< localIndex >( indicesToErase.size() );
+  array1d< localIndex > source, destination;
+  // Compact only survivors after the first hole, retaining their original order.
+  auto removed = indicesToErase.begin();
+  localIndex const firstHole = *removed;
+  for( localIndex row = firstHole; row < size(); ++row )
   {
-    // The new subregion size
-    int newSize = (this->size()) - indicesToErase.size();
-
-    // Compaction edits the surviving rows on the host.
-    forWrappers( []( WrapperBase & field )
+    if( removed != indicesToErase.end() && row == *removed )
     {
-      if( field.sizedFromParent() ) field.move( hostMemorySpace, true );
-    } );
-    this->eraseObject( indicesToErase );
-
-    // Decrease the size of this subregion
-    this->resize( newSize );
-
-    // Reconstruct the list of non-ghost indices
-    this->setActiveParticleIndices();
+      ++removed;
+    }
+    else
+    {
+      destination.emplace_back( firstHole + source.size() );
+      source.emplace_back( row );
+    }
   }
+  forWrappers( [&]( WrapperBase & field )
+  {
+    if( !field.sizedFromParent() ) return;
+    auto const space = field.indexedDataSpace();
+    if( space != LvArray::MemorySpace::undefined )
+    {
+      if( source.empty() ) return;
+      parallelDeviceEvents events;
+      buffer_unit_type * unused = nullptr;
+      localIndex const bytes = field.packByIndex< false >( unused, source, false, true, events );
+      if( bytes == 0 ) return;
+      array1d< buffer_unit_type > packed;
+      bool const device = MpiWrapper::gpuAwareMPI() && space != hostMemorySpace;
+      packed.resizeWithoutInitializationOrDestruction( device ? parallelDeviceMemorySpace : hostMemorySpace, bytes );
+      if( !device )
+      {
+        field.copyHostRows( packed.data(), source, true );
+        field.copyHostRows( packed.data(), destination, false );
+        return;
+      }
+      auto * output = packed.data();
+      field.packByIndex< true >( output, source, false, true, events );
+      waitAllDeviceEvents( events );
+      buffer_unit_type const * input = packed.data();
+      field.unpackByIndex( input, destination, false, true, events, MPI_REPLACE );
+      waitAllDeviceEvents( events );
+    }
+    else
+    {
+      field.move( hostMemorySpace, true );
+      field.erase( indicesToErase );
+    }
+  } );
+  if( MpiWrapper::gpuAwareMPI() ) resizeInResidentSpace( newSize );
+  else resize( newSize );
+  setActiveParticleIndices();
 }
 
 void ParticleSubRegionBase::setActiveParticleIndices()

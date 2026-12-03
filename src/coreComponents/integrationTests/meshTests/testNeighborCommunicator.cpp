@@ -204,6 +204,17 @@ TEST( TestNeighborComms, particleFields )
     EXPECT_EQ( mixed[4+i], 100 * peer + 2 - i );
     for( int d = 0; d < 2; ++d ) EXPECT_EQ( field[4+i][d], 100 * peer + 10 * ( 2 - i ) + d );
   }
+  field.move( parallelDeviceMemorySpace );
+  particles.erase( { 0, 2 } );
+  EXPECT_EQ( particles.size(), 2 + incoming );
+  EXPECT_EQ( field.getPreviousSpace(), MpiWrapper::gpuAwareMPI() ? parallelDeviceMemorySpace : hostMemorySpace );
+  field.move( hostMemorySpace, false );
+  for( int d = 0; d < 2; ++d )
+  {
+    EXPECT_EQ( field[0][d], 100 * rank + 10 + d );
+    EXPECT_EQ( field[1][d], -17.0 );
+    for( int i = 0; i < incoming; ++i ) EXPECT_EQ( field[2+i][d], 100 * peer + 10 * ( 2 - i ) + d );
+  }
 }
 
 TEST( TestNeighborComms, deviceFieldExchange )

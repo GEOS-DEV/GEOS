@@ -1295,7 +1295,7 @@ public:
    */
   virtual void resize( localIndex const newSize );
 
-  /// Grow a group for incoming particle rows while keeping existing device fields resident.
+  /// Resize particle rows while keeping existing device fields resident.
   void resizeInResidentSpace( localIndex newSize );
 
   /**
