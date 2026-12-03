@@ -185,11 +185,15 @@ void setupMPI( int argc, char * argv[] )
   }
 
   MPI_COMM_GEOS = MpiWrapper::commDup( MPI_COMM_WORLD );
+  MpiWrapper::setupGpuAwareMPI( MPI_COMM_GEOS );
 
   if( MpiWrapper::commRank( MPI_COMM_GEOS ) == 0 )
   {
     // Can't use logging macros prior to logger init
     std::cout << "Num ranks: " << MpiWrapper::commSize( MPI_COMM_GEOS ) << std::endl;
+#if defined( GEOS_USE_MPI ) && ( defined( GEOS_USE_CUDA ) || defined( GEOS_USE_HIP ) )
+    std::cout << "GPU-aware MPI: " << ( MpiWrapper::gpuAwareMPI() ? "enabled" : "disabled" ) << std::endl;
+#endif
   }
 }
 

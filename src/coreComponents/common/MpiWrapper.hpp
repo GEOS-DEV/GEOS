@@ -160,6 +160,70 @@ public:
 
   MpiWrapper() = delete;
 
+  /// Memory space to use for an existing payload or a newly allocated peer buffer.
+  template< typename BUFFER >
+  static LvArray::MemorySpace bufferSpace( BUFFER const & buffer )
+  {
+    if constexpr ( requires { buffer.dataBuffer().getPreviousSpace(); } )
+    {
+      if( gpuAwareMPI() && !buffer.empty() && buffer.getPreviousSpace() != LvArray::MemorySpace::undefined )
+      {
+        return buffer.getPreviousSpace();
+      }
+    }
+    return LvArray::MemorySpace::host;
+  }
+
+  /**
+   * @brief Get the current allocation for an MPI payload. A view captured by a
+   * kernel may have a newer device allocation than the pointer held by its
+   * caller. Resolve it through CHAI and mark MPI receive buffers as written.
+   */
+  template< typename BUFFER >
+  static auto bufferData( BUFFER & buffer, bool writable )
+  {
+    if constexpr ( requires { buffer.dataBuffer().getPreviousSpace(); } )
+    {
+      auto view = buffer.toView();
+      if( !view.empty() )
+      {
+        view.move( bufferSpace( buffer ), writable );
+      }
+      return view.data();
+    }
+    else
+    {
+      return buffer.data();
+    }
+  }
+
+  /// Resize a fully overwritten receive buffer in its current memory space.
+  template< typename T >
+  static void resizeReceive( array1d< T > & buffer, localIndex count,
+                             LvArray::MemorySpace initialSpace = LvArray::MemorySpace::host )
+  {
+    if constexpr ( std::is_trivially_copyable_v< T > )
+    {
+      auto const space = buffer.capacity() ? bufferSpace( buffer ) : initialSpace;
+      // Discard stale data. ChaiBuffer can grow a device allocation when its
+      // previous contents do not have to be preserved.
+      buffer.resizeWithoutInitializationOrDestruction( space, 0 );
+      buffer.resizeWithoutInitializationOrDestruction( space, count );
+      buffer.move( space, true );
+    }
+    else
+    {
+      buffer.move( LvArray::MemorySpace::host, true );
+      buffer.resize( count );
+    }
+  }
+
+  /// Select a common device-buffer transport after initializing the communicator.
+  static void setupGpuAwareMPI( MPI_Comm comm );
+
+  /// True when the MPI library can communicate native device allocations.
+  static bool gpuAwareMPI();
+
   /**
    * @name FUNCTION GROUP for the direct wrappers around naitive MPI functions
    * @param[in] sendbuf  Pointer to the memory to read the sent data from.
@@ -1111,7 +1175,7 @@ void MpiWrapper::allGather( T const myValue, array1d< T > & allValues, MPI_Comm 
 {
 #ifdef GEOS_USE_MPI
   int const mpiSize = commSize( comm );
-  allValues.resize( mpiSize );
+  resizeReceive( allValues, mpiSize );
 
   MPI_Datatype const MPI_TYPE = internal::getMpiType< T >();
 
@@ -1131,8 +1195,8 @@ int MpiWrapper::allGather( arrayView1d< T const > const & sendValues,
   int const sendSize = LvArray::integerConversion< int >( sendValues.size() );
 #ifdef GEOS_USE_MPI
   int const mpiSize = commSize( comm );
-  allValues.resize( mpiSize * sendSize );
-  return MPI_Allgather( sendValues.data(),
+  resizeReceive( allValues, mpiSize * sendSize, bufferSpace( sendValues ) );
+  return MPI_Allgather( bufferData( sendValues, false ),
                         sendSize,
                         internal::getMpiType< T >(),
                         allValues.data(),
@@ -1162,8 +1226,8 @@ int MpiWrapper::allGatherv( arrayView1d< T const > const & sendValues,
   allGather( sendSize, counts, comm );
   array1d< int > displs( mpiSize + 1 );
   std::partial_sum( counts.begin(), counts.end(), displs.begin() + 1 );
-  allValues.resize( displs.back() );
-  return MPI_Allgatherv( sendValues.data(),
+  resizeReceive( allValues, displs.back(), bufferSpace( sendValues ) );
+  return MPI_Allgatherv( bufferData( sendValues, false ),
                          sendSize,
                          internal::getMpiType< T >(),
                          allValues.data(),
@@ -1448,7 +1512,7 @@ int MpiWrapper::recv( array1d< T > & buf,
   MPI_Get_count( &status, MPI_CHAR, &count );
 
   GEOS_ASSERT_EQ( count % sizeof( T ), 0 );
-  buf.resize( count / sizeof( T ) );
+  resizeReceive( buf, count / sizeof( T ) );
 
   return MPI_Recv( reinterpret_cast< char * >( buf.data() ),
                    count,
@@ -1473,7 +1537,7 @@ int MpiWrapper::iSend( arrayView1d< T > const & buf,
 #ifdef GEOS_USE_MPI
   GEOS_ERROR_IF( (*request)!=MPI_REQUEST_NULL,
                  "Attempting to use an MPI_Request that is still in use." );
-  return MPI_Isend( reinterpret_cast< void const * >( buf.data() ),
+  return MPI_Isend( reinterpret_cast< void const * >( bufferData( buf, false ) ),
                     buf.size() * sizeof( T ),
                     MPI_CHAR,
                     dest,
@@ -1578,21 +1642,14 @@ void MpiWrapper::allReduce( SRC_CONTAINER_TYPE const & src, DST_CONTAINER_TYPE &
                  "Source and destination containers must have the same value type." );
   GEOS_ASSERT_GE( src.size(), count );
   GEOS_ASSERT_GE( dst.size(), count );
-  allReduce( src.data(), dst.data(), count, getMpiOp( op ), comm );
+  allReduce( bufferData( src, false ), bufferData( dst, true ), count, getMpiOp( op ), comm );
 }
 
 template< typename SRC_CONTAINER_TYPE, typename DST_CONTAINER_TYPE >
 void MpiWrapper::allReduce( SRC_CONTAINER_TYPE const & src, DST_CONTAINER_TYPE & dst, Reduction const op, MPI_Comm const comm )
 {
-  static_assert( std::is_trivially_copyable< typename get_value_type< SRC_CONTAINER_TYPE >::type >::value,
-                 "The type in the source container must be trivially copyable." );
-  static_assert( std::is_trivially_copyable< typename get_value_type< DST_CONTAINER_TYPE >::type >::value,
-                 "The type in the destination container must be trivially copyable." );
-  static_assert( std::is_same< typename get_value_type< SRC_CONTAINER_TYPE >::type,
-                               typename get_value_type< DST_CONTAINER_TYPE >::type >::value,
-                 "Source and destination containers must have the same value type." );
   GEOS_ASSERT_EQ( src.size(), dst.size() );
-  allReduce( src.data(), dst.data(), LvArray::integerConversion< int >( src.size() ), getMpiOp( op ), comm );
+  allReduce( src, dst, LvArray::integerConversion< int >( src.size() ), op, comm );
 }
 
 template< typename T >

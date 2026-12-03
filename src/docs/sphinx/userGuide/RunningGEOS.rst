@@ -97,6 +97,20 @@ Command-line options
      - Also write errors and warnings to a file (``.yaml`` supported).
 
 
+GPU-aware MPI
+=============
+
+CUDA and HIP builds query MPI for device-buffer support at startup. The log
+reports the selected mode. On a supported stack, GEOS packs ghost fields on
+the GPU and passes their device buffers to MPI. Field names, message sizes
+and host-resident data use host buffers.
+
+Set ``GEOS_GPU_AWARE_MPI=0`` on all ranks to use the host-buffer transport.
+For MPI libraries that accept device pointers but lack a capability query,
+set ``GEOS_GPU_AWARE_MPI=1`` on all ranks. The MPI transport and its collective
+components must support the GPU backend used by GEOS.
+
+
 Checking an input file
 ======================
 

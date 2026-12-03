@@ -18,6 +18,11 @@
  */
 
 #include "MpiWrapper.hpp"
+
+#if defined( GEOS_USE_MPI ) && ( defined( GEOS_USE_CUDA ) || defined( GEOS_USE_HIP ) ) && __has_include(<mpi-ext.h>)
+#include <mpi-ext.h>
+#endif
+#include <cstdlib>
 #include <unistd.h>
 
 #if defined(__clang__)
@@ -37,6 +42,37 @@ MPI_Comm MPI_COMM_GEOS;
 #else
 int MPI_COMM_GEOS = 0;
 #endif
+
+namespace
+{
+bool s_gpuAwareMPI = false;
+}
+
+bool MpiWrapper::gpuAwareMPI()
+{
+  return s_gpuAwareMPI;
+}
+
+void MpiWrapper::setupGpuAwareMPI( MPI_Comm comm )
+{
+#if defined( GEOS_USE_MPI ) && ( defined( GEOS_USE_CUDA ) || defined( GEOS_USE_HIP ) )
+  int supported = 0;
+#if defined( GEOS_USE_CUDA ) && defined( MPIX_CUDA_AWARE_SUPPORT ) && MPIX_CUDA_AWARE_SUPPORT
+  supported = MPIX_Query_cuda_support();
+#elif defined( GEOS_USE_HIP ) && defined( MPIX_ROCM_AWARE_SUPPORT ) && MPIX_ROCM_AWARE_SUPPORT
+  supported = MPIX_Query_rocm_support();
+#endif
+  if( char const * value = std::getenv( "GEOS_GPU_AWARE_MPI" ) )
+  {
+    string_view const setting( value );
+    GEOS_ERROR_IF( setting != "0" && setting != "1", "GEOS_GPU_AWARE_MPI expects 0 or 1" );
+    supported = setting == "1";
+  }
+  s_gpuAwareMPI = min( supported, comm ) != 0;
+#else
+  GEOS_UNUSED_VAR( comm );
+#endif
+}
 
 void MpiWrapper::barrier( MPI_Comm const & MPI_PARAM( comm ) )
 {

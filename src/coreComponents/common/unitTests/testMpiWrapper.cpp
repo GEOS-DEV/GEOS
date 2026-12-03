@@ -14,6 +14,7 @@
  */
 
 #include "common/MpiWrapper.hpp"
+#include "common/GEOS_RAJA_Interface.hpp"
 #include "common/initializeEnvironment.hpp"
 
 #include <gtest/gtest.h>
@@ -37,6 +38,72 @@ public:
   }
 
 };
+
+#if defined( GEOS_USE_MPI ) && ( defined( GEOS_USE_CUDA ) || defined( GEOS_USE_HIP ) )
+static void fillRankValues( arrayView1d< int > const view, int rank )
+{
+  geos::forAll< geos::parallelDevicePolicy<> >( view.size(), [=] GEOS_DEVICE ( localIndex i )
+  {
+    view[i] = rank + i;
+  } );
+}
+
+TEST( MpiWrapperTesting, deviceBuffers )
+{
+  int const rank = MpiWrapper::commRank();
+  int const n = MpiWrapper::commSize();
+  array1d< int > values( 8 );
+  auto view = values.toView();
+  fillRankValues( view, rank );
+  MpiWrapper::allReduce( view, view, MpiWrapper::Reduction::Sum );
+  auto const space = MpiWrapper::gpuAwareMPI() ? parallelDeviceMemorySpace : hostMemorySpace;
+  EXPECT_EQ( view.getPreviousSpace(), space );
+  array1d< int > gathered( 1 );
+  gathered.move( space );
+  ASSERT_EQ( MpiWrapper::allGatherv( values.toViewConst(), gathered ), MPI_SUCCESS );
+  EXPECT_EQ( gathered.getPreviousSpace(), space );
+  gathered.move( hostMemorySpace, false );
+  ASSERT_EQ( gathered.size(), n * values.size() );
+  for( localIndex i = 0; i < gathered.size(); ++i )
+  {
+    EXPECT_EQ( gathered[i], n * ( i % values.size() ) + n * ( n - 1 ) / 2 );
+  }
+}
+
+TEST( MpiWrapperTesting, devicePointToPointAndCollectives )
+{
+  if( !MpiWrapper::gpuAwareMPI() ) GTEST_SKIP();
+  int const rank = MpiWrapper::commRank();
+  int const n = MpiWrapper::commSize();
+  array1d< int > input( 1 ), results( 5 ), ranks( n );
+  input[0] = rank + 1;
+  input.move( parallelDeviceMemorySpace );
+  results.move( parallelDeviceMemorySpace );
+  ranks.move( parallelDeviceMemorySpace );
+
+  MPI_Request requests[2] = { MPI_REQUEST_NULL, MPI_REQUEST_NULL };
+  int const prev = ( rank + n - 1 ) % n;
+  ASSERT_EQ( MpiWrapper::iRecv( results.data(), 1, prev, 7, MPI_COMM_GEOS, &requests[0] ), MPI_SUCCESS );
+  ASSERT_EQ( MpiWrapper::iSend( input.data(), 1, ( rank + 1 ) % n, 7, MPI_COMM_GEOS, &requests[1] ), MPI_SUCCESS );
+  ASSERT_EQ( MpiWrapper::waitAll( 2, requests, MPI_STATUSES_IGNORE ), MPI_SUCCESS );
+  ASSERT_EQ( MpiWrapper::gather( input.data(), 1, ranks.data(), 1, 0 ), MPI_SUCCESS );
+  ASSERT_EQ( MpiWrapper::scatter( ranks.data(), 1, results.data() + 1, 1, 0 ), MPI_SUCCESS );
+  ASSERT_EQ( MpiWrapper::reduce( input.data(), results.data() + 2, 1, MPI_SUM, 0 ), MPI_SUCCESS );
+  ASSERT_EQ( MpiWrapper::bcast( results.data() + 2, 1, 0 ), MPI_SUCCESS );
+  ASSERT_EQ( MpiWrapper::scan( input.data(), results.data() + 3, 1, MPI_SUM, MPI_COMM_GEOS ), MPI_SUCCESS );
+  ASSERT_EQ( MpiWrapper::exscan( input.data(), results.data() + 4, 1, MPI_SUM, MPI_COMM_GEOS ), MPI_SUCCESS );
+  ASSERT_EQ( MpiWrapper::allgather( input.data(), 1, ranks.data(), 1 ), MPI_SUCCESS );
+
+  ranks.move( hostMemorySpace, false );
+  results.move( hostMemorySpace, false );
+  EXPECT_EQ( results[0], prev + 1 );
+  EXPECT_EQ( results[1], rank + 1 );
+  EXPECT_EQ( results[2], n * ( n + 1 ) / 2 );
+  EXPECT_EQ( results[3], ( rank + 1 ) * ( rank + 2 ) / 2 );
+  if( rank > 0 ) EXPECT_EQ( results[4], rank * ( rank + 1 ) / 2 );
+  for( int i = 0; i < n; ++i ) EXPECT_EQ( ranks[i], i + 1 );
+}
+#endif
 
 template< typename FIRST, typename SECOND >
 struct PairTestCase
