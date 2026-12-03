@@ -87,20 +87,31 @@ void Group::deregisterWrapper( string const & name )
 void Group::resize( indexType const newSize )
 {
   GEOS_MARK_FUNCTION;
+  resizeImpl( newSize, false );
+}
 
-  forWrappers( [newSize] ( WrapperBase & wrapper )
+void Group::resizeInResidentSpace( indexType const newSize )
+{
+  resizeImpl( newSize, true );
+}
+
+void Group::resizeImpl( indexType const newSize, bool const resident )
+{
+  forWrappers( [newSize, resident] ( WrapperBase & wrapper )
   {
     if( wrapper.sizedFromParent() == 1 )
     {
-      wrapper.resize( newSize );
+      if( resident ) wrapper.resizeInResidentSpace( newSize );
+      else wrapper.resize( newSize );
     }
   } );
 
-  forSubGroups( [newSize] ( Group & subGroup )
+  forSubGroups( [newSize, resident] ( Group & subGroup )
   {
     if( subGroup.sizedFromParent() == 1 )
     {
-      subGroup.resize( newSize );
+      if( resident ) subGroup.resizeInResidentSpace( newSize );
+      else subGroup.resize( newSize );
     }
   } );
 

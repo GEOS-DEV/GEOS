@@ -134,7 +134,11 @@ void ParticleSubRegionBase::erase( std::set< localIndex > const & indicesToErase
     // The new subregion size
     int newSize = (this->size()) - indicesToErase.size();
 
-    // Call ObjectManagerBase::eraseObject
+    // Compaction edits the surviving rows on the host.
+    forWrappers( []( WrapperBase & field )
+    {
+      if( field.sizedFromParent() ) field.move( hostMemorySpace, true );
+    } );
     this->eraseObject( indicesToErase );
 
     // Decrease the size of this subregion
@@ -150,6 +154,7 @@ void ParticleSubRegionBase::setActiveParticleIndices()
   m_activeParticleIndices.move( LvArray::MemorySpace::host ); // TODO: Is this needed?
   m_activeParticleIndices.clear();
   arrayView1d< int const > const particleRank = m_particleRank.toViewConst();
+  particleRank.move( hostMemorySpace, false );
   forAll< serialPolicy >( this->size(), [&, particleRank] GEOS_HOST ( localIndex const p ) // This must be on host since we're dealing with
                                                                                            // a sorted array. Parallelize with atomics?
   {

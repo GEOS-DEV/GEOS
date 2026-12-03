@@ -278,8 +278,56 @@ public:
   ///@{
 
   ///////////////////////////////////////////////////////////////////////////////////////////////////
+  static constexpr bool hasDenseRows = []
+  {
+    if constexpr ( traits::is_array< T > ) return bufferOps::can_memcpy< typename T::value_type >;
+    else return false;
+  }();
+
+  LvArray::MemorySpace indexedDataSpace() const override
+  {
+    if constexpr ( hasDenseRows )
+    {
+#if defined( GEOS_USE_CUDA ) || defined( GEOS_USE_HIP )
+      if constexpr ( requires { m_data->dataBuffer().getPreviousSpace(); } )
+      {
+        if( m_data->capacity() && m_data->getPreviousSpace() == parallelDeviceMemorySpace )
+        {
+          return parallelDeviceMemorySpace;
+        }
+      }
+#endif
+      return hostMemorySpace;
+    }
+    else
+    {
+      return LvArray::MemorySpace::undefined;
+    }
+  }
+
+  void copyHostRows( buffer_unit_type * buffer, arrayView1d< localIndex const > const & indices, bool pack ) override
+  {
+    if constexpr ( hasDenseRows )
+    {
+      m_data->move( hostMemorySpace, !pack );
+      indices.move( hostMemorySpace, false );
+      for( localIndex row : indices )
+      {
+        LvArray::forValuesInSlice( ( *m_data )[row], [&]( auto & value )
+        {
+          if( pack ) std::memcpy( buffer, &value, sizeof( value ) );
+          else std::memcpy( &value, buffer, sizeof( value ) );
+          buffer += sizeof( value );
+        } );
+      }
+    }
+    else
+    {
+      GEOS_ERROR( "Cannot copy dense rows for field " << getName() );
+    }
+  }
+
   /// @copydoc WrapperBase::isPackable
-  virtual
   bool isPackable( bool onDevice ) const override
   {
     if( onDevice )
@@ -421,6 +469,57 @@ public:
     {
       wrapperHelpers::resize( reference(), newSize );
     }
+  }
+
+  void resizeInResidentSpace( localIndex const newSize ) override
+  {
+#if defined( GEOS_USE_CUDA ) || defined( GEOS_USE_HIP )
+    if constexpr ( hasDenseRows && requires { m_data->dataBuffer().getPreviousSpace(); } )
+    {
+      using Value = typename T::value_type;
+      // Constitutive subgroups and their field clones may refer to the same array.
+      if( newSize == m_data->size( 0 ) ) return;
+      if( indexedDataSpace() == parallelDeviceMemorySpace && m_data->size() > 0 && newSize > m_data->size( 0 ) )
+      {
+        auto & array = *m_data;
+        auto const space = parallelDeviceMemorySpace;
+        localIndex const oldRows = array.size( 0 );
+        localIndex const stride = array.strides()[0];
+        localIndex const oldPitch = oldRows * stride;
+        localIndex const newPitch = LvArray::integerConversion< localIndex >( size_t( newSize ) * stride );
+        localIndex const blocks = array.size() / oldPitch;
+
+        // Growing dimension zero changes the pitch of each outer block in permuted layouts.
+        // Save the live values on the GPU before ChaiBuffer replaces its allocation.
+        array.move( space, false );
+        array1d< Value > saved;
+        saved.resizeWithoutInitializationOrDestruction( space, array.size() );
+        LvArray::umpireInterface::copy( saved.data(), array.data(), size_t( array.size() ) * sizeof( Value ) );
+        array1d< Value > defaults( newPitch - oldPitch );
+        if constexpr ( DefaultValue< T >::has_default_value )
+        {
+          std::fill( defaults.begin(), defaults.end(), m_default.value );
+        }
+        defaults.move( space, false );
+
+        auto reshape = [&]< size_t ... D >( localIndex rows, std::index_sequence< D... > )
+        {
+          array.resizeWithoutInitializationOrDestruction( space, ( D == 0 ? rows : array.size( D ) )... );
+        };
+        reshape( 0, std::make_index_sequence< T::NDIM >{} );
+        reshape( newSize, std::make_index_sequence< T::NDIM >{} );
+        array.move( space, true );
+        for( localIndex b = 0; b < blocks; ++b )
+        {
+          Value * block = array.data() + size_t( b ) * newPitch;
+          LvArray::umpireInterface::copy( block, saved.data() + size_t( b ) * oldPitch, size_t( oldPitch ) * sizeof( Value ) );
+          LvArray::umpireInterface::copy( block + oldPitch, defaults.data(), size_t( defaults.size() ) * sizeof( Value ) );
+        }
+        return;
+      }
+    }
+#endif
+    resize( newSize );
   }
 
   /// @cond DO_NOT_DOCUMENT

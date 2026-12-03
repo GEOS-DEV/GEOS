@@ -14,6 +14,7 @@
  */
 
 #include "NeighborExchange.hpp"
+#include "ParticleFieldExchange.hpp"
 #include "SpatialPartition.hpp"
 #include "codingUtilities/Utilities.hpp"
 #include "LvArray/src/genericTensorOps.hpp"
@@ -456,6 +457,8 @@ void SpatialPartition::repartitionMasterParticles( ParticleSubRegion & subRegion
 
   arrayView2d< real64 > const particleCenter = subRegion.getParticleCenter();
   arrayView1d< localIndex > const particleRank = subRegion.getParticleRank();
+  particleCenter.move( hostMemorySpace, false );
+  particleRank.move( hostMemorySpace, true );
   array1d< R1Tensor > outOfDomainParticleCoordinates;
   stdVector< localIndex > outOfDomainParticleLocalIndices;
   unsigned int nn = m_neighbors.size();   // Number of partition neighbors.
@@ -571,7 +574,6 @@ void SpatialPartition::repartitionMasterParticles( ParticleSubRegion & subRegion
   // (5.1) Resize particle subRegion to accommodate incoming particles.
   //       Keep track of the starting indices and number of particles coming from each neighbor.
 
-  int oldSize = subRegion.size();
   int newSize = subRegion.size();
   stdVector< int > newParticleStartingIndices( nn );
   stdVector< int > numberOfIncomingParticles( nn );
@@ -580,10 +582,6 @@ void SpatialPartition::repartitionMasterParticles( ParticleSubRegion & subRegion
     numberOfIncomingParticles[n] = particleListIndicesRequestingFromNeighbors[n].size();
     newParticleStartingIndices[n] = newSize;
     newSize += numberOfIncomingParticles[n];
-  }
-  if( newSize > oldSize )
-  {
-    subRegion.resize( newSize ); // TODO: Does this handle constitutive fields owned by the subRegion?
   }
 
 
@@ -605,6 +603,8 @@ void SpatialPartition::repartitionMasterParticles( ParticleSubRegion & subRegion
 
   arrayView2d< real64 > const particleCenterAfter = subRegion.getParticleCenter();
   arrayView1d< int > const particleRankAfter = subRegion.getParticleRank();
+  particleCenterAfter.move( hostMemorySpace, false );
+  particleRankAfter.move( hostMemorySpace, false );
   std::set< localIndex > indicesToErase;
   forAll< serialPolicy >( subRegion.size(), [&, particleRankAfter, particleCenterAfter] GEOS_HOST ( localIndex const p )
   {
@@ -663,6 +663,9 @@ void SpatialPartition::getGhostParticlesFromNeighboringPartitions( DomainPartiti
     arrayView2d< real64 > const particleCenter = subRegion.getParticleCenter();
     arrayView1d< localIndex > const particleRank = subRegion.getParticleRank();
     arrayView1d< globalIndex > const particleGlobalID = subRegion.getParticleID();
+    particleCenter.move( hostMemorySpace, false );
+    particleRank.move( hostMemorySpace, true );
+    particleGlobalID.move( hostMemorySpace, false );
     array1d< R1Tensor > inDomainMasterParticleCoordinates;   // Theoretically the same as particle position evaluated at
                                                              // subRegion.nonGhostIndices()?
     stdVector< globalIndex > inDomainMasterParticleGlobalIndices;
@@ -780,7 +783,6 @@ void SpatialPartition::getGhostParticlesFromNeighboringPartitions( DomainPartiti
     // (6.1) Resize particle subRegion to accommodate incoming particles.
     //       Keep track of the starting indices and number of particles coming from each neighbor.
 
-    int oldSize = subRegion.size();
     int newSize = subRegion.size();
     stdVector< int > newParticleStartingIndices( nn );
     stdVector< int > numberOfIncomingParticles( nn );
@@ -789,10 +791,6 @@ void SpatialPartition::getGhostParticlesFromNeighboringPartitions( DomainPartiti
       numberOfIncomingParticles[n] = particleGlobalIndicesRequestingFromNeighbors[n].size();
       newParticleStartingIndices[n] = newSize;
       newSize += numberOfIncomingParticles[n];
-    }
-    if( newSize > oldSize )
-    {
-      subRegion.resize( newSize );   // TODO: Does this handle constitutive fields owned by the subregion's parent region?
     }
 
 
@@ -867,87 +865,8 @@ void SpatialPartition::sendParticlesToNeighbor( ParticleSubRegionBase & subRegio
                                                 MPI_iCommData & commData,
                                                 stdVector< array1d< localIndex > > const & particleLocalIndicesToSendToEachNeighbor )
 {
-  unsigned int nn = m_neighbors.size();
-
-  // Pack the send buffer for the particles being sent to each neighbor
-  stdVector< buffer_type > sendBuffer( nn );
-  stdVector< unsigned int > sizeOfPacked( nn );
-
-  for( size_t n=0; n<nn; n++ )
-  {
-    sizeOfPacked[n] = subRegion.particlePack( sendBuffer[n], particleLocalIndicesToSendToEachNeighbor[n].toView(), false );
-    sendBuffer[n].resize( sizeOfPacked[n] );
-    unsigned int sizeCheck = subRegion.particlePack( sendBuffer[n], particleLocalIndicesToSendToEachNeighbor[n].toView(), true );
-    GEOS_ERROR_IF_NE( sizeCheck, sizeOfPacked[n] );
-  }
-
-  // Declare the receive buffers
-  stdVector< unsigned int > sizeOfReceived( nn ); // TODO: decide if these number-of-neighbor-sized arrays should be array1d, stdVector
-                                                  // or std::array
-  stdVector< buffer_type > receiveBuffer( nn );
-
-  // send/receive the size of the packed particle data to each neighbor using an asynchronous send
-  {
-    array1d< MPI_Request > sendRequest( nn );
-    array1d< MPI_Status >  sendStatus( nn );
-    array1d< MPI_Request > receiveRequest( nn );
-    array1d< MPI_Status >  receiveStatus( nn );
-
-    for( size_t n=0; n<nn; n++ )
-    {
-      // Initialize to null
-      sendRequest[n] = MPI_REQUEST_NULL;
-      receiveRequest[n] = MPI_REQUEST_NULL;
-
-      // Perform comms
-      m_neighbors[n].mpiISendReceive( &(sizeOfPacked[n]),
-                                      1,
-                                      sendRequest[n],
-                                      &(sizeOfReceived[n]),
-                                      1,
-                                      receiveRequest[n],
-                                      commData.commID(),
-                                      MPI_COMM_GEOS );
-    }
-    MPI_Waitall( nn, sendRequest.data(), sendStatus.data() );
-    MPI_Waitall( nn, receiveRequest.data(), receiveStatus.data() );
-  }
-
-  // Send/receive the buffer containing the list of local indices
-  {
-    array1d< MPI_Request > sendRequest( nn );
-    array1d< MPI_Status >  sendStatus( nn );
-    array1d< MPI_Request > receiveRequest( nn );
-    array1d< MPI_Status >  receiveStatus( nn );
-
-    for( size_t n=0; n<nn; n++ )
-    {
-      // Initialize to null
-      sendRequest[n] = MPI_REQUEST_NULL;
-      receiveRequest[n] = MPI_REQUEST_NULL;
-
-      // Perform comms
-      receiveBuffer[n].resize( sizeOfReceived[n] );
-      m_neighbors[n].mpiISendReceive( sendBuffer[n].data(),
-                                      sizeOfPacked[n],
-                                      sendRequest[n],
-                                      receiveBuffer[n].data(),
-                                      sizeOfReceived[n],
-                                      receiveRequest[n],
-                                      commData.commID(),
-                                      MPI_COMM_GEOS );
-    }
-    MPI_Waitall( nn, sendRequest.data(), sendStatus.data());
-    MPI_Waitall( nn, receiveRequest.data(), receiveStatus.data());
-  }
-
-  // Unpack the received particle data.
-  for( size_t n=0; n<nn; n++ )
-  {
-    // Unpack the buffer to an array of coordinates.
-    subRegion.particleUnpack( receiveBuffer[n], newParticleStartingIndices[n], numberOfIncomingParticles[n] );
-  }
-
+  exchangeParticleFields( subRegion, m_neighbors, commData, particleLocalIndicesToSendToEachNeighbor,
+                          newParticleStartingIndices, numberOfIncomingParticles );
 }
 
 }

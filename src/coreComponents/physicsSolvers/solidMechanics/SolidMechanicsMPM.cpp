@@ -979,16 +979,6 @@ real64 SolidMechanicsMPM::explicitStep( real64 const & time_n,
   //#######################################################################################
   if( MpiWrapper::commSize( MPI_COMM_GEOS ) > 1 && m_needsNeighborList == 1 )
   {
-    // Move everything into host memory space
-    particleManager.forParticleSubRegions( [&]( ParticleSubRegion & subRegion )
-    {
-      subRegion.forWrappers( [&]( WrapperBase & wrapper )
-      {
-        wrapper.move( LvArray::MemorySpace::host, true );
-      } );
-    } );
-
-    // Perform ghosting
     partition.getGhostParticlesFromNeighboringPartitions( domain, m_iComm, m_neighborRadius );
   }
 
@@ -1212,10 +1202,6 @@ real64 SolidMechanicsMPM::explicitStep( real64 const & time_n,
   {
     particleManager.forParticleSubRegions( [&]( ParticleSubRegion & subRegion )
     {
-      subRegion.forWrappers( [&]( WrapperBase & wrapper )
-      {
-        wrapper.move( LvArray::MemorySpace::host, true );
-      } );
       partition.repartitionMasterParticles( subRegion, m_iComm );
     } );
   }
@@ -3270,14 +3256,8 @@ void SolidMechanicsMPM::deleteBadParticles( ParticleManager & particleManager )
   // 2.) Particles with unacceptable Jacobian (<0.1 or >10)
   particleManager.forParticleSubRegions( [&]( ParticleSubRegion & subRegion )
   {
-    // Move everything into the host memory space
-    subRegion.forWrappers( [&]( WrapperBase & wrapper )
-    {
-      wrapper.move( LvArray::MemorySpace::host, true );
-    } );
-
-    // Get relevant particle arrays
-    arrayView1d< int > const isBad = subRegion.getField< mpm::isBad >();
+    arrayView1d< int const > const isBad = subRegion.getField< mpm::isBad >();
+    isBad.move( hostMemorySpace, false );
 
     // Initialize the set of particles to delete
     std::set< localIndex > indicesToErase;
