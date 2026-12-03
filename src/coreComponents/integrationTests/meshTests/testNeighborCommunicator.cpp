@@ -78,6 +78,7 @@ static void checkDeviceFieldExchange()
   conduit::Node rootNode;
   dataRepository::Group root( "root", rootNode );
   NodeManager nodes( "nodes", &root );
+  nodes.resize( 10 );
   array1d< integer > labels( 10 );
   array2d< real64 > velocity( 10, 3 );
   nodes.registerWrapper( "label", &labels ).setSizedFromParent( 1 );
@@ -136,6 +137,7 @@ TEST( TestNeighborComms, concurrentGhostReductions )
   dataRepository::Group root( "root", rootNode );
   MeshLevel mesh( "level", &root );
   NodeManager & nodes = mesh.getNodeManager();
+  nodes.resize( 2 );
   array1d< integer > summed( 2 ), largest( 2 );
   summed[0] = largest[0] = rank + 1;
   summed[1] = largest[1] = 0;
