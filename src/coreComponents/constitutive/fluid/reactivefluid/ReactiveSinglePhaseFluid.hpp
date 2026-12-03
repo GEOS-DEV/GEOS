@@ -132,12 +132,14 @@ public:
                            arrayView3d< real64, reactivefluid::USD_SPECIES > const & aggregateSpeciesRates,
                            arrayView4d< real64, reactivefluid::USD_SPECIES_DC > const & dAggregateSpeciesRates_dLogPrimarySpeciesConcentrations,
                            arrayView1d< integer const > const & primarySpeciesConstraintType,
+                           arrayView1d< integer const > const & primarySpeciesConstraintReactionIndex,
                            integer const numPrimarySpecies,
                            integer const numSecondarySpecies,
                            integer const numKineticReactions,
                            REACTION_PARAMS_TYPE params,
                            typename ACTIVITY_MODEL::Params activityParams ):
       m_primarySpeciesConstraintType( primarySpeciesConstraintType ),
+      m_primarySpeciesConstraintReactionIndex( primarySpeciesConstraintReactionIndex ),
       m_numPrimarySpecies( numPrimarySpecies ),
       m_numSecondarySpecies( numSecondarySpecies ),
       m_numKineticReactions( numKineticReactions ),
@@ -212,6 +214,8 @@ public:
 protected:
 
     arrayView1d< integer const > m_primarySpeciesConstraintType;
+
+    arrayView1d< integer const > m_primarySpeciesConstraintReactionIndex;
 
     integer m_numPrimarySpecies;
 
@@ -291,6 +295,7 @@ protected:
     static constexpr char const * activityModelNameString() { return "activityModelType"; }
     static constexpr char const * solventMassFractionString() { return "solventMassFraction"; }
     static constexpr char const * primarySpeciesConstraintTypesString() { return "primarySpeciesConstraintTypes"; }
+    static constexpr char const * primarySpeciesConstraintReactionIndicesString() { return "primarySpeciesConstraintReactionIndices"; }
   };
 
 protected:
@@ -298,9 +303,11 @@ protected:
   virtual void postInputInitialization() override;
 
   /**
-   * @brief Check the input constraint types and store them in the array the solve takes.
-   * @details Rejects a length that does not match the species count, mineralEquilibrium, and more
-   *          than one chargeBalance.
+   * @brief Check the input constraint types and reaction indices, and store them in the arrays the
+   *        solve takes.
+   * @details Rejects a length that does not match the species count, more than one chargeBalance,
+   *          and a mineralEquilibrium reaction index that is out of range, does not involve its
+   *          species, or is used twice.
    */
   void checkPrimarySpeciesConstraints();
 
@@ -324,6 +331,7 @@ protected:
                          m_aggregateSpeciesRates,
                          m_dAggregateSpeciesRates_dLogPrimarySpeciesConcentrations,
                          m_primarySpeciesConstraintType.toViewConst(),
+                         m_primarySpeciesConstraintReactionIndex.toViewConst(),
                          m_numPrimarySpecies,
                          m_numSecondarySpecies,
                          m_numKineticReactions,
@@ -372,6 +380,14 @@ protected:
   /// m_primarySpeciesConstraintTypeInput resolved to PrimarySpeciesConstraintType values, always
   /// numPrimarySpecies long. Not an input.
   array1d< integer > m_primarySpeciesConstraintType;
+
+  /// Kinetic reaction index of each mineralEquilibrium species, -1 for the others, as given in the
+  /// input file. Empty when no species uses mineralEquilibrium.
+  array1d< integer > m_primarySpeciesConstraintReactionIndexInput;
+
+  /// m_primarySpeciesConstraintReactionIndexInput checked, always numPrimarySpecies long with -1
+  /// where unused. Not an input.
+  array1d< integer > m_primarySpeciesConstraintReactionIndex;
 
   /// Mass fraction of solvent in the solution [-], constant; for the carbonate brine EQ3/6 gives 0.898
   /// TODO: depends on concentration, w = 1 / (1 + sum_i m_i M_i)
@@ -448,6 +464,7 @@ enforceEquilibrium( real64 const pressure,
                                                                              m_params,
                                                                              m_activityParams,
                                                                              constraintType,
+                                                                             m_primarySpeciesConstraintReactionIndex,
                                                                              constraintValue,
                                                                              logPrimarySpeciesConcentration0,
                                                                              logPrimarySpeciesConcentration,

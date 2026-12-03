@@ -3185,6 +3185,8 @@ A field can represent a physical variable. (pressure, temperature, global compos
 		<xsd:attribute name="primarySpeciesAggregateConcentration" type="real64_array3d" />
 		<!--primarySpeciesAggregateConcentration_n => primarySpeciesAggregateConcentration at the previous timestep-->
 		<xsd:attribute name="primarySpeciesAggregateConcentration_n" type="real64_array3d" />
+		<!--primarySpeciesConstraintValue => Value of the constraint closing each primary species' row of the initial equilibrium solve-->
+		<xsd:attribute name="primarySpeciesConstraintValue" type="real64_array3d" />
 		<!--primarySpeciesMobileAggregateConcentration => primarySpeciesMobileAggregateConcentration-->
 		<xsd:attribute name="primarySpeciesMobileAggregateConcentration" type="real64_array3d" />
 		<!--secondarySpeciesConcentration => secondarySpeciesConcentration-->
@@ -3250,6 +3252,8 @@ A field can represent a physical variable. (pressure, temperature, global compos
 		<xsd:attribute name="primarySpeciesAggregateConcentration" type="real64_array3d" />
 		<!--primarySpeciesAggregateConcentration_n => primarySpeciesAggregateConcentration at the previous timestep-->
 		<xsd:attribute name="primarySpeciesAggregateConcentration_n" type="real64_array3d" />
+		<!--primarySpeciesConstraintValue => Value of the constraint closing each primary species' row of the initial equilibrium solve-->
+		<xsd:attribute name="primarySpeciesConstraintValue" type="real64_array3d" />
 		<!--primarySpeciesMobileAggregateConcentration => primarySpeciesMobileAggregateConcentration-->
 		<xsd:attribute name="primarySpeciesMobileAggregateConcentration" type="real64_array3d" />
 		<!--secondarySpeciesConcentration => secondarySpeciesConcentration-->

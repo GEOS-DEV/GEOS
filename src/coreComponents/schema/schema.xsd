@@ -8934,7 +8934,7 @@ If you want to do a three-phase simulation, please use instead wettingIntermedia
 		<xsd:attribute name="name" type="groupName" use="required" />
 	</xsd:complexType>
 	<xsd:complexType name="ReactiveCompressibleSinglePhaseFluidType">
-		<!--activityModelType => Activity model applied to the chemical system. Available options are: ``identity|bdot``. ``bdot`` requires ion size and b-dot parameters, which only the geochemical systems carry.-->
+		<!--activityModelType => Activity model applied to the chemical system. Available options are: ``identity|bdot. ``bdot`` requires ion size and b-dot parameters, which only the geochemical systems carry.-->
 		<xsd:attribute name="activityModelType" type="geos_constitutive_reactivefluid_ActivityModelType" default="identity" />
 		<!--chemicalSystemType => Chemical System type. Available options are: ``carbonate|carbonateAllEquilibrium|ultramafic|momasEasy|momasMedium|chainSerialAllKinetic``-->
 		<xsd:attribute name="chemicalSystemType" type="geos_constitutive_reactivefluid_ChemicalSystemType" use="required" />
@@ -8949,6 +8949,8 @@ If you want to do a three-phase simulation, please use instead wettingIntermedia
 * linear
 * quadratic-->
 		<xsd:attribute name="densityModelType" type="geos_constitutive_ExponentApproximationType" default="exponential" />
+		<!--primarySpeciesConstraintTypes => Constraint closing each primary species' row of the initial equilibrium solve, one entry per primary species in declaration order. Available options are: ``aggregateConcentration|pX|chargeBalance|mineralEquilibrium``. Defaults to ``aggregateConcentration`` for every species when unset. Each species reads its entry of the ``primarySpeciesConstraintValue`` field, set as ``<fluidName>_primarySpeciesConstraintValue``, in the units its constraint type implies, and the solve reports the aggregate concentration of every species not constrained by one.-->
+		<xsd:attribute name="primarySpeciesConstraintTypes" type="string_array" default="{}" />
 		<!--referenceDensity => Reference fluid density-->
 		<xsd:attribute name="referenceDensity" type="real64" default="1000" />
 		<!--referencePressure => Reference pressure [Pa]-->
@@ -9046,6 +9048,8 @@ If you want to do a three-phase simulation, please use instead wettingIntermedia
 * linear
 * quadratic-->
 		<xsd:attribute name="internalEnergyModelType" type="geos_constitutive_ExponentApproximationType" default="linear" />
+		<!--primarySpeciesConstraintTypes => Constraint closing each primary species' row of the initial equilibrium solve, one entry per primary species in declaration order. Available options are: ``aggregateConcentration|pX|chargeBalance|mineralEquilibrium``. Defaults to ``aggregateConcentration`` for every species when unset. Each species reads its entry of the ``primarySpeciesConstraintValue`` field, set as ``<fluidName>_primarySpeciesConstraintValue``, in the units its constraint type implies, and the solve reports the aggregate concentration of every species not constrained by one.-->
+		<xsd:attribute name="primarySpeciesConstraintTypes" type="string_array" default="{}" />
 		<!--referenceDensity => Reference fluid density-->
 		<xsd:attribute name="referenceDensity" type="real64" default="1000" />
 		<!--referenceInternalEnergy => Reference fluid internal energy-->

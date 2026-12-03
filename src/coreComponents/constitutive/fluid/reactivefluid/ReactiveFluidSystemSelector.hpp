@@ -105,7 +105,8 @@ ENUM_STRINGS( ActivityModelType,
  *   - ``pX``: the negative log of the species' activity, i.e. pH when the species is H+.
  *   - ``chargeBalance``: replaces the aggregate concentration with electroneutrality. At most
  *     one species may carry it.
- *   - ``mineralEquilibrium``: reserved and rejected, HPCReact does not implement it for now.
+ *   - ``mineralEquilibrium``: holds the kinetic (mineral) reaction named in
+ *     ``primarySpeciesConstraintReactionIndices`` at a target log10(Q/K), 0 = saturated.
  */
 using PrimarySpeciesConstraintType = hpcReact::reactionsSystems::PrimarySpeciesConstraintType;
 

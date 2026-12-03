@@ -67,6 +67,14 @@ ReactiveSinglePhaseFluid( string const & name, Group * const parent ):
                     "implies, and the solve reports the aggregate concentration of every species "
                     "not constrained by one." );
 
+  this->registerWrapper( viewKeyStruct::primarySpeciesConstraintReactionIndicesString(), &m_primarySpeciesConstraintReactionIndexInput ).
+    setInputFlag( InputFlags::OPTIONAL ).
+    setDescription( "Kinetic reaction index (0 = first kinetic reaction of the chemical system) held at "
+                    "a target saturation index by each primary species constrained by "
+                    "``mineralEquilibrium``, -1 for every other species. One entry per primary species, "
+                    "required when any species uses ``mineralEquilibrium``. The target log10(Q/K) is "
+                    "read from ``primarySpeciesConstraintValue``, 0 meaning saturated." );
+
   this->template registerField< fields::reactivefluid::primarySpeciesConstraintValue >( &m_primarySpeciesConstraintValue );
   this->template registerField< fields::reactivefluid::initialPrimarySpeciesConcentration >( &m_initialPrimarySpeciesConcentration );
   this->template registerField< fields::reactivefluid::secondarySpeciesConcentration >( &m_secondarySpeciesConcentration );
@@ -98,6 +106,8 @@ deliverClone( string const & name, Group * const parent ) const
   newConstitutiveRelation.m_solventMassFraction = m_solventMassFraction;
   newConstitutiveRelation.m_primarySpeciesConstraintTypeInput = m_primarySpeciesConstraintTypeInput;
   newConstitutiveRelation.m_primarySpeciesConstraintType = m_primarySpeciesConstraintType;
+  newConstitutiveRelation.m_primarySpeciesConstraintReactionIndexInput = m_primarySpeciesConstraintReactionIndexInput;
+  newConstitutiveRelation.m_primarySpeciesConstraintReactionIndex = m_primarySpeciesConstraintReactionIndex;
 
   return clone;
 }
@@ -139,12 +149,23 @@ template< typename BASE >
 void ReactiveSinglePhaseFluid< BASE >::checkPrimarySpeciesConstraints()
 {
   string const constraintKey = viewKeyStruct::primarySpeciesConstraintTypesString();
+  string const reactionIndexKey = viewKeyStruct::primarySpeciesConstraintReactionIndicesString();
 
   m_primarySpeciesConstraintType.resize( m_numPrimarySpecies );
+  m_primarySpeciesConstraintReactionIndex.resize( m_numPrimarySpecies );
+  m_primarySpeciesConstraintReactionIndex.setValues< serialPolicy >( -1 );
+
+  bool const hasReactionIndices = !m_primarySpeciesConstraintReactionIndexInput.empty();
 
   // If no constraint types are given, constrain every species by its aggregate concentration.
   if( m_primarySpeciesConstraintTypeInput.empty() )
   {
+    GEOS_THROW_IF( hasReactionIndices,
+                   GEOS_FMT( "{}: '{}' is given, but no mineralEquilibrium constraint is set in '{}'. "
+                             "By default, every primary species is constrained by its aggregate concentration.",
+                             this->getDataContext(), reactionIndexKey, constraintKey ),
+                   InputError );
+
     for( integer i = 0; i < m_numPrimarySpecies; ++i )
     {
       m_primarySpeciesConstraintType[i] = static_cast< integer >( PrimarySpeciesConstraintType::AggregateConcentration );
@@ -161,18 +182,76 @@ void ReactiveSinglePhaseFluid< BASE >::checkPrimarySpeciesConstraints()
                                   m_numPrimarySpecies ),
                         InputError );
 
+  GEOS_THROW_IF( hasReactionIndices &&
+                 LvArray::integerConversion< integer >( m_primarySpeciesConstraintReactionIndexInput.size() ) != m_numPrimarySpecies,
+                 GEOS_FMT( "{}: '{}' must have one entry per primary species. Chemical system '{}' has {} of them.",
+                           this->getDataContext(), reactionIndexKey,
+                           EnumStrings< ChemicalSystemType >::toString( m_chemicalSystemType ),
+                           m_numPrimarySpecies ),
+                 InputError );
+
   integer chargeBalanceCount = 0;
+
+  // The primary species each kinetic reaction constrains, -1 while unused.
+  array1d< integer > constrainedSpeciesOfReaction( m_numKineticReactions );
+  constrainedSpeciesOfReaction.setValues< serialPolicy >( -1 );
 
   for( integer i = 0; i < m_numPrimarySpecies; ++i )
   {
     PrimarySpeciesConstraintType const type =
       EnumStrings< PrimarySpeciesConstraintType >::fromString( m_primarySpeciesConstraintTypeInput[i] );
 
-    GEOS_THROW_IF( type == PrimarySpeciesConstraintType::MineralEquilibrium,
-                   GEOS_FMT( "{}: '{}' entry {} requests '{}', which is not implemented yet.",
-                             this->getDataContext(), constraintKey, i,
-                             EnumStrings< PrimarySpeciesConstraintType >::toString( type ) ),
-                   InputError );
+    integer const reactionIndex = hasReactionIndices ? m_primarySpeciesConstraintReactionIndexInput[i] : -1;
+
+    if( type == PrimarySpeciesConstraintType::MineralEquilibrium )
+    {
+      GEOS_THROW_IF( !hasReactionIndices,
+                     GEOS_FMT( "{}: '{}' entry {} requests '{}', which needs '{}'.",
+                               this->getDataContext(), constraintKey, i,
+                               EnumStrings< PrimarySpeciesConstraintType >::toString( type ), reactionIndexKey ),
+                     InputError );
+
+      GEOS_THROW_IF( reactionIndex < 0 || reactionIndex >= m_numKineticReactions,
+                     GEOS_FMT( "{}: '{}' entry {} ({}) is out of range [0, {}) of the kinetic reactions in chemical system '{}'.",
+                               this->getDataContext(), reactionIndexKey, i, reactionIndex, m_numKineticReactions,
+                               EnumStrings< ChemicalSystemType >::toString( m_chemicalSystemType ) ),
+                     InputError );
+
+      // The species constrained by mineral equilibrium must be contained in the reaction given by the reaction index,
+      // i.e., its stoichiometric coefficient is nonzero.
+      integer stoichiometry = 0;
+      forEachReactionSystem( [&]( auto system )
+      {
+        using System = decltype( system );
+        if( System::chemicalSystem == m_chemicalSystemType )
+        {
+          stoichiometry = System::reactionParams().stoichiometricMatrix( m_numSecondarySpecies + reactionIndex, m_numSecondarySpecies + i );
+        }
+      } );
+
+      GEOS_THROW_IF( stoichiometry == 0,
+                     GEOS_FMT( "{}: '{}' entry {}: kinetic reaction {} does not involve this primary species.",
+                               this->getDataContext(), reactionIndexKey, i, reactionIndex ),
+                     InputError );
+
+      GEOS_THROW_IF( constrainedSpeciesOfReaction[reactionIndex] != -1,
+                     GEOS_FMT( "{}: kinetic reaction {} in '{}' is given to primary species {} and {}. One "
+                               "kinetic mineral reaction can constrain only one primary species.",
+                               this->getDataContext(), reactionIndex, reactionIndexKey,
+                               constrainedSpeciesOfReaction[reactionIndex], i ),
+                     InputError );
+      constrainedSpeciesOfReaction[reactionIndex] = i;
+
+      m_primarySpeciesConstraintReactionIndex[i] = reactionIndex;
+    }
+    else
+    {
+      GEOS_THROW_IF( reactionIndex != -1,
+                     GEOS_FMT( "{}: '{}' entry {} is {}, but this species is constrained by '{}', so it must be -1.",
+                               this->getDataContext(), reactionIndexKey, i, reactionIndex,
+                               EnumStrings< PrimarySpeciesConstraintType >::toString( type ) ),
+                     InputError );
+    }
 
     if( type == PrimarySpeciesConstraintType::ChargeBalance )
     {
