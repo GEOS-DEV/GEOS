@@ -79,6 +79,12 @@ real64 OneWayCoupledFractureFlowContactMechanics< FLOW_SOLVER >::sequentiallyCou
   return dt;
 }
 
+template< typename FLOW_SOLVER >
+void OneWayCoupledFractureFlowContactMechanics< FLOW_SOLVER >::setAllVariablesToZero( DomainPartition & domain ) const
+{
+  std::get< toUnderlying( SolverType::SolidMechanics ) >( m_solvers )->setAllVariablesToZero( domain );
+}
+
 template class OneWayCoupledFractureFlowContactMechanics< SinglePhaseBase >;
 
 namespace

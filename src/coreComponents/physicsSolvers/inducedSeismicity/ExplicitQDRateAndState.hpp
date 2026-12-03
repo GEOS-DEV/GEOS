@@ -43,7 +43,10 @@ public:
   struct viewKeyStruct : public QDRateAndStateBase::viewKeyStruct
   {
     /// target slip increment
-    constexpr static char const * timeStepTol() { return "timeStepTol"; }
+    constexpr static char const * absTimeStepTol() { return "absTimeStepTol"; }
+    constexpr static char const * relTimeStepTol() { return "relTimeStepTol"; }
+    constexpr static char const * timeStepAcceptSafety() { return "timeStepAcceptSafety"; }
+    constexpr static char const * rungeKuttaScheme() { return "rungeKuttaScheme"; }
   };
 
   virtual real64 solverStep( real64 const & time_n,
@@ -89,8 +92,9 @@ public:
   /**
    * @brief Updates rate-and-state slip velocity
    * @param domain
+   * @return whether the slip rate solve converged
    */
-  void updateSlipVelocity( real64 const & time_n,
+  bool updateSlipVelocity( real64 const & time_n,
                            real64 const & dt,
                            DomainPartition & domain ) const;
 
@@ -99,11 +103,18 @@ protected:
   /// Runge-Kutta Butcher table (specifies the embedded RK method)
   // TODO: The specific type should not be hardcoded!
   // Should be possible to change RK-method based on the table.
-  rateAndStateKernels::BogackiShampine32Table m_butcherTable;
+  rateAndStateKernels::RungeKuttaScheme m_rungeKuttaScheme;
+  rateAndStateKernels::ButcherTable m_butcherTable;
 
   bool m_successfulStep; // Flag indicating if the adative time step was accepted
 
   real64 m_stepUpdateFactor; // Factor to update timestep with
+
+  real64 m_absTimeStepTol; // absolut tolerence
+
+  real64 m_relTimeStepTol; // relative tolerence
+
+  real64 m_timeStepAcceptSafety; // Acceptance safety
 
   /**
    * @brief Proportional-integral-derivative controller used for updating time step
@@ -114,14 +125,8 @@ protected:
 public:
 
     GEOS_HOST_DEVICE
-    PIDController( std::array< const real64, 3 > const & cparams,
-                   const real64 atol,
-                   const real64 rtol,
-                   const real64 safety ):
+    PIDController( std::array< const real64, 3 > const & cparams ):
       controlParameters{ cparams },
-      absTol( atol ),
-      relTol( rtol ),
-      acceptSafety( safety ),
       errors{ {0.0, 0.0, 0.0} }
     {}
 
@@ -142,12 +147,6 @@ public:
 
     /// Parameters for the PID error controller
     const std::array< const real64, 3 > controlParameters; // Controller parameters
-
-    real64 const absTol; // absolut tolerence
-
-    real64 const relTol; // relative tolerence
-
-    real64 const acceptSafety; // Acceptance safety
 
     std::array< real64, 3 > errors; // Errors for current and two previous updates
                                     // stored as [n+1, n, n-1]
