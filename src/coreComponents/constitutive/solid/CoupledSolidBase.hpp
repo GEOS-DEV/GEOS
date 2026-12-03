@@ -226,7 +226,7 @@ public:
   }
 
   /**
-   * @brief ignore the porosity update (after initialization step)
+   * @brief reset the porosity and permeability models to their last converged state (after initialization step)
    */
   virtual void ignoreConvergedState() const
   {
