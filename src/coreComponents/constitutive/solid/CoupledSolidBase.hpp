@@ -217,6 +217,7 @@ public:
   virtual void saveConvergedState() const override final
   {
     getBasePorosityModel().saveConvergedState();
+    getBasePermModel().saveConvergedState();
     if( !m_solidInternalEnergyModelName.empty() )
     {
       /// If the name is provided it has to be saved as well.
@@ -225,11 +226,12 @@ public:
   }
 
   /**
-   * @brief ignore the porosity update (after initialization step)
+   * @brief reset the porosity and permeability models to their last converged state (after initialization step)
    */
   virtual void ignoreConvergedState() const
   {
     getBasePorosityModel().ignoreConvergedState();
+    getBasePermModel().ignoreConvergedState();
   }
 
   /**
