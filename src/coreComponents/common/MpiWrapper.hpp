@@ -427,7 +427,7 @@ public:
     typename = std::enable_if_t<
       std::is_trivially_copyable_v< VALUE_T > &&
       std::is_same_v< decltype(std::declval< CONTAINER >().data()), VALUE_T * > &&
-      std::is_same_v< decltype(std::declval< CONTAINER >().size()), std::size_t >
+      std::is_integral_v< decltype(std::declval< CONTAINER >().size()) >
       >
     >
   static GatherResult< CONTAINER >
@@ -667,7 +667,7 @@ public:
   template< typename T, typename DST_CONTAINER,
             typename = std::enable_if_t<
               std::is_trivially_copyable_v< T > &&
-              std::is_same_v< decltype(std::declval< DST_CONTAINER >().size()), std::size_t > &&
+              std::is_integral_v< decltype(std::declval< DST_CONTAINER >().size()) > &&
               std::is_same_v< decltype(std::declval< DST_CONTAINER >().data()), T * > > >
   static int gather( T const & value,
                      DST_CONTAINER & destValuesBuffer,
@@ -1094,7 +1094,7 @@ MpiWrapper::GatherResult< CONTAINER >
 MpiWrapper::gatherBufferRank0( CONTAINER const & localBuffer )
 {
   integer const numRanks = MpiWrapper::commSize();
-  integer const numLocalValues  = static_cast< integer >(localBuffer.size());
+  integer const numLocalValues = LvArray::integerConversion< integer >( localBuffer.size() );
 
   GatherResult< CONTAINER > gatherResult;
 
@@ -1113,12 +1113,19 @@ MpiWrapper::gatherBufferRank0( CONTAINER const & localBuffer )
     for( integer i = 0; i < numRanks; ++i )
     {
       gatherResult.offsets[i] = totalSize;
-      totalSize += gatherResult.counts[i];
+      totalSize = LvArray::integerConversion< integer >( size_t( totalSize ) + gatherResult.counts[i] );
     }
-    gatherResult.data.resize( totalSize );
+    if constexpr ( std::is_same_v< CONTAINER, array1d< VALUE_T > > )
+    {
+      resizeReceive( gatherResult.data, totalSize, bufferSpace( localBuffer ) );
+    }
+    else
+    {
+      gatherResult.data.resize( totalSize );
+    }
   }
 
-  MpiWrapper::gatherv( localBuffer.data(),
+  MpiWrapper::gatherv( bufferData( localBuffer, false ),
                        numLocalValues,
                        gatherResult.data.data(),
                        gatherResult.counts.data(),
@@ -1275,7 +1282,8 @@ int MpiWrapper::reduce( T const * const sendbuf,
 {
 #ifdef GEOS_USE_MPI
   MPI_Datatype const mpiType = internal::getMpiType< T >();
-  return MPI_Reduce( sendbuf == recvbuf ? MPI_IN_PLACE : sendbuf, recvbuf, count, mpiType, op, root, comm );
+  bool const inPlace = sendbuf == recvbuf && commRank( comm ) == root;
+  return MPI_Reduce( inPlace ? MPI_IN_PLACE : sendbuf, recvbuf, count, mpiType, op, root, comm );
 #else
   if( sendbuf != recvbuf )
   {
@@ -1380,15 +1388,17 @@ int MpiWrapper::gather( T const & value,
                         int root,
                         MPI_Comm MPI_PARAM( comm ) )
 {
-  if( commRank() == 0 )
-    GEOS_ERROR_IF_LT_MSG( destValuesBuffer.size(), size_t( commSize() ),
+  if( commRank( MPI_PARAM( comm ) ) == root )
+  {
+    GEOS_ERROR_IF_LT_MSG( size_t( destValuesBuffer.size() ), size_t( commSize( MPI_PARAM( comm ) ) ),
                           "Receive buffer is not large enough to contain the values to receive." );
+  }
 #ifdef GEOS_USE_MPI
   return MPI_Gather( &value, sizeof( T ), internal::getMpiType< uint8_t >(),
-                     destValuesBuffer.data(), sizeof( T ), internal::getMpiType< uint8_t >(),
+                     bufferData( destValuesBuffer, true ), sizeof( T ), internal::getMpiType< uint8_t >(),
                      root, comm );
 #else
-  memcpy( destValuesBuffer.data(), &value, sendBufferSize );
+  memcpy( destValuesBuffer.data(), &value, sizeof( T ) );
   return 0;
 #endif
 }
@@ -1517,8 +1527,8 @@ int MpiWrapper::recv( array1d< T > & buf,
   return MPI_Recv( reinterpret_cast< char * >( buf.data() ),
                    count,
                    MPI_CHAR,
-                   source,
-                   tag,
+                   status.MPI_SOURCE,
+                   status.MPI_TAG,
                    comm,
                    request );
 #else
@@ -1538,7 +1548,7 @@ int MpiWrapper::iSend( arrayView1d< T > const & buf,
   GEOS_ERROR_IF( (*request)!=MPI_REQUEST_NULL,
                  "Attempting to use an MPI_Request that is still in use." );
   return MPI_Isend( reinterpret_cast< void const * >( bufferData( buf, false ) ),
-                    buf.size() * sizeof( T ),
+                    LvArray::integerConversion< int >( buf.size() * sizeof( T ) ),
                     MPI_CHAR,
                     dest,
                     tag,

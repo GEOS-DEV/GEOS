@@ -95,11 +95,25 @@ public:
 
 
   template< typename T >
+  void mpiISendReceiveSizes( array1d< T > const & send, MPI_Request & sendReq, MPI_Request & recvReq,
+                             int commID, MPI_Comm comm )
+  {
+    mpiISendReceiveSizes( send.toViewConst(), sendReq, recvReq, commID, comm );
+  }
+
+  template< typename T >
   void mpiISendReceiveSizes( arrayView1d< T const > const & sendBuffer,
                              MPI_Request & sendReq,
                              MPI_Request & recvReq,
                              int const commID,
                              MPI_Comm mpiComm );
+
+  template< typename T >
+  void mpiISendReceiveData( array1d< T > const & send, MPI_Request & sendReq, array1d< T > & recv,
+                            MPI_Request & recvReq, int commID, MPI_Comm comm )
+  {
+    mpiISendReceiveData( send.toViewConst(), sendReq, recv, recvReq, commID, comm );
+  }
 
   template< typename T >
   void mpiISendReceiveData( arrayView1d< T const > const & sendBuffer,

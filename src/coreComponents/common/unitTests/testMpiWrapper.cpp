@@ -62,6 +62,17 @@ TEST( MpiWrapperTesting, deviceBuffers )
   gathered.move( space );
   ASSERT_EQ( MpiWrapper::allGatherv( values.toViewConst(), gathered ), MPI_SUCCESS );
   EXPECT_EQ( gathered.getPreviousSpace(), space );
+  auto atRoot = MpiWrapper::gatherBufferRank0( values );
+  if( rank == 0 )
+  {
+    EXPECT_EQ( atRoot.data.getPreviousSpace(), space );
+    atRoot.data.move( hostMemorySpace, false );
+    ASSERT_EQ( atRoot.data.size(), n * values.size() );
+    for( localIndex i = 0; i < atRoot.data.size(); ++i )
+    {
+      EXPECT_EQ( atRoot.data[i], n * ( i % values.size() ) + n * ( n - 1 ) / 2 );
+    }
+  }
   gathered.move( hostMemorySpace, false );
   ASSERT_EQ( gathered.size(), n * values.size() );
   for( localIndex i = 0; i < gathered.size(); ++i )
