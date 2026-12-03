@@ -34,6 +34,10 @@ PetscExport::PetscExport( PetscMatrix const & mat,
                           integer targetRank )
   : m_vectors( mat.numLocalRows(), targetRank, mat.comm() )
 {
+  if( targetRank < 0 || MpiWrapper::gpuAwareMPI() )
+  {
+    return;
+  }
   globalIndex const numGlobalRows = mat.numGlobalRows();
 
   int const rank = MpiWrapper::commRank( mat.comm() );

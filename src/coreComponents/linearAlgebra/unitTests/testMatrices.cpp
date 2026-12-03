@@ -300,10 +300,11 @@ TYPED_TEST_P( MatrixTest, gatherAndScatter )
   int const localSize = ( n > 1 && rank == root && MpiWrapper::gpuAwareMPI() ) ? 0 : rank + 2;
   Matrix matrix;
   matrix.createWithLocalSize( localSize, localSize, 1, MPI_COMM_GEOS );
+  globalIndex const globalSize = matrix.numGlobalRows();
   matrix.open();
   for( globalIndex i = matrix.ilower(); i < matrix.iupper(); ++i )
   {
-    matrix.insert( i, i, 2.0 + i );
+    matrix.insert( i, ( i + 1 ) % globalSize, 2.0 + i );
   }
   matrix.close();
   typename Matrix::Export transfer( matrix, root );
@@ -324,7 +325,7 @@ TYPED_TEST_P( MatrixTest, gatherAndScatter )
   for( localIndex i = 0; i < size; ++i )
   {
     EXPECT_EQ( offsets[i], i );
-    EXPECT_EQ( columns[i], i );
+    EXPECT_EQ( columns[i], ( i + 1 ) % globalSize );
     EXPECT_EQ( vals[i], 2.0 + i );
   }
   if( rank == root ) EXPECT_EQ( offsets[size], size );
@@ -363,6 +364,7 @@ TEST_P( HypreMatrixOutputTest, MatrixMarket )
 
   HypreMatrix matrix;
   matrix.createWithLocalSize( localRows, 2 * localRows, 2, MPI_COMM_GEOS );
+  globalIndex const globalSize = matrix.numGlobalRows();
   matrix.open();
   for( globalIndex i = matrix.ilower(); i < matrix.iupper(); ++i )
   {

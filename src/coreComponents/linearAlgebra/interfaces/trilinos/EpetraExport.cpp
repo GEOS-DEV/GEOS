@@ -38,6 +38,10 @@ EpetraExport::EpetraExport( EpetraMatrix const & mat,
                             integer targetRank )
   : m_vectors( mat.numLocalRows(), targetRank, mat.comm() )
 {
+  if( targetRank < 0 || MpiWrapper::gpuAwareMPI() )
+  {
+    return;
+  }
   globalIndex const numGlobalRows = mat.numGlobalRows();
   localIndex const numLocalRows = ( m_vectors.root() == MpiWrapper::commRank( mat.comm() ) ) ? numGlobalRows : 0;
   m_serialMap = std::make_unique< Epetra_Map >( numGlobalRows, numLocalRows, 0, mat.unwrapped().Comm() );
@@ -57,7 +61,6 @@ void EpetraExport::exportCRS( EpetraMatrix const & mat,
     gatherCRS< serialPolicy >( mat, m_vectors.root(), hostMemorySpace, rowOffsets, colIndices, values );
     return;
   }
-
 
   int const rank = MpiWrapper::commRank( mat.comm() );
   Epetra_CrsMatrix const * localMatrix = &mat.unwrapped();
