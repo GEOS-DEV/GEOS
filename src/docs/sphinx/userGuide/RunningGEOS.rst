@@ -103,9 +103,7 @@ GPU-aware MPI
 CUDA and HIP builds query MPI for device-buffer support at startup. The log
 reports the selected mode. On a supported stack, GEOS packs ghost fields on
 the GPU and passes their device buffers to MPI. Field names, message sizes
-and host-resident data use host buffers. Particle migration chooses the send
-and receive memory independently for each field. Growing a receiving
-particle partition preserves existing GPU-resident rows on the device.
+and host-resident data use host buffers.
 Distributed solver vector transfers and GPU HYPRE matrix exports also
 accept device-resident buffers.
 

@@ -979,6 +979,16 @@ real64 SolidMechanicsMPM::explicitStep( real64 const & time_n,
   //#######################################################################################
   if( MpiWrapper::commSize( MPI_COMM_GEOS ) > 1 && m_needsNeighborList == 1 )
   {
+    // Move everything into host memory space
+    particleManager.forParticleSubRegions( [&]( ParticleSubRegion & subRegion )
+    {
+      subRegion.forWrappers( [&]( WrapperBase & wrapper )
+      {
+        wrapper.move( LvArray::MemorySpace::host, true );
+      } );
+    } );
+
+    // Perform ghosting
     partition.getGhostParticlesFromNeighboringPartitions( domain, m_iComm, m_neighborRadius );
   }
 
@@ -1202,6 +1212,10 @@ real64 SolidMechanicsMPM::explicitStep( real64 const & time_n,
   {
     particleManager.forParticleSubRegions( [&]( ParticleSubRegion & subRegion )
     {
+      subRegion.forWrappers( [&]( WrapperBase & wrapper )
+      {
+        wrapper.move( LvArray::MemorySpace::host, true );
+      } );
       partition.repartitionMasterParticles( subRegion, m_iComm );
     } );
   }
@@ -1234,6 +1248,12 @@ void SolidMechanicsMPM::syncGridFields( stdVector< std::string > const & fieldNa
                                         MeshLevel & mesh,
                                         MPI_Op op )
 {
+  // (0) Bring grid fields to host
+  for( auto const & name : fieldNames )
+  {
+    WrapperBase & wrapper = nodeManager.getWrapperBase( name );
+    wrapper.move( LvArray::MemorySpace::host, true );
+  }
 
   // (1) Initialize
   FieldIdentifiers fieldsToBeSynced;
@@ -1249,7 +1269,9 @@ void SolidMechanicsMPM::syncGridFields( stdVector< std::string > const & fieldNa
     int const neighborRank = neighbors[n].neighborRank();
     array1d< localIndex > & nodeGhostsToReceive = nodeManager.getNeighborData( neighborRank ).ghostsToReceive();
     array1d< localIndex > & nodeGhostsToSend = nodeManager.getNeighborData( neighborRank ).ghostsToSend();
-    std::swap( nodeGhostsToSend, nodeGhostsToReceive );
+    array1d< localIndex > temp = nodeGhostsToSend;
+    nodeGhostsToSend = nodeGhostsToReceive;
+    nodeGhostsToReceive = temp;
   }
 
   // (3) Additive sync
@@ -1268,7 +1290,9 @@ void SolidMechanicsMPM::syncGridFields( stdVector< std::string > const & fieldNa
     int const neighborRank = neighbors[n].neighborRank();
     array1d< localIndex > & nodeGhostsToReceive = nodeManager.getNeighborData( neighborRank ).ghostsToReceive();
     array1d< localIndex > & nodeGhostsToSend = nodeManager.getNeighborData( neighborRank ).ghostsToSend();
-    std::swap( nodeGhostsToSend, nodeGhostsToReceive );
+    array1d< localIndex > temp = nodeGhostsToSend;
+    nodeGhostsToSend = nodeGhostsToReceive;
+    nodeGhostsToReceive = temp;
   }
 
   // (5) Perform sync
@@ -3256,8 +3280,14 @@ void SolidMechanicsMPM::deleteBadParticles( ParticleManager & particleManager )
   // 2.) Particles with unacceptable Jacobian (<0.1 or >10)
   particleManager.forParticleSubRegions( [&]( ParticleSubRegion & subRegion )
   {
-    arrayView1d< int const > const isBad = subRegion.getField< mpm::isBad >();
-    isBad.move( hostMemorySpace, false );
+    // Move everything into the host memory space
+    subRegion.forWrappers( [&]( WrapperBase & wrapper )
+    {
+      wrapper.move( LvArray::MemorySpace::host, true );
+    } );
+
+    // Get relevant particle arrays
+    arrayView1d< int > const isBad = subRegion.getField< mpm::isBad >();
 
     // Initialize the set of particles to delete
     std::set< localIndex > indicesToErase;

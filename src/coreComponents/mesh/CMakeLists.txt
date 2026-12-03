@@ -101,7 +101,6 @@ set( mesh_headers
      mpiCommunications/MPI_iCommData.hpp
      mpiCommunications/NeighborCommunicator.hpp
      mpiCommunications/NeighborExchange.hpp
-     mpiCommunications/ParticleFieldExchange.hpp
      mpiCommunications/NeighborData.hpp
      mpiCommunications/PartitionBase.hpp
      mpiCommunications/SpatialPartition.hpp
@@ -183,7 +182,6 @@ set( mesh_sources
      mpiCommunications/CommunicationTools.cpp
      mpiCommunications/MPI_iCommData.cpp
      mpiCommunications/NeighborCommunicator.cpp
-     mpiCommunications/ParticleFieldExchange.cpp
      mpiCommunications/PartitionBase.cpp
      mpiCommunications/SpatialPartition.cpp
      simpleGeometricObjects/Rectangle.cpp

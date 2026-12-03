@@ -1295,9 +1295,6 @@ public:
    */
   virtual void resize( localIndex const newSize );
 
-  /// Resize particle rows while keeping existing device fields resident.
-  void resizeInResidentSpace( localIndex newSize );
-
   /**
    * @brief Set the new capacity and reserve it in all wrappers that resize with parent.
    * @param newsize the new capacity of the group
@@ -1587,8 +1584,6 @@ private:
                                  xmlWrapper::xmlNodePos const & nodePos );
 
   Group const & getBaseGroupByPath( string const & path ) const;
-
-  void resizeImpl( localIndex newSize, bool resident );
 
   /**
    * @brief Concrete implementation of the packing method.

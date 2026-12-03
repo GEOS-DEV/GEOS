@@ -142,9 +142,6 @@ public:
    */
   virtual void resize( localIndex newsize ) = 0;
 
-  /// Resize particle storage in its current memory space, preserving retained rows and defaults.
-  virtual void resizeInResidentSpace( localIndex newSize ) = 0;
-
   /**
    * @brief Calls resize(newsize) where newsize is taken from the parent Group.
    */
@@ -297,12 +294,6 @@ public:
    * @return @p true if @p T is packable, @p false otherwise
    */
   virtual bool isPackable( bool onDevice ) const = 0;
-
-  /// Resident space of a dense numeric field, or undefined for fields with a variable-length encoding.
-  virtual LvArray::MemorySpace indexedDataSpace() const = 0;
-
-  /// Copy selected dense rows between host field storage and a contiguous MPI buffer.
-  virtual void copyHostRows( buffer_unit_type * buffer, arrayView1d< localIndex const > const & indices, bool pack ) = 0;
 
   /**
    * @brief Concrete implementation of the packing method.
