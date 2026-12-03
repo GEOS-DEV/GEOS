@@ -20,6 +20,7 @@
 #include "mesh/MeshLevel.hpp"
 #include "mesh/mpiCommunications/MPI_iCommData.hpp"
 #include "mesh/mpiCommunications/CommunicationTools.hpp"
+#include "mesh/mpiCommunications/NeighborExchange.hpp"
 
 #include <gtest/gtest.h>
 
@@ -111,6 +112,42 @@ static void checkDeviceFieldExchange()
       EXPECT_EQ( labels[5+i], 100 * peer + i );
       for( int d = 0; d < 3; ++d ) EXPECT_EQ( velocity[5+i][d], 1000 * peer + 10 * i + d );
     }
+  }
+}
+
+static void initializeIndices( arrayView1d< globalIndex > const data, int rank )
+{
+  geos::forAll< geos::parallelDevicePolicy<> >( data.size(), [=] GEOS_DEVICE ( localIndex i )
+  {
+    data[i] = 100 * rank + i;
+  } );
+}
+
+TEST( TestNeighborComms, typedNeighborArrays )
+{
+  if( MpiWrapper::commSize() != 2 ) GTEST_SKIP();
+  int const rank = MpiWrapper::commRank();
+  int const peer = 1 - rank;
+  stdVector< NeighborCommunicator > neighbors;
+  neighbors.emplace_back( peer );
+  CommunicationTools communication;
+  MPI_iCommData comm;
+  stdVector< array1d< globalIndex > > received;
+  array1d< globalIndex > sent;
+  auto const space = MpiWrapper::gpuAwareMPI() ? parallelDeviceMemorySpace : hostMemorySpace;
+  for( int width : { 2, 0, 5 } )
+  {
+    int const count = rank == 0 ? width : 3;
+    sent.resizeWithoutInitializationOrDestruction( parallelDeviceMemorySpace, 0 );
+    sent.resizeWithoutInitializationOrDestruction( parallelDeviceMemorySpace, count );
+    initializeIndices( sent.toView(), rank );
+    exchangeNeighborArrays( neighbors, comm, [&]( int ) -> auto const & { return sent; }, received );
+    auto & result = received.front();
+    ASSERT_EQ( result.size(), peer == 0 ? width : 3 );
+    EXPECT_EQ( result.getPreviousSpace(), space );
+    result.move( hostMemorySpace, false );
+    for( localIndex i = 0; i < result.size(); ++i ) EXPECT_EQ( result[i], 100 * peer + i );
+    result.move( space );
   }
 }
 
