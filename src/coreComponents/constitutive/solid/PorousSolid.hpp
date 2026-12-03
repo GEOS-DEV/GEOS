@@ -283,7 +283,7 @@ private:
                                                       volStrainIncrement );
 
     // porosity-dependent permeability models (e.g., Carman-Kozeny)
-    updatePermeabilityFromPorosity( k, q, pressure, performStressInitialization );
+    updatePermeabilityFromPressureAndPorosity( k, q, pressure, performStressInitialization );
   }
 
   /**
