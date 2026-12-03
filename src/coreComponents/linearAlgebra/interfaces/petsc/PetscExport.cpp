@@ -18,6 +18,7 @@
  */
 
 #include "PetscExport.hpp"
+#include "linearAlgebra/interfaces/GatherCRS.hpp"
 
 #include "common/MpiWrapper.hpp"
 #include "linearAlgebra/interfaces/petsc/PetscMatrix.hpp"
@@ -52,6 +53,12 @@ void PetscExport::exportCRS( PetscMatrix const & mat,
                              arrayView1d< COLUMN_TYPE > const & colIndices,
                              arrayView1d< real64 > const & values ) const
 {
+  if( m_vectors.root() >= 0 && MpiWrapper::gpuAwareMPI() )
+  {
+    gatherCRS< serialPolicy >( mat, m_vectors.root(), hostMemorySpace, rowOffsets, colIndices, values );
+    return;
+  }
+
   int const rank = MpiWrapper::commRank( mat.comm() );
 
   // import on target rank if needed, or extract diag+offdiag part in each rank

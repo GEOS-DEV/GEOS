@@ -36,6 +36,7 @@ set( linearAlgebra_headers
      interfaces/MatrixBase.hpp
      interfaces/VectorBase.hpp
      interfaces/VectorScatter.hpp
+     interfaces/GatherCRS.hpp
      multiscale/LevelBuilderBase.hpp
      multiscale/MultiscalePreconditioner.hpp
      multiscale/mesh/DofManager.hpp

@@ -18,6 +18,7 @@
  */
 
 #include "EpetraExport.hpp"
+#include "linearAlgebra/interfaces/GatherCRS.hpp"
 
 #include "common/MpiWrapper.hpp"
 #include "linearAlgebra/interfaces/trilinos/EpetraMatrix.hpp"
@@ -51,6 +52,12 @@ void EpetraExport::exportCRS( EpetraMatrix const & mat,
                               arrayView1d< COLUMN_TYPE > const & colIndices,
                               arrayView1d< real64 > const & values ) const
 {
+  if( m_vectors.root() >= 0 && MpiWrapper::gpuAwareMPI() )
+  {
+    gatherCRS< serialPolicy >( mat, m_vectors.root(), hostMemorySpace, rowOffsets, colIndices, values );
+    return;
+  }
+
 
   int const rank = MpiWrapper::commRank( mat.comm() );
   Epetra_CrsMatrix const * localMatrix = &mat.unwrapped();

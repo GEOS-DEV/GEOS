@@ -18,6 +18,7 @@
  */
 
 #include "HypreExport.hpp"
+#include "linearAlgebra/interfaces/GatherCRS.hpp"
 
 #include "common/MpiWrapper.hpp"
 #include "linearAlgebra/interfaces/hypre/HypreMatrix.hpp"
@@ -101,81 +102,6 @@ void exportArray( HYPRE_MemoryLocation const location,
   }
 }
 
-// Gather sorted CSR rows directly from each GPU. HYPRE's gather-to-all
-// implementation clones the entire distributed matrix to host first.
-template< typename OFFSET, typename COLUMN >
-void gatherDeviceCRS( HypreMatrix const & mat, int root,
-                      arrayView1d< OFFSET > const & rowOffsets,
-                      arrayView1d< COLUMN > const & colIndices,
-                      arrayView1d< real64 > const & values )
-{
-  auto * local = hypre_MergeDiagAndOffd( mat.unwrapped() );
-  int const rank = MpiWrapper::commRank( mat.comm() );
-  int const n = MpiWrapper::commSize( mat.comm() );
-  int const rows = hypre_CSRMatrixNumRows( local );
-  int const entries = hypre_CSRMatrixNumNonzeros( local );
-
-  // Send the terminal CSR offset once, including when the last rank owns no rows.
-  int const offsetsToSend = rows + ( rank == n - 1 );
-  array1d< int > rowCounts, entryCounts;
-  MpiWrapper::allGather( offsetsToSend, rowCounts, mat.comm() );
-  MpiWrapper::allGather( entries, entryCounts, mat.comm() );
-  array1d< int > rowStarts( n + 1 ), entryStarts( n + 1 );
-  for( int r = 0; r < n; ++r )
-  {
-    rowStarts[r+1] = LvArray::integerConversion< int >( size_t( rowStarts[r] ) + rowCounts[r] );
-    entryStarts[r+1] = LvArray::integerConversion< int >( size_t( entryStarts[r] ) + entryCounts[r] );
-  }
-  if( rank == root )
-  {
-    GEOS_ERROR_IF_NE( rowOffsets.size(), rowStarts[n] );
-    GEOS_ERROR_IF_NE( colIndices.size(), entryStarts[n] );
-    GEOS_ERROR_IF_NE( values.size(), entryStarts[n] );
-  }
-
-  auto const * offsets = hypre_CSRMatrixI( local );
-  auto * columns = hypre_CSRMatrixBigJ( local );
-  auto * data = hypre_CSRMatrixData( local );
-  forAll< hypre::execPolicy >( rows, [=] GEOS_HYPRE_DEVICE ( localIndex i )
-  {
-    if( offsets[i] != offsets[i+1] )
-    {
-      LvArray::sortedArrayManipulation::dualSort( columns + offsets[i], columns + offsets[i+1], data + offsets[i] );
-    }
-  } );
-
-  auto const space = hypre::getLvArrayMemorySpace( hypre_CSRMatrixMemoryLocation( local ) );
-  array1d< OFFSET > globalOffsets;
-  globalOffsets.resizeWithoutInitializationOrDestruction( space, offsetsToSend );
-  OFFSET * const out = globalOffsets.data();
-  auto const first = entryStarts[rank];
-  forAll< hypre::execPolicy >( offsetsToSend, [=] GEOS_HYPRE_DEVICE ( localIndex i )
-  {
-    out[i] = static_cast< OFFSET >( first ) + offsets[i];
-  } );
-
-  array1d< COLUMN > converted;
-  COLUMN const * sendColumns;
-  if constexpr ( std::is_same_v< COLUMN, HYPRE_BigInt > )
-  {
-    sendColumns = columns;
-  }
-  else
-  {
-    converted.resizeWithoutInitializationOrDestruction( space, entries );
-    exportArray( hypre_CSRMatrixMemoryLocation( local ), columns, converted.toView() );
-    sendColumns = converted.data();
-  }
-
-  MPI_CHECK_ERROR( MpiWrapper::gatherv( out, offsetsToSend, MpiWrapper::bufferData( rowOffsets, true ),
-                                        rowCounts.data(), rowStarts.data(), root, mat.comm() ) );
-  MPI_CHECK_ERROR( MpiWrapper::gatherv( sendColumns, entries, MpiWrapper::bufferData( colIndices, true ),
-                                        entryCounts.data(), entryStarts.data(), root, mat.comm() ) );
-  MPI_CHECK_ERROR( MpiWrapper::gatherv( data, entries, MpiWrapper::bufferData( values, true ),
-                                        entryCounts.data(), entryStarts.data(), root, mat.comm() ) );
-  GEOS_LAI_CHECK_ERROR( hypre_CSRMatrixDestroy( local ) );
-}
-
 } // namespace
 
 template< typename OFFSET_TYPE, typename COLUMN_TYPE >
@@ -188,7 +114,7 @@ void HypreExport::exportCRS( HypreMatrix const & mat,
 
   if( m_vectors.root() >= 0 && MpiWrapper::gpuAwareMPI() && hypre_ParCSRMatrixMemoryLocation( mat.unwrapped() ) == HYPRE_MEMORY_DEVICE )
   {
-    gatherDeviceCRS( mat, m_vectors.root(), rowOffsets, colIndices, values );
+    gatherCRS< hypre::execPolicy >( mat, m_vectors.root(), hypre::memorySpace, rowOffsets, colIndices, values );
     return;
   }
 
