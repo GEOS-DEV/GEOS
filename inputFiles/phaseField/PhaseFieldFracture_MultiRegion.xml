@@ -121,7 +121,7 @@
       defaultShearModulus="8.077e4"
       lengthScale="0.05"
       defaultCriticalFractureEnergy="2.7"
-      criticalStrainEnergy="0"
+      defaultCriticalStrainEnergy="0"
       fractureModelType="Brittle"
       localDissipationOption="Linear"/>
 

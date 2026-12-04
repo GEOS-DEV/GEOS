@@ -82,7 +82,7 @@
       lengthScale="0.0075"
       degradationLowerLimit="1e-6"
       defaultCriticalFractureEnergy="2.7"
-      criticalStrainEnergy="0.0"
+      defaultCriticalStrainEnergy="0.0"
       fractureModelType="Brittle"
       localDissipationOption="Quadratic"/>
   </Constitutive>

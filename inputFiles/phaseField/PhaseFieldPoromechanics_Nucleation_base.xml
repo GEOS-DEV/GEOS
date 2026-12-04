@@ -28,7 +28,7 @@
       defaultShearModulus="1.25e4"
       lengthScale="0.5"
       defaultCriticalFractureEnergy="4e-3"
-      criticalStrainEnergy="0"
+      defaultCriticalStrainEnergy="0"
       fractureModelType="Nucleation"
       localDissipationOption="Linear"
       degradationLowerLimit="1e-6"

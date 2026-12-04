@@ -8011,14 +8011,14 @@ if the table is requested to be output in the log, and it is too large, a CSV fi
 		<xsd:attribute name="name" type="groupName" use="required" />
 	</xsd:complexType>
 	<xsd:complexType name="DamageElasticIsotropicType">
-		<!--criticalStrainEnergy => Critical stress in a 1d tension test-->
-		<xsd:attribute name="criticalStrainEnergy" type="real64" use="required" />
 		<!--defaultBulkModulus => Default Bulk Modulus Parameter-->
 		<xsd:attribute name="defaultBulkModulus" type="real64" default="-1" />
 		<!--defaultCompressiveStrength => Default compressive strength from the uniaxial compression test-->
 		<xsd:attribute name="defaultCompressiveStrength" type="real64" default="0" />
 		<!--defaultCriticalFractureEnergy => Default critical fracture energy-->
 		<xsd:attribute name="defaultCriticalFractureEnergy" type="real64" use="required" />
+		<!--defaultCriticalStrainEnergy => Default critical strain energy in a 1d tension test-->
+		<xsd:attribute name="defaultCriticalStrainEnergy" type="real64" use="required" />
 		<!--defaultDeltaCoefficient => Default coefficient in the calculation of the external driving force-->
 		<xsd:attribute name="defaultDeltaCoefficient" type="real64" default="-1" />
 		<!--defaultDensity => Default Material Density-->
@@ -8063,14 +8063,14 @@ if the table is requested to be output in the log, and it is too large, a CSV fi
 		<xsd:attribute name="name" type="groupName" use="required" />
 	</xsd:complexType>
 	<xsd:complexType name="DamageSpectralElasticIsotropicType">
-		<!--criticalStrainEnergy => Critical stress in a 1d tension test-->
-		<xsd:attribute name="criticalStrainEnergy" type="real64" use="required" />
 		<!--defaultBulkModulus => Default Bulk Modulus Parameter-->
 		<xsd:attribute name="defaultBulkModulus" type="real64" default="-1" />
 		<!--defaultCompressiveStrength => Default compressive strength from the uniaxial compression test-->
 		<xsd:attribute name="defaultCompressiveStrength" type="real64" default="0" />
 		<!--defaultCriticalFractureEnergy => Default critical fracture energy-->
 		<xsd:attribute name="defaultCriticalFractureEnergy" type="real64" use="required" />
+		<!--defaultCriticalStrainEnergy => Default critical strain energy in a 1d tension test-->
+		<xsd:attribute name="defaultCriticalStrainEnergy" type="real64" use="required" />
 		<!--defaultDeltaCoefficient => Default coefficient in the calculation of the external driving force-->
 		<xsd:attribute name="defaultDeltaCoefficient" type="real64" default="-1" />
 		<!--defaultDensity => Default Material Density-->
@@ -8097,14 +8097,14 @@ if the table is requested to be output in the log, and it is too large, a CSV fi
 		<xsd:attribute name="name" type="groupName" use="required" />
 	</xsd:complexType>
 	<xsd:complexType name="DamageVolDevElasticIsotropicType">
-		<!--criticalStrainEnergy => Critical stress in a 1d tension test-->
-		<xsd:attribute name="criticalStrainEnergy" type="real64" use="required" />
 		<!--defaultBulkModulus => Default Bulk Modulus Parameter-->
 		<xsd:attribute name="defaultBulkModulus" type="real64" default="-1" />
 		<!--defaultCompressiveStrength => Default compressive strength from the uniaxial compression test-->
 		<xsd:attribute name="defaultCompressiveStrength" type="real64" default="0" />
 		<!--defaultCriticalFractureEnergy => Default critical fracture energy-->
 		<xsd:attribute name="defaultCriticalFractureEnergy" type="real64" use="required" />
+		<!--defaultCriticalStrainEnergy => Default critical strain energy in a 1d tension test-->
+		<xsd:attribute name="defaultCriticalStrainEnergy" type="real64" use="required" />
 		<!--defaultDeltaCoefficient => Default coefficient in the calculation of the external driving force-->
 		<xsd:attribute name="defaultDeltaCoefficient" type="real64" default="-1" />
 		<!--defaultDensity => Default Material Density-->

@@ -102,7 +102,7 @@ public:
                  arrayView2d< real64 > const & inputExtDrivingForce,
                  real64 const & inputLengthScale,
                  arrayView1d< real64 > const & inputCriticalFractureEnergy,
-                 real64 const & inputcriticalStrainEnergy,
+                 arrayView1d< real64 > const & inputcriticalStrainEnergy,
                  real64 const & inputDegradationLowerLimit,
                  FractureModelType const & inputFractureModelType,
                  LocalDissipationOption const & inputLocalDissipationOption,
@@ -155,7 +155,7 @@ public:
     {
       case FractureModelType::Cohesive:
       {
-        real64 const m = 3*m_criticalFractureEnergy[k]/(8*m_lengthScale*m_criticalStrainEnergy);
+        real64 const m = 3*m_criticalFractureEnergy[k]/(8*m_lengthScale*m_criticalStrainEnergy[k]);
         real64 const p = 1;
         return pow( 1 - pf, 2 ) / ( pow( 1 - pf, 2 ) + m*pf*(1 + p*pf) );
       }
@@ -179,7 +179,7 @@ public:
     {
       case FractureModelType::Cohesive:
       {
-        real64 const m = 3*m_criticalFractureEnergy[k]/(8*m_lengthScale*m_criticalStrainEnergy);
+        real64 const m = 3*m_criticalFractureEnergy[k]/(8*m_lengthScale*m_criticalStrainEnergy[k]);
         real64 const p = 1;
         return -m*(1 - d)*(1 + (2*p + 1)*d) / pow( pow( 1-d, 2 ) + m*d*(1+p*d), 2 );
       }
@@ -199,7 +199,7 @@ public:
     {
       case FractureModelType::Cohesive:
       {
-        real64 const m = 3*m_criticalFractureEnergy[k]/(8*m_lengthScale*m_criticalStrainEnergy);
+        real64 const m = 3*m_criticalFractureEnergy[k]/(8*m_lengthScale*m_criticalStrainEnergy[k]);
         real64 const p = 1;
         return -2*m*( pow( d, 3 )*(2*m*p*p + m*p + 2*p + 1) + pow( d, 2 )*(-3*m*p*p -3*p) + d*(-3*m*p - 3) + (-m+p+2) )/pow( pow( 1-d, 2 ) + m*d*(1+p*d), 3 );
       }
@@ -385,7 +385,7 @@ public:
     switch( m_fractureModelType )
     {
       case FractureModelType::Cohesive:
-        return m_criticalStrainEnergy;
+        return m_criticalStrainEnergy[k];
 
       case FractureModelType::Nucleation:
         return 3*m_criticalFractureEnergy[k]/(16 * m_lengthScale) + 0.5 * m_extDrivingForce( k, q );
@@ -446,7 +446,7 @@ public:
   arrayView1d< real64 > const m_criticalFractureEnergy;
 
   /// The value of the critical strain energy above which crack/damage initiates
-  real64 const m_criticalStrainEnergy;
+  arrayView1d< real64 > const m_criticalStrainEnergy;
 
   /// The lower limit of the degradation function
   real64 const m_degradationLowerLimit;
@@ -492,6 +492,8 @@ public:
 
   virtual void postInputInitialization() override;
 
+  virtual void initializePostInitialConditionsPreSubGroups() override;
+
   virtual void saveConvergedState() const override;
   /// *** The interface to get member variables
   arrayView2d< real64 const > getNewDamage() const { return m_newDamage; }
@@ -515,7 +517,7 @@ public:
                                                                        m_extDrivingForce.toView(),
                                                                        m_lengthScale,
                                                                        m_criticalFractureEnergy.toView(),
-                                                                       m_criticalStrainEnergy,
+                                                                       m_criticalStrainEnergy.toView(),
                                                                        m_degradationLowerLimit,
                                                                        m_fractureModelType,
                                                                        m_localDissipationOption,
@@ -531,8 +533,8 @@ public:
     static constexpr char const * lengthScaleString() { return "lengthScale"; }
     /// string/key for default Gc
     static constexpr char const * defaultCriticalFractureEnergyString() { return "defaultCriticalFractureEnergy"; }
-    /// string/key for sigma_c
-    static constexpr char const * criticalStrainEnergyString() { return "criticalStrainEnergy"; }
+    /// string/key for default psi_c
+    static constexpr char const * defaultCriticalStrainEnergyString() { return "defaultCriticalStrainEnergy"; }
     /// string/key for degradation lower limit
     static constexpr char const * degradationLowerLimitString() { return "degradationLowerLimit"; }
     /// string/key for the crack/fracture model type
@@ -577,8 +579,8 @@ protected:
   /// The default value of critical fracture energy
   real64 m_defaultCriticalFractureEnergy;
 
-  /// The value of the critical strain energy above which crack/damage initiates
-  real64 m_criticalStrainEnergy;
+  /// The default value of the critical strain energy above which crack/damage initiates
+  real64 m_defaultCriticalStrainEnergy;
 
   /// The lower limit of the degradation function
   real64 m_degradationLowerLimit;
@@ -603,6 +605,9 @@ protected:
 
   /// The critical fracture energy for each cell
   array1d< real64 > m_criticalFractureEnergy;
+
+  /// The critical strain energy for each cell
+  array1d< real64 > m_criticalStrainEnergy;
 
   /// The tensile strength for each cell
   array1d< real64 > m_tensileStrength;
