@@ -77,7 +77,7 @@ void SinglePhasePoromechanics< FLOW_SOLVER, MECHANICS_SOLVER >::setupSystem( Dom
 {
   // If the current solver is sequentially coupled and a subsolver of a sequentially coupled parent solver:
   // set up the linear systems of the flow and mechanics subsolvers sequentially instead of monolithically
-  // Note: no current solver or example uses this path. It is kept for future nested sequential coupling
+  // (e.g., SinglePhaseReactiveTransport-based poromechanics under PhaseFieldReactivePoromechanics)
   if( this->getNonlinearSolverParameters().couplingType() == NonlinearSolverParameters::CouplingType::Sequential )
   {
     Base::setupSystem( domain, dofManager, localMatrix, rhs, solution, setSparsity );
@@ -239,6 +239,48 @@ void SinglePhasePoromechanics< SinglePhaseReservoirAndWells<>, SolidMechanicsLag
   // assemble well contributions
   flowSolver()->wellSolver()->assembleSystem( time_n, dt, domain, dofManager, localMatrix, localRhs );
   flowSolver()->assembleCouplingTerms( time_n, dt, domain, dofManager, localMatrix, localRhs );
+}
+
+template<>
+void SinglePhasePoromechanics< SinglePhaseReactiveTransport, SolidMechanicsLagrangianFEM >::mapSolutionBetweenSolvers( real64 const & dt,
+                                                                                                                       DomainPartition & domain,
+                                                                                                                       integer const solverType )
+{
+  GEOS_MARK_FUNCTION;
+
+  Base::mapSolutionBetweenSolvers( dt, domain, solverType );
+
+  /// After the solid mechanics solver
+  if( solverType == static_cast< integer >( Base::SolverType::SolidMechanics )
+      && !this->m_performStressInitialization ) // do not update during poromechanics initialization
+  {
+    this->template forDiscretizationOnMeshTargets<>( domain.getMeshBodies(), [&]( string const &,
+                                                                                  MeshLevel & mesh,
+                                                                                  string_array const & regionNames )
+    {
+
+      mesh.getElemManager().forElementSubRegions< CellElementSubRegion >( regionNames, [&]( localIndex const,
+                                                                                            auto & subRegion )
+      {
+        // update mass after porosity change due to mechanics solve
+        this->flowSolver()->updateMass( subRegion );
+      } );
+    } );
+  }
+
+  if( solverType == static_cast< integer >( SolverType::Flow ) )
+  {
+    this->template forDiscretizationOnMeshTargets<>( domain.getMeshBodies(), [&]( string const &,
+                                                                                  MeshLevel & mesh,
+                                                                                  string_array const & regionNames )
+    {
+      mesh.getElemManager().forElementSubRegions( regionNames, [&]( localIndex const,
+                                                                    ElementSubRegionBase & subRegion )
+      {
+        flowSolver()->updateKineticReactionMolarIncrements( dt, subRegion );
+      } );
+    } );
+  }
 }
 
 template< typename FLOW_SOLVER, typename MECHANICS_SOLVER >
@@ -410,9 +452,12 @@ template class SinglePhasePoromechanics< SinglePhaseReservoirAndWells<> >;
 template class SinglePhasePoromechanics< SinglePhaseReservoirAndWells<>, SolidMechanicsLagrangeContact >;
 template class SinglePhasePoromechanics< SinglePhaseReservoirAndWells<>, SolidMechanicsAugmentedLagrangianContact >;
 //template class SinglePhasePoromechanics< SinglePhaseReservoirAndWells<>, SolidMechanicsEmbeddedFractures >;
+template class SinglePhasePoromechanics< SinglePhaseReactiveTransport >;
 
 namespace
 {
+typedef SinglePhasePoromechanics< SinglePhaseReactiveTransport > SinglePhaseChemomechanics;
+REGISTER_CATALOG_ENTRY( PhysicsSolverBase, SinglePhaseChemomechanics, string const &, Group * const )
 typedef SinglePhasePoromechanics< SinglePhaseReservoirAndWells<> > SinglePhaseReservoirPoromechanics;
 REGISTER_CATALOG_ENTRY( PhysicsSolverBase, SinglePhaseReservoirPoromechanics, string const &, Group * const )
 typedef SinglePhasePoromechanics<> SinglePhasePoromechanics;
