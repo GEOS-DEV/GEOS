@@ -18,6 +18,7 @@
  */
 #include "ReactiveSinglePhaseFluid.hpp"
 #include "ReactiveFluidFields.hpp"
+#include "codingUtilities/Utilities.hpp"
 
 namespace geos
 {
@@ -266,7 +267,7 @@ void ReactiveSinglePhaseFluid< BASE >::checkPrimarySpeciesConstraints()
         }
       } );
 
-      GEOS_THROW_IF( charge == 0.0,
+      GEOS_THROW_IF( isZero( charge ),
                      GEOS_FMT( "{}: '{}' entry {} requests '{}' on a neutral species.",
                                this->getDataContext(), constraintKey, i,
                                EnumStrings< PrimarySpeciesConstraintType >::toString( type ) ),
