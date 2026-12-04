@@ -81,8 +81,10 @@
       logLevel="0"
       componentNames="{ co2, water }"
       componentMolarWeight="{ 44e-3, 18e-3 }"
-      phasePVTParaFiles="{ tables/pvtgas_thermal.txt, tables/pvtliquid_thermal.txt }"
-      flashModelParaFile="tables/co2flash_thermal.txt" />
+      pressureCoordinates="{1e5, 5.e7}"
+      pressureInterval="1e6"
+      temperatureCoordinates="{283.15, 353.5}"
+      temperatureInterval="2.5" />
     <!-- SPHINX_EOS_CONST_END -->
     <SolidInternalEnergy
       name="rockInternalEnergy"
@@ -216,8 +218,7 @@
       component="0"
       functionName="totalRateTable1"
       scale="1"
-      setNames="{ thermalSource1 }"
-      logLevel="0" />
+      setNames="{ thermalSource1 }" />
 
     <FieldSpecification
       beginTime="7.8840000001e8"
@@ -233,8 +234,7 @@
       component="0"
       functionName="totalRateTable2"
       scale="1"
-      setNames="{ thermalSource2 }"
-      logLevel="0" />
+      setNames="{ thermalSource2 }" />
   </FieldSpecifications>
   <!-- SPHINX_SOURCES_END -->
 

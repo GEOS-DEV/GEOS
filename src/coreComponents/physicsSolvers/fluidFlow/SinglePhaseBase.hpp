@@ -21,6 +21,7 @@
 #define GEOS_PHYSICSSOLVERS_FLUIDFLOW_SINGLEPHASEBASE_HPP_
 
 #include "physicsSolvers/fluidFlow/FlowSolverBase.hpp"
+#include "physicsSolvers/fluidFlow/FlowSolverUtilities.hpp"
 #include "physicsSolvers/fluidFlow/kernels/singlePhase/AccumulationKernels.hpp"
 #include "physicsSolvers/fluidFlow/kernels/singlePhase/ThermalAccumulationKernels.hpp"
 #include "constitutive/ConstitutiveBase.hpp"
@@ -223,7 +224,7 @@ public:
    * @param localMatrix local system matrix
    * @param localRhs local system right-hand side vector
    */
-  void
+  virtual void
   applyDirichletBC( real64 const time_n,
                     real64 const dt,
                     DomainPartition & domain,
@@ -240,7 +241,7 @@ public:
    * @param localMatrix local system matrix
    * @param localRhs local system right-hand side vector
    */
-  void
+  virtual void
   applySourceFluxBC( real64 const time_n,
                      real64 const dt,
                      DomainPartition & domain,
@@ -266,7 +267,7 @@ public:
                   arrayView1d< real64 > const & localRhs ) const = 0;
 
   virtual void
-  updateState ( DomainPartition & domain ) override final;
+  updateState ( DomainPartition & domain ) override;
 
   /**
    * @brief Function to update all constitutive state and dependent variables
@@ -362,8 +363,6 @@ public:
                                             CRSMatrixView< real64, globalIndex const > const & localMatrix,
                                             arrayView1d< real64 > const & localRhs ) const;
 
-  void applyDeltaVolume( ElementSubRegionBase & subRegion ) const;
-
 protected:
 
   /**
@@ -382,6 +381,9 @@ protected:
    * @param[in] subRegion the element subRegion
    */
   virtual void saveConvergedState( ElementSubRegionBase & subRegion ) const override;
+
+  /// Solution scaling type
+  flowSolverUtilities::ScalingType m_scalingType;
 
 private:
 

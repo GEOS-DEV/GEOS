@@ -20,6 +20,7 @@
 #ifndef GEOS_PHYSICSSOLVERS_FLUIDFLOW_SINGLEPHASEFVM_HPP_
 #define GEOS_PHYSICSSOLVERS_FLUIDFLOW_SINGLEPHASEFVM_HPP_
 
+#include "physicsSolvers/fluidFlow/FlowSolverUtilities.hpp"
 #include "physicsSolvers/fluidFlow/SinglePhaseBase.hpp"
 #include "physicsSolvers/fluidFlow/SinglePhaseProppantBase.hpp"
 
@@ -45,11 +46,13 @@ public:
   using BASE::m_discretizationName;
   using BASE::m_linearSolverParameters;
   using BASE::m_nonlinearSolverParameters;
+  using BASE::m_precond;
 
   // Aliasing public/protected members/methods of FlowSolverBase so we don't
   // have to use this->member etc.
   using BASE::m_numDofPerCell;
   using BASE::m_isThermal;
+  using BASE::m_scalingType;
 
   /**
    * @brief main constructor for Group Objects
@@ -124,6 +127,9 @@ public:
                ParallelVector & solution,
                bool const setSparsity = true ) override;
 
+  virtual std::unique_ptr< PreconditionerBase< LAInterface > >
+  createPreconditioner( DomainPartition & domain ) const override;
+
   virtual void
   applyBoundaryConditions( real64 const time_n,
                            real64 const dt,
@@ -174,7 +180,8 @@ public:
                               DofManager const & dofManager,
                               CRSMatrixView< real64, globalIndex const > const & localMatrix,
                               arrayView1d< real64 > const & localRhs,
-                              CRSMatrixView< real64, localIndex const > const & dR_dAper ) override final;
+                              CRSMatrixView< real64, localIndex const > const & dR_dAper,
+                              stdMap< string, localIndex > const * const dR_dAperOffsets ) override final;
 
   /**@}*/
 
@@ -187,6 +194,12 @@ public:
                   arrayView1d< real64 > const & localRhs ) const override;
 
   virtual void initializePreSubGroups() override;
+
+  struct viewKeyStruct : BASE::viewKeyStruct
+  {
+    // nonlinear solver parameters
+    static constexpr char const * scalingTypeString() { return "scalingType"; }
+  };
 
 private:
 
@@ -205,8 +218,6 @@ private:
                              DomainPartition & domain,
                              CRSMatrixView< real64, globalIndex const > const & localMatrix,
                              arrayView1d< real64 > const & localRhs );
-
-  // no data needed here, see SinglePhaseBase
 
 };
 

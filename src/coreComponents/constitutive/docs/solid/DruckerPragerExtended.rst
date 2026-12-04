@@ -10,6 +10,7 @@ Overview
 This model implements a more sophisticated version of the Drucker-Prager model (see :ref:`DruckerPrager`) allowing for both
 cohesion and friction hardening / softening. 
 We implement the specific hardening model reported in `Liu et al. (2020) <https://doi.org/10.1007/s00603-019-01992-5>`_.
+In the input file, this model is selected with the ``<ExtendedDruckerPrager>`` XML tag.
 The yield surface is given by
 
 .. math::
@@ -25,7 +26,7 @@ the hyperbolic relationship
    b = b_i + \frac{\lambda}{m+\lambda} \left( b_r - b_i \right)
 
 with :math:`m` a parameter controlling the hardening rate.  Here, :math:`b_r` is the residual yield surface slope.  
-If :math:`b_r < b_i`, hardening behavior will be observed, while for :math:`b_r < b_i` softening behavior will occur.
+If :math:`b_r > b_i`, hardening behavior will be observed, while for :math:`b_r < b_i` softening behavior will occur.
 
 In the resulting model, the yield surface begins at an initial position defined by the initial cohesion and friction angle.
 As plastic deformation occurs, the friction angle hardens (or softens) so that it asymptoptically approaches a
