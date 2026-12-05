@@ -102,20 +102,13 @@ public:
     for( integer ip = 0; ip < numPhase; ++ip )
     {
 
-      // set the saturation to zero if the phase is absent
-      bool const phaseExists = (phaseFrac[ip] > 0);
-      if( !phaseExists )
-      {
-        phaseVolFrac[ip] = 0.;
-        for( integer jc = 0; jc < numComp+2; ++jc )
-        {
-          dPhaseVolFrac[ip][jc] = 0.;
-        }
-        continue;
-      }
-
       // Expression for volume fractions: S_p = (nu_p / rho_p) * rho_t
-      real64 const phaseDensInv = 1.0 / phaseDens[ip];
+      // Note: for a phase that is (about to become) absent, only the saturation value is
+      // clamped to zero below. The derivatives are intentionally kept (rather than zeroed)
+      // so that the Jacobian does not vanish at phase appearance/disappearance. A vanishing
+      // Jacobian there makes the Newton iteration oscillate across the phase boundary and
+      // forces repeated time-step cuts.
+      real64 const phaseDensInv = ( phaseDens[ip] > 0.0 ) ? 1.0 / phaseDens[ip] : 0.0;
 
       // store old saturation to compute change later
       real64 const satOld = phaseVolFrac[ip];
@@ -148,6 +141,12 @@ public:
 
       phaseVolFrac[ip] *= totalDensity;
       dPhaseVolFrac[ip][Deriv::dP] *= totalDensity;
+
+      // Clamp the saturation value (but not its derivatives) if the phase is absent
+      if( phaseFrac[ip] <= 0.0 )
+      {
+        phaseVolFrac[ip] = 0.0;
+      }
 
       real64 const deltaPhaseVolFrac = LvArray::math::abs( phaseVolFrac[ip] - satOld );
       if( maxDeltaPhaseVolFrac < deltaPhaseVolFrac )
