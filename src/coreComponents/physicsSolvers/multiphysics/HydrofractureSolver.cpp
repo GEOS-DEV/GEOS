@@ -177,6 +177,18 @@ void HydrofractureSolver< POROMECHANICS_SOLVER >::implicitStepSetup( real64 cons
   Base::implicitStepSetup( time_n, dt, domain );
   updateHydraulicApertureAndFracturePermeability( domain );
 
+  if( m_leakoffCoefficient > 0 )
+  {
+    // Carter leak-off acts only on the elements open at the start of the step (see assembleFluidLeakSource)
+    MeshLevel & mesh = domain.getMeshBody( 0 ).getBaseDiscretization();
+    mesh.getElemManager().forElementSubRegions< FaceElementSubRegion >( [&]( FaceElementSubRegion & subRegion )
+    {
+      arrayView1d< integer const > const fractureState = subRegion.getField< fields::contact::fractureState >();
+      arrayView1d< integer > const oldFractureState = subRegion.getField< fields::contact::oldFractureState >();
+      oldFractureState.setValues< parallelDevicePolicy<> >( fractureState );
+    } );
+  }
+
 #ifdef GEOS_USE_SEPARATION_COEFFICIENT
   MeshLevel & mesh = domain.getMeshBody( 0 ).getBaseDiscretization();
 
@@ -776,6 +788,7 @@ assembleFluidLeakSource( real64 const time,
       arrayView1d< integer const > const elemGhostRank = subRegion.ghostRank();
 
       arrayView1d< real64 const > const fractureCreationTime = subRegion.getField< fields::flow::fractureCreationTime >();
+      arrayView1d< integer const > const oldFractureState = subRegion.getField< fields::contact::oldFractureState >();
 
       constexpr integer numDof = 1;
       constexpr integer numEqn = 1;
@@ -784,22 +797,25 @@ assembleFluidLeakSource( real64 const time,
       forAll< serialPolicy >( regionSize,
                               [&] ( localIndex const kfe )
       {
-        if( elemGhostRank[kfe] >= 0 || LvArray::math::abs( time - fractureCreationTime[kfe] ) < 1e-12 )
+        // Carter leak-off applies within the open fracture only: no leak-off from elements closed (in contact)
+        // at the start of the step. t0 stays the creation time when an element reopens.
+        if( elemGhostRank[kfe] >= 0 || oldFractureState[kfe] != fields::contact::FractureState::Open )
           return;
         const globalIndex localRow = presDofNumber[kfe] - rankOffset;
         for( integer idof = 0; idof < numDof; ++idof )
           dofIndices[idof] = presDofNumber[kfe] + idof;
-        localJacobian[0][0] =
-          m_leakoffCoefficient * area[kfe] * dDens[kfe][0][DerivOffset::dP] /
-          LvArray::math::sqrt( time + dt / 2.0 - fractureCreationTime[kfe] );
+        // Leaked volume per unit area over the step: the exact integral of leakoffCoefficient / sqrt( t - t0 )
+        // from time to time + dt. Summed over steps it gives 2 * leakoffCoefficient * sqrt( t - t0 ) for any
+        // step sizes, and it is finite in the step in which the element is created.
+        real64 const exposureTime = LvArray::math::max( time - fractureCreationTime[kfe], 0.0 );
+        real64 const leakedVolumePerArea =
+          2.0 * m_leakoffCoefficient * ( LvArray::math::sqrt( exposureTime + dt ) - LvArray::math::sqrt( exposureTime ) );
+        localJacobian[0][0] = area[kfe] * dDens[kfe][0][DerivOffset::dP] * leakedVolumePerArea;
         localMatrix.template addToRow< serialAtomic >( localRow,
                                                        dofIndices,
                                                        localJacobian[0],
                                                        numDof );
-        // mid-point rule in time
-        localRhs[localRow] +=
-          m_leakoffCoefficient * area[kfe] * dens[kfe][0] /
-          LvArray::math::sqrt( time + dt / 2.0 - fractureCreationTime[kfe] );
+        localRhs[localRow] += area[kfe] * dens[kfe][0] * leakedVolumePerArea;
       } );
     } );
   } );
