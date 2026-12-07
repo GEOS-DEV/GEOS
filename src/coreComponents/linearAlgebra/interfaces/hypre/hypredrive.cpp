@@ -985,6 +985,7 @@ enum class AMGFlavor
 {
   pressure,
   pressureTemperature,
+  thermalMixedMFD,
   displacementFiltered,
   displacement,
   almDisplacement
@@ -1092,11 +1093,14 @@ MGRSpecialization getSpecialization( LinearSolverParameters::MGR::StrategyType c
       specialization.cycle = "v(1,0)";
       return specialization;
     }
+    case StrategyType::thermalSinglePhaseMixedMFD:
+    {
+      return { AMGFlavor::thermalMixedMFD, {}, -1 };
+    }
     case StrategyType::invalid:
     case StrategyType::singlePhaseReservoirFVM:
     case StrategyType::singlePhaseHybridFVM:
     case StrategyType::singlePhaseMixedMFD:
-    case StrategyType::thermalSinglePhaseMixedMFD:
     case StrategyType::singlePhaseReservoirHybridFVM:
     case StrategyType::compositionalMultiphaseFVM:
     case StrategyType::compositionalMultiphaseHybridFVM:
@@ -1217,8 +1221,13 @@ void appendAMGRelaxation( std::ostringstream & stream,
   {
     appendLine( stream, indentLevel + 1, GEOS_FMT( "down_type: {}", params.relaxType ) );
     appendLine( stream, indentLevel + 1, GEOS_FMT( "up_type: {}", params.relaxType ) );
-    appendLine( stream, indentLevel + 1, GEOS_FMT( "coarse_type: {}", params.relaxType ) );
+    HYPRE_Int const coarseType = ( params.coarseRelaxType >= 0 ) ? params.coarseRelaxType : params.relaxType;
+    appendLine( stream, indentLevel + 1, GEOS_FMT( "coarse_type: {}", generatedAMGRelaxationName( coarseType ) ) );
     appendLine( stream, indentLevel + 1, GEOS_FMT( "num_sweeps: {}", params.numSweeps ) );
+    if( params.relaxOrder >= 0 )
+    {
+      appendLine( stream, indentLevel + 1, GEOS_FMT( "order: {}", params.relaxOrder ) );
+    }
   }
   else if( params.downRelaxType >= 0 || params.upRelaxType >= 0 || params.coarseRelaxType >= 0 )
   {
@@ -1379,6 +1388,11 @@ void appendAMGByFlavor( std::ostringstream & stream,
       appendPressureAMG( stream, indentLevel, hypre::mgr::pressureTemperatureAMGParameters() );
       break;
     }
+    case AMGFlavor::thermalMixedMFD:
+    {
+      appendPressureAMG( stream, indentLevel, hypre::mgr::thermalMixedMFDCoarseAMGParameters() );
+      break;
+    }
     case AMGFlavor::displacementFiltered:
     {
       appendDisplacementAMG( stream, indentLevel,
@@ -1434,15 +1448,9 @@ bool buildStrategyYaml( LinearSolverParameters const & params,
   strategy.configure( params.mgr );
   strategy.normalizeReductionParameters();
 
-  // custom point markers use more blocks than dof fields: no field-name representation, skip the YAML
-  if( strategy.m_numBlocks > LvArray::integerConversion< HYPRE_Int >( labelNames.size() ) )
-  {
-    GEOS_ERROR_IF( params.mgr.strategy != LinearSolverParameters::MGR::StrategyType::singlePhaseMixedMFD &&
-                   params.mgr.strategy != LinearSolverParameters::MGR::StrategyType::thermalSinglePhaseMixedMFD,
-                   GEOS_FMT( "hypredrive: the MGR strategy {} has {} blocks for {} dof labels",
-                             params.mgr.strategy, strategy.m_numBlocks, labelNames.size() ) );
-    return false;
-  }
+  GEOS_ERROR_IF( strategy.m_numBlocks > LvArray::integerConversion< HYPRE_Int >( labelNames.size() ),
+                 GEOS_FMT( "hypredrive: the MGR strategy {} has {} blocks for {} dof labels",
+                           params.mgr.strategy, strategy.m_numBlocks, labelNames.size() ) );
 
   std::ostringstream stream;
   if( params.mgr.strategy == LinearSolverParameters::MGR::StrategyType::singlePhasePoromechanicsConformingFracturesALM )
@@ -1504,6 +1512,24 @@ bool buildStrategyYaml( LinearSolverParameters const & params,
       appendLine( stream, 4, "f_relaxation:" );
       appendLine( stream, 5, GEOS_FMT( "num_sweeps: {}", strategy.m_levelFRelaxIters[level] ) );
       appendAMGByFlavor( stream, 5, *amgFlavor, params.mgr );
+    }
+    else if( strategy.m_levelFRelaxType[level] == hypre::MGRFRelaxationType::hybridSymmetricGaussSeidel )
+    {
+      // Hypredrive exposes HSGS through AMG relaxation. Use a single AMG level
+      // to perform the same smoother on the extracted F block.
+      appendLine( stream, 4, "f_relaxation:" );
+      appendLine( stream, 5, GEOS_FMT( "num_sweeps: {}", strategy.m_levelFRelaxIters[level] ) );
+      appendLine( stream, 5, "amg:" );
+      appendLine( stream, 6, "tolerance: 0.0" );
+      appendLine( stream, 6, "max_iter: 1" );
+      appendLine( stream, 6, "print_level: 0" );
+      appendLine( stream, 6, "coarsening:" );
+      appendLine( stream, 7, "max_levels: 1" );
+      appendLine( stream, 6, "relaxation:" );
+      appendLine( stream, 7, "down_type: hsgs" );
+      appendLine( stream, 7, "up_type: hsgs" );
+      appendLine( stream, 7, "coarse_type: hsgs" );
+      appendLine( stream, 7, "order: 0" );
     }
     else
     {

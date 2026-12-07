@@ -40,10 +40,8 @@ namespace mgr
  * h - h_eos(p, T) = 0 have a unit diagonal, exactly; the coarse solve is one BoomerAMG V-cycle on
  * the pressure-temperature system.
  *
- * Point markers provided by the solver (LinearSolverParameters::MGR::customPointMarkers):
- *  0 = condensed face mass flux, 1 = saddle-point face mass flux,
- *  2 = cell pressure, 3 = cell temperature, 4 = cell enthalpy,
- *  5 = condensed face heat flux, 6 = saddle-point face heat flux
+ * DofManager component labels: 0 = face mass flux, 1 = face heat flux,
+ * 2 = cell pressure, 3 = cell temperature, 4 = cell enthalpy.
  */
 class ThermalSinglePhaseMixedMFD : public MGRStrategyBase< 2 >
 {
@@ -52,7 +50,7 @@ public:
    * @brief Constructor.
    */
   explicit ThermalSinglePhaseMixedMFD( arrayView1d< int const > const & )
-    : MGRStrategyBase( LvArray::integerConversion< HYPRE_Int >( 7 ) )
+    : MGRStrategyBase( LvArray::integerConversion< HYPRE_Int >( 5 ) )
   {
     // Level 0: eliminate every face flux, keep the cell unknowns
     m_labels[0].push_back( 2 );
@@ -97,11 +95,7 @@ public:
 
     // one BoomerAMG V-cycle on the pressure-temperature Schur complement, without aggressive coarsening.
     // C/F Jacobi relaxation: independent of the partition, unlike the hybrid Gauss-Seidel default
-    BoomerAMGParameters amgParameters = pressureTemperatureAMGParameters();
-    amgParameters.aggressiveNumLevels = 0;
-    amgParameters.relaxType = hypre::getAMGRelaxationType( LinearSolverParameters::AMG::SmootherType::jacobi );
-    amgParameters.numSweeps = 2;
-    configureBoomerAMG( mgrData.coarseSolver, amgParameters );
+    configureBoomerAMG( mgrData.coarseSolver, thermalMixedMFDCoarseAMGParameters() );
     mgrData.coarseSolver.setup = HYPRE_BoomerAMGSetup;
     mgrData.coarseSolver.solve = HYPRE_BoomerAMGSolve;
     mgrData.coarseSolver.destroy = HYPRE_BoomerAMGDestroy;

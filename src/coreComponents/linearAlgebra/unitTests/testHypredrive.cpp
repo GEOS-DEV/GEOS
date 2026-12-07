@@ -467,11 +467,46 @@ TEST( HypredriveYaml, BuildsGeneratedYamlForEveryMGRStrategy )
 
     if( strategy == StrategyType::singlePhaseMixedMFD || strategy == StrategyType::thermalSinglePhaseMixedMFD )
     {
-      // solver-provided point markers have no field-label form: this strategy stays on legacy hypre
-      EXPECT_FALSE( hypre::hypredrive::buildInputArgsParseTarget( makeMgrParameters( strategy ),
-                                                                  strategyFieldNames,
-                                                                  strategyNumComponentsPerField,
-                                                                  target ) );
+      bool const thermal = strategy == StrategyType::thermalSinglePhaseMixedMFD;
+      strategyFieldNames = { "faceMassFlux", "singlePhaseVariables" };
+      strategyNumComponentsPerField.resize( 2 );
+      strategyNumComponentsPerField[0] = 1;
+      strategyNumComponentsPerField[1] = 1;
+      if( thermal )
+      {
+        strategyFieldNames = { "faceMassFlux", "faceHeatFlux", "singlePhaseVariables" };
+        strategyNumComponentsPerField.resize( 3 );
+        strategyNumComponentsPerField[2] = 3;
+      }
+      ASSERT_TRUE( hypre::hypredrive::buildInputArgsParseTarget( makeMgrParameters( strategy ),
+                                                                 strategyFieldNames,
+                                                                 strategyNumComponentsPerField,
+                                                                 target ) );
+      std::string const & yaml = target.argument;
+      EXPECT_EQ( target.source, hypre::hypredrive::InputSource::generatedFallback );
+      EXPECT_NE( yaml.find( ( thermal ) ? "f_dofs: [faceMassFlux, faceHeatFlux]" : "f_dofs: [faceMassFlux]" ),
+                 std::string::npos );
+#if GEOS_USE_HYPRE_DEVICE == GEOS_USE_HYPRE_CUDA || GEOS_USE_HYPRE_DEVICE == GEOS_USE_HYPRE_HIP
+      EXPECT_NE( yaml.find( "f_relaxation: jacobi" ), std::string::npos );
+#else
+      EXPECT_NE( yaml.find( "max_levels: 1" ), std::string::npos );
+      EXPECT_NE( yaml.find( "coarse_type: hsgs" ), std::string::npos );
+#endif
+      if( thermal )
+      {
+        EXPECT_NE( yaml.find( "f_dofs: [singlePhaseVariables_2]" ), std::string::npos );
+        std::string::size_type const coarseLevel = yaml.find( "coarsest_level:" );
+        ASSERT_NE( coarseLevel, std::string::npos );
+        std::string const coarseAMG = yaml.substr( coarseLevel );
+        EXPECT_NE( coarseAMG.find( "num_functions: 2" ), std::string::npos );
+        EXPECT_NE( coarseAMG.find( R"(aggressive:
+          num_levels: 0)" ), std::string::npos );
+        std::string const jacobi = std::to_string( hypre::getAMGRelaxationType( LinearSolverParameters::AMG::SmootherType::jacobi ) );
+        EXPECT_NE( coarseAMG.find( "down_type: " + jacobi ), std::string::npos );
+        EXPECT_NE( coarseAMG.find( "up_type: " + jacobi ), std::string::npos );
+        EXPECT_NE( coarseAMG.find( "coarse_type: ge" ), std::string::npos );
+        EXPECT_NE( coarseAMG.find( "num_sweeps: 2" ), std::string::npos );
+      }
       continue;
     }
 

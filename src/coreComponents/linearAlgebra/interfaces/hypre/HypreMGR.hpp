@@ -237,6 +237,16 @@ inline BoomerAMGParameters pressureTemperatureAMGParameters()
   return result;
 }
 
+inline BoomerAMGParameters thermalMixedMFDCoarseAMGParameters()
+{
+  BoomerAMGParameters result = pressureTemperatureAMGParameters();
+  result.aggressiveNumLevels = 0;
+  result.relaxType = hypre::getAMGRelaxationType( LinearSolverParameters::AMG::SmootherType::jacobi );
+  result.coarseRelaxType = 9; // Gaussian elimination, also the default from HYPRE_BoomerAMGSetRelaxType.
+  result.numSweeps = 2;
+  return result;
+}
+
 inline void configureBoomerAMG( HyprePrecWrapper & solver,
                                 BoomerAMGParameters const & params )
 {
