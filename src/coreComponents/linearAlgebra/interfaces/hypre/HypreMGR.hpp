@@ -49,6 +49,20 @@ namespace hypre
 namespace mgr
 {
 
+/** @brief A named MGR point marker and its index in the exported DOF map. */
+struct PointMarkerLabel
+{
+  char const * name;  ///< Symbol used in solver input.
+  integer yamlIndex;  ///< Index used in the exported DOF map.
+};
+
+/** @brief Layout indexed by the original solver-provided point markers. */
+struct PointMarkerLayout
+{
+  PointMarkerLabel const * labels = nullptr;  ///< Static labels in native marker order.
+  size_t size = 0;                            ///< Zero selects the DOF manager's component labels.
+};
+
 /**
  * @brief MGR settings shared by the legacy HYPRE setup and generated YAML.
  *
@@ -237,16 +251,6 @@ inline BoomerAMGParameters pressureTemperatureAMGParameters()
   return result;
 }
 
-inline BoomerAMGParameters thermalMixedMFDCoarseAMGParameters()
-{
-  BoomerAMGParameters result = pressureTemperatureAMGParameters();
-  result.aggressiveNumLevels = 0;
-  result.relaxType = hypre::getAMGRelaxationType( LinearSolverParameters::AMG::SmootherType::jacobi );
-  result.coarseRelaxType = 9; // Gaussian elimination, also the default from HYPRE_BoomerAMGSetRelaxType.
-  result.numSweeps = 2;
-  return result;
-}
-
 inline void configureBoomerAMG( HyprePrecWrapper & solver,
                                 BoomerAMGParameters const & params )
 {
@@ -341,6 +345,12 @@ void setStrategy( LinearSolverParameters::MGR const & params,
                   HyprePrecWrapper & precond,
                   HypreMGRData & mgrData )
 {
+  if( STRATEGY::pointMarkerLayout().size != 0 )
+  {
+    GEOS_ERROR_IF_NE_MSG( params.customPointMarkers.size(), mgrData.pointMarkers.size(),
+                          "MGR preconditioner: customPointMarkers size does not match the number of local dofs" );
+  }
+
   STRATEGY strategy( numComponentsPerField );
   strategy.setup( params, precond, mgrData );
 }
@@ -355,6 +365,18 @@ class MGRStrategyBase
 public:
 
   static constexpr HYPRE_Int numLevels = NLEVEL;              ///< Number of levels
+
+  /// Return the strategy's optional custom point-marker layout.
+  static constexpr PointMarkerLayout pointMarkerLayout()
+  {
+    return {};
+  }
+
+  /// Return an optional replacement for the default coarse AMG configuration.
+  static BoomerAMGParameters const * coarseAMGOverride()
+  {
+    return nullptr;
+  }
 
 protected:
 

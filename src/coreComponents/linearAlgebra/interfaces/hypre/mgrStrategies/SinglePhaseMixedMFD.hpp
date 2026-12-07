@@ -22,6 +22,8 @@
 
 #include "linearAlgebra/interfaces/hypre/HypreMGR.hpp"
 
+#include <array>
+
 namespace geos
 {
 
@@ -30,6 +32,19 @@ namespace hypre
 
 namespace mgr
 {
+
+// Indexed by the native point markers from the mixed MFD flow solver. In the
+// exported map, the highest index is always a cell DOF so the label range covers
+// both flux classes even when one of them is absent throughout the mesh.
+inline constexpr std::array< PointMarkerLabel, 7 > mixedMFDPointMarkerLabels = {{
+  { "faceMassFlux_condensed", 0 },
+  { "faceMassFlux_saddlePoint", 1 },
+  { "pressure", 2 },
+  { "temperature", 3 },
+  { "enthalpy", 6 },
+  { "faceHeatFlux_condensed", 4 },
+  { "faceHeatFlux_saddlePoint", 5 }
+}};
 
 /**
  * @brief SinglePhaseMixedMFD strategy: one-level multigrid reduction of the mixed mimetic
@@ -55,11 +70,17 @@ namespace mgr
 class SinglePhaseMixedMFD : public MGRStrategyBase< 1 >
 {
 public:
+  /// Return the mass-flux and pressure labels.
+  static constexpr PointMarkerLayout pointMarkerLayout()
+  {
+    return { mixedMFDPointMarkerLabels.data(), 3 };
+  }
+
   /**
    * @brief Constructor.
    */
   explicit SinglePhaseMixedMFD( arrayView1d< int const > const & )
-    : MGRStrategyBase( LvArray::integerConversion< HYPRE_Int >( 3 ) )
+    : MGRStrategyBase( LvArray::integerConversion< HYPRE_Int >( pointMarkerLayout().size ) )
   {
     // Level 0: eliminate every face flux, keep the pressure
     m_labels[0].push_back( 2 );

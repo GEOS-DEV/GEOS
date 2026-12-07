@@ -20,7 +20,7 @@
 #ifndef GEOS_LINEARALGEBRA_INTERFACES_HYPREMGRTHERMALSINGLEPHASEMIXEDMFD_HPP_
 #define GEOS_LINEARALGEBRA_INTERFACES_HYPREMGRTHERMALSINGLEPHASEMIXEDMFD_HPP_
 
-#include "linearAlgebra/interfaces/hypre/HypreMGR.hpp"
+#include "linearAlgebra/interfaces/hypre/mgrStrategies/SinglePhaseMixedMFD.hpp"
 
 namespace geos
 {
@@ -48,11 +48,32 @@ namespace mgr
 class ThermalSinglePhaseMixedMFD : public MGRStrategyBase< 2 >
 {
 public:
+  /// Return all flux and cell labels.
+  static constexpr PointMarkerLayout pointMarkerLayout()
+  {
+    return { mixedMFDPointMarkerLabels.data(), mixedMFDPointMarkerLabels.size() };
+  }
+
+  /// Return the AMG settings for the pressure-temperature coarse grid.
+  static BoomerAMGParameters const * coarseAMGOverride()
+  {
+    static BoomerAMGParameters const params = []
+    {
+      BoomerAMGParameters result = pressureTemperatureAMGParameters();
+      result.aggressiveNumLevels = 0;
+      result.relaxType = hypre::getAMGRelaxationType( LinearSolverParameters::AMG::SmootherType::jacobi );
+      result.coarseRelaxType = 9; // Gaussian elimination, also the default from HYPRE_BoomerAMGSetRelaxType.
+      result.numSweeps = 2;
+      return result;
+    }();
+    return &params;
+  }
+
   /**
    * @brief Constructor.
    */
   explicit ThermalSinglePhaseMixedMFD( arrayView1d< int const > const & )
-    : MGRStrategyBase( LvArray::integerConversion< HYPRE_Int >( 7 ) )
+    : MGRStrategyBase( LvArray::integerConversion< HYPRE_Int >( pointMarkerLayout().size ) )
   {
     // Level 0: eliminate every face flux, keep the cell unknowns
     m_labels[0].push_back( 2 );
@@ -97,7 +118,7 @@ public:
 
     // one BoomerAMG V-cycle on the pressure-temperature Schur complement, without aggressive coarsening.
     // C/F Jacobi relaxation: independent of the partition, unlike the hybrid Gauss-Seidel default
-    configureBoomerAMG( mgrData.coarseSolver, thermalMixedMFDCoarseAMGParameters() );
+    configureBoomerAMG( mgrData.coarseSolver, *coarseAMGOverride() );
     mgrData.coarseSolver.setup = HYPRE_BoomerAMGSetup;
     mgrData.coarseSolver.solve = HYPRE_BoomerAMGSolve;
     mgrData.coarseSolver.destroy = HYPRE_BoomerAMGDestroy;

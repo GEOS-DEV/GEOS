@@ -44,7 +44,6 @@
 #include <HYPRE_parcsr_ls.h>
 
 #include <algorithm>
-#include <array>
 #include <cctype>
 #include <cstdio>
 #include <cfenv>
@@ -670,39 +669,18 @@ stdVector< string > buildFieldComponentLabelNames( LinearSolverParameters::MGR::
   return labelNames;
 }
 
-struct MixedMFDLabel
-{
-  char const * name;
-  integer hypredriveIndex;
-};
-
-// Indexed by the native point markers from SinglePhaseMixedMFD. Keep the last
-// label on a cell DOF so hypredrive's label range covers both flux classes even
-// when one of the classes is absent on the entire mesh.
-constexpr std::array< MixedMFDLabel, 7 > mixedMFDLabels = {{
-  { "faceMassFlux_condensed", 0 },
-  { "faceMassFlux_saddlePoint", 1 },
-  { "pressure", 2 },
-  { "temperature", 3 },
-  { "enthalpy", 6 },
-  { "faceHeatFlux_condensed", 4 },
-  { "faceHeatFlux_saddlePoint", 5 }
-}};
-
 stdVector< string > buildDofLabelNames( LinearSolverParameters::MGR::StrategyType const strategy,
                                         stdVector< string > const & fieldNames,
-                                        arrayView1d< int const > const & numComponentsPerField )
+                                        arrayView1d< int const > const & numComponentsPerField,
+                                        hypre::mgr::PointMarkerLayout const markerLayout )
 {
-  using StrategyType = LinearSolverParameters::MGR::StrategyType;
-
-  if( strategy == StrategyType::singlePhaseMixedMFD || strategy == StrategyType::thermalSinglePhaseMixedMFD )
+  if( markerLayout.size != 0 )
   {
-    size_t const count = ( strategy == StrategyType::singlePhaseMixedMFD ) ? 3 : mixedMFDLabels.size();
-    stdVector< string > labels( count );
-    for( size_t marker = 0; marker < count; ++marker )
+    stdVector< string > labels( markerLayout.size );
+    for( size_t marker = 0; marker < markerLayout.size; ++marker )
     {
-      MixedMFDLabel const & label = mixedMFDLabels[marker];
-      labels[label.hypredriveIndex] = label.name;
+      hypre::mgr::PointMarkerLabel const & label = markerLayout.labels[marker];
+      labels[label.yamlIndex] = label.name;
     }
     return labels;
   }
@@ -1019,7 +997,6 @@ enum class AMGFlavor
 {
   pressure,
   pressureTemperature,
-  thermalMixedMFD,
   displacementFiltered,
   displacement,
   almDisplacement
@@ -1127,14 +1104,11 @@ MGRSpecialization getSpecialization( LinearSolverParameters::MGR::StrategyType c
       specialization.cycle = "v(1,0)";
       return specialization;
     }
-    case StrategyType::thermalSinglePhaseMixedMFD:
-    {
-      return { AMGFlavor::thermalMixedMFD, {}, -1 };
-    }
     case StrategyType::invalid:
     case StrategyType::singlePhaseReservoirFVM:
     case StrategyType::singlePhaseHybridFVM:
     case StrategyType::singlePhaseMixedMFD:
+    case StrategyType::thermalSinglePhaseMixedMFD:
     case StrategyType::singlePhaseReservoirHybridFVM:
     case StrategyType::compositionalMultiphaseFVM:
     case StrategyType::compositionalMultiphaseHybridFVM:
@@ -1422,11 +1396,6 @@ void appendAMGByFlavor( std::ostringstream & stream,
       appendPressureAMG( stream, indentLevel, hypre::mgr::pressureTemperatureAMGParameters() );
       break;
     }
-    case AMGFlavor::thermalMixedMFD:
-    {
-      appendPressureAMG( stream, indentLevel, hypre::mgr::thermalMixedMFDCoarseAMGParameters() );
-      break;
-    }
     case AMGFlavor::displacementFiltered:
     {
       appendDisplacementAMG( stream, indentLevel,
@@ -1471,10 +1440,16 @@ public:
 
 template< typename STRATEGY >
 bool buildStrategyYaml( LinearSolverParameters const & params,
-                        stdVector< string > const & labelNames,
+                        stdVector< string > const & fieldNames,
                         arrayView1d< int const > const & numComponentsPerField,
+                        std::string & linearSystemYaml,
                         std::string & preconditionerYaml )
 {
+  hypre::mgr::PointMarkerLayout const markerLayout = STRATEGY::pointMarkerLayout();
+  stdVector< string > const labelNames = buildDofLabelNames( params.mgr.strategy, fieldNames,
+                                                             numComponentsPerField, markerLayout );
+  linearSystemYaml = buildDofLabelsYaml( labelNames );
+
   MGRStrategyProbe< STRATEGY > strategy( numComponentsPerField );
   MGRSpecialization const specialization = getSpecialization( params.mgr.strategy );
 
@@ -1525,11 +1500,11 @@ bool buildStrategyYaml( LinearSolverParameters const & params,
   for( HYPRE_Int level = 0; level < MGRStrategyProbe< STRATEGY >::numReductionLevels; ++level )
   {
     stdVector< HYPRE_Int > cLabels( strategy.m_labels[level].begin(), strategy.m_labels[level].end() );
-    if( params.mgr.usesCustomPointMarkers() )
+    if( markerLayout.size != 0 )
     {
       for( HYPRE_Int & label : cLabels )
       {
-        label = mixedMFDLabels[label].hypredriveIndex;
+        label = markerLayout.labels[label].yamlIndex;
       }
     }
     stdVector< HYPRE_Int > fLabels;
@@ -1596,33 +1571,36 @@ bool buildStrategyYaml( LinearSolverParameters const & params,
   }
 
   appendLine( stream, 2, "coarsest_level:" );
-  appendAMGByFlavor( stream, 3, specialization.coarseFlavor, params.mgr, specialization.coarseMinCoarseSize );
+  if( hypre::mgr::BoomerAMGParameters const * const coarseAMG = STRATEGY::coarseAMGOverride() )
+  {
+    appendPressureAMG( stream, 3, *coarseAMG );
+  }
+  else
+  {
+    appendAMGByFlavor( stream, 3, specialization.coarseFlavor, params.mgr, specialization.coarseMinCoarseSize );
+  }
 
   preconditionerYaml = stream.str();
   return true;
 }
 
-bool buildMGRPreconditionerYaml( LinearSolverParameters const & params,
-                                 stdVector< string > const & fieldNames,
-                                 arrayView1d< int const > const & numComponentsPerField,
-                                 std::string & linearSystemYaml,
-                                 std::string & preconditionerYaml )
+template< typename STRATEGY >
+struct MGRStrategyType
+{
+  using Type = STRATEGY;
+};
+
+template< typename RESULT, typename VISITOR >
+RESULT visitMGRStrategy( LinearSolverParameters::MGR::StrategyType const strategy,
+                         VISITOR const & visit )
 {
   using StrategyType = LinearSolverParameters::MGR::StrategyType;
 
-  if( numComponentsPerField.empty() )
-  {
-    return false;
-  }
-
-  stdVector< string > const labelNames = buildDofLabelNames( params.mgr.strategy, fieldNames, numComponentsPerField );
-  linearSystemYaml = buildDofLabelsYaml( labelNames );
-
-  switch( params.mgr.strategy )
+  switch( strategy )
   {
     #define GEOS_HYPREDRIVE_MGR_CASE( enumName, typeName ) \
       case StrategyType::enumName: \
-        return buildStrategyYaml< hypre::mgr::typeName >( params, labelNames, numComponentsPerField, preconditionerYaml )
+        return visit( MGRStrategyType< hypre::mgr::typeName >() )
     GEOS_HYPREDRIVE_MGR_CASE( singlePhaseReservoirFVM, SinglePhaseReservoirFVM );
     GEOS_HYPREDRIVE_MGR_CASE( thermalSinglePhaseReservoirFVM, ThermalSinglePhaseReservoirFVM );
     GEOS_HYPREDRIVE_MGR_CASE( singlePhaseHybridFVM, SinglePhaseHybridFVM );
@@ -1656,10 +1634,28 @@ bool buildMGRPreconditionerYaml( LinearSolverParameters const & params,
     GEOS_HYPREDRIVE_MGR_CASE( solidMechanicsEmbeddedFractures, SolidMechanicsEmbeddedFractures );
 #undef GEOS_HYPREDRIVE_MGR_CASE
     case StrategyType::invalid:
-      return false;
+      return {};
   }
 
-  return false;
+  return {};
+}
+
+bool buildMGRPreconditionerYaml( LinearSolverParameters const & params,
+                                 stdVector< string > const & fieldNames,
+                                 arrayView1d< int const > const & numComponentsPerField,
+                                 std::string & linearSystemYaml,
+                                 std::string & preconditionerYaml )
+{
+  if( numComponentsPerField.empty() )
+  {
+    return false;
+  }
+
+  return visitMGRStrategy< bool >( params.mgr.strategy, [&]( auto strategyType )
+  {
+    using Strategy = typename decltype( strategyType )::Type;
+    return buildStrategyYaml< Strategy >( params, fieldNames, numComponentsPerField, linearSystemYaml, preconditionerYaml );
+  } );
 }
 
 bool buildGeneratedInputArgsParseTarget( LinearSolverParameters const & params,
@@ -2193,9 +2189,18 @@ bool HypredriveSolver::configureHypredrive( HypreMatrix const & mat )
     fieldNames = dofManager->fieldNames();
     numComponentsPerField = dofManager->numComponentsPerField();
   }
-  if( m_params.mgr.usesCustomPointMarkers() &&
-      ( m_params.preconditionerType == LinearSolverParameters::PreconditionerType::mgr ||
-        !m_params.hypredriveInputFile.empty() ) )
+  hypre::mgr::PointMarkerLayout markerLayout;
+  if( m_params.preconditionerType == LinearSolverParameters::PreconditionerType::mgr ||
+      !m_params.hypredriveInputFile.empty() )
+  {
+    markerLayout = visitMGRStrategy< hypre::mgr::PointMarkerLayout >( m_params.mgr.strategy, []( auto strategyType )
+    {
+      using Strategy = typename decltype( strategyType )::Type;
+      return Strategy::pointMarkerLayout();
+    } );
+  }
+
+  if( markerLayout.size != 0 )
   {
     GEOS_ERROR_IF_NE_MSG( m_params.mgr.customPointMarkers.size(), mat.numLocalRows(),
                           "hypredrive: custom MGR point markers must match the number of local rows" );
@@ -2203,8 +2208,8 @@ bool HypredriveSolver::configureHypredrive( HypreMatrix const & mat )
     for( localIndex row = 0; row < pointMarkers.size(); ++row )
     {
       integer const marker = m_params.mgr.customPointMarkers[row];
-      GEOS_LAI_ASSERT( marker >= 0 && static_cast< size_t >( marker ) < mixedMFDLabels.size() );
-      pointMarkers[row] = mixedMFDLabels[marker].hypredriveIndex;
+      GEOS_LAI_ASSERT( marker >= 0 && static_cast< size_t >( marker ) < markerLayout.size );
+      pointMarkers[row] = markerLayout.labels[marker].yamlIndex;
     }
   }
   else
