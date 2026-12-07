@@ -44,6 +44,7 @@
 #include <HYPRE_parcsr_ls.h>
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cstdio>
 #include <cfenv>
@@ -669,10 +670,43 @@ stdVector< string > buildFieldComponentLabelNames( LinearSolverParameters::MGR::
   return labelNames;
 }
 
+struct MixedMFDLabel
+{
+  char const * name;
+  integer hypredriveIndex;
+};
+
+// Indexed by the native point markers from SinglePhaseMixedMFD. Keep the last
+// label on a cell DOF so hypredrive's label range covers both flux classes even
+// when one of the classes is absent on the entire mesh.
+constexpr std::array< MixedMFDLabel, 7 > mixedMFDLabels = {{
+  { "faceMassFlux_condensed", 0 },
+  { "faceMassFlux_saddlePoint", 1 },
+  { "pressure", 2 },
+  { "temperature", 3 },
+  { "enthalpy", 6 },
+  { "faceHeatFlux_condensed", 4 },
+  { "faceHeatFlux_saddlePoint", 5 }
+}};
+
 stdVector< string > buildDofLabelNames( LinearSolverParameters::MGR::StrategyType const strategy,
                                         stdVector< string > const & fieldNames,
                                         arrayView1d< int const > const & numComponentsPerField )
 {
+  using StrategyType = LinearSolverParameters::MGR::StrategyType;
+
+  if( strategy == StrategyType::singlePhaseMixedMFD || strategy == StrategyType::thermalSinglePhaseMixedMFD )
+  {
+    size_t const count = ( strategy == StrategyType::singlePhaseMixedMFD ) ? 3 : mixedMFDLabels.size();
+    stdVector< string > labels( count );
+    for( size_t marker = 0; marker < count; ++marker )
+    {
+      MixedMFDLabel const & label = mixedMFDLabels[marker];
+      labels[label.hypredriveIndex] = label.name;
+    }
+    return labels;
+  }
+
   stdVector< string > labels;
   labels.reserve( std::accumulate( numComponentsPerField.begin(), numComponentsPerField.end(), 0 ) );
 
@@ -1491,6 +1525,13 @@ bool buildStrategyYaml( LinearSolverParameters const & params,
   for( HYPRE_Int level = 0; level < MGRStrategyProbe< STRATEGY >::numReductionLevels; ++level )
   {
     stdVector< HYPRE_Int > cLabels( strategy.m_labels[level].begin(), strategy.m_labels[level].end() );
+    if( params.mgr.usesCustomPointMarkers() )
+    {
+      for( HYPRE_Int & label : cLabels )
+      {
+        label = mixedMFDLabels[label].hypredriveIndex;
+      }
+    }
     stdVector< HYPRE_Int > fLabels;
 
     for( HYPRE_Int const activeLabel : activeLabels )
@@ -2152,7 +2193,24 @@ bool HypredriveSolver::configureHypredrive( HypreMatrix const & mat )
     fieldNames = dofManager->fieldNames();
     numComponentsPerField = dofManager->numComponentsPerField();
   }
-  hypre::fillKrylovDofLabels( mat, pointMarkers );
+  if( m_params.mgr.usesCustomPointMarkers() &&
+      ( m_params.preconditionerType == LinearSolverParameters::PreconditionerType::mgr ||
+        !m_params.hypredriveInputFile.empty() ) )
+  {
+    GEOS_ERROR_IF_NE_MSG( m_params.mgr.customPointMarkers.size(), mat.numLocalRows(),
+                          "hypredrive: custom MGR point markers must match the number of local rows" );
+    pointMarkers.resize( mat.numLocalRows() );
+    for( localIndex row = 0; row < pointMarkers.size(); ++row )
+    {
+      integer const marker = m_params.mgr.customPointMarkers[row];
+      GEOS_LAI_ASSERT( marker >= 0 && static_cast< size_t >( marker ) < mixedMFDLabels.size() );
+      pointMarkers[row] = mixedMFDLabels[marker].hypredriveIndex;
+    }
+  }
+  else
+  {
+    hypre::fillKrylovDofLabels( mat, pointMarkers );
+  }
 
   hypre::hypredrive::InputArgsParseTarget parseTarget;
   if( !hypre::hypredrive::buildInputArgsParseTarget( m_params,

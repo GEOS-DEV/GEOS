@@ -267,6 +267,12 @@ For a displacement-pressure system, the generated YAML may look like:
 This makes the generated MGR configuration much easier to inspect and compare with standalone
 hypredrive YAML files.
 
+For mixed mimetic single-phase flow, GEOS supplies the solver's point markers to hypredrive
+for both generated and authoritative MGR YAML. In the hypredrive mapping, mass-flux markers are
+0 for condensed faces and 1 for saddle-point faces, with 2 for cell pressure. Thermal runs add 3
+for temperature, 4 and 5 for condensed and saddle-point heat fluxes, and 6 for enthalpy.
+Copy the DOF label mapping from the generated YAML when preparing an authoritative file for that solver.
+
 Logging, debugging, and fallback control
 ========================================
 

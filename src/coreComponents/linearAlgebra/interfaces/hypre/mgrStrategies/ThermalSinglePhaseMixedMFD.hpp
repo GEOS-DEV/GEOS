@@ -40,8 +40,10 @@ namespace mgr
  * h - h_eos(p, T) = 0 have a unit diagonal, exactly; the coarse solve is one BoomerAMG V-cycle on
  * the pressure-temperature system.
  *
- * DofManager component labels: 0 = face mass flux, 1 = face heat flux,
- * 2 = cell pressure, 3 = cell temperature, 4 = cell enthalpy.
+ * Point markers provided by the solver (LinearSolverParameters::MGR::customPointMarkers):
+ *  0 = condensed face mass flux, 1 = saddle-point face mass flux,
+ *  2 = cell pressure, 3 = cell temperature, 4 = cell enthalpy,
+ *  5 = condensed face heat flux, 6 = saddle-point face heat flux
  */
 class ThermalSinglePhaseMixedMFD : public MGRStrategyBase< 2 >
 {
@@ -50,7 +52,7 @@ public:
    * @brief Constructor.
    */
   explicit ThermalSinglePhaseMixedMFD( arrayView1d< int const > const & )
-    : MGRStrategyBase( LvArray::integerConversion< HYPRE_Int >( 5 ) )
+    : MGRStrategyBase( LvArray::integerConversion< HYPRE_Int >( 7 ) )
   {
     // Level 0: eliminate every face flux, keep the cell unknowns
     m_labels[0].push_back( 2 );

@@ -484,8 +484,9 @@ TEST( HypredriveYaml, BuildsGeneratedYamlForEveryMGRStrategy )
                                                                  target ) );
       std::string const & yaml = target.argument;
       EXPECT_EQ( target.source, hypre::hypredrive::InputSource::generatedFallback );
-      EXPECT_NE( yaml.find( ( thermal ) ? "f_dofs: [faceMassFlux, faceHeatFlux]" : "f_dofs: [faceMassFlux]" ),
-                 std::string::npos );
+      EXPECT_NE( yaml.find( "faceMassFlux_condensed: 0" ), std::string::npos );
+      EXPECT_NE( yaml.find( "faceMassFlux_saddlePoint: 1" ), std::string::npos );
+      EXPECT_NE( yaml.find( "pressure: 2" ), std::string::npos );
 #if GEOS_USE_HYPRE_DEVICE == GEOS_USE_HYPRE_CUDA || GEOS_USE_HYPRE_DEVICE == GEOS_USE_HYPRE_HIP
       EXPECT_NE( yaml.find( "f_relaxation: jacobi" ), std::string::npos );
 #else
@@ -494,7 +495,13 @@ TEST( HypredriveYaml, BuildsGeneratedYamlForEveryMGRStrategy )
 #endif
       if( thermal )
       {
-        EXPECT_NE( yaml.find( "f_dofs: [singlePhaseVariables_2]" ), std::string::npos );
+        EXPECT_NE( yaml.find( "temperature: 3" ), std::string::npos );
+        EXPECT_NE( yaml.find( "faceHeatFlux_condensed: 4" ), std::string::npos );
+        EXPECT_NE( yaml.find( "faceHeatFlux_saddlePoint: 5" ), std::string::npos );
+        EXPECT_NE( yaml.find( "enthalpy: 6" ), std::string::npos );
+        EXPECT_NE( yaml.find( "f_dofs: [faceMassFlux_condensed, faceMassFlux_saddlePoint, "
+                              "faceHeatFlux_condensed, faceHeatFlux_saddlePoint]" ), std::string::npos );
+        EXPECT_NE( yaml.find( "f_dofs: [enthalpy]" ), std::string::npos );
         std::string::size_type const coarseLevel = yaml.find( "coarsest_level:" );
         ASSERT_NE( coarseLevel, std::string::npos );
         std::string const coarseAMG = yaml.substr( coarseLevel );
@@ -506,6 +513,10 @@ TEST( HypredriveYaml, BuildsGeneratedYamlForEveryMGRStrategy )
         EXPECT_NE( coarseAMG.find( "up_type: " + jacobi ), std::string::npos );
         EXPECT_NE( coarseAMG.find( "coarse_type: ge" ), std::string::npos );
         EXPECT_NE( coarseAMG.find( "num_sweeps: 2" ), std::string::npos );
+      }
+      else
+      {
+        EXPECT_NE( yaml.find( "f_dofs: [faceMassFlux_condensed, faceMassFlux_saddlePoint]" ), std::string::npos );
       }
       continue;
     }

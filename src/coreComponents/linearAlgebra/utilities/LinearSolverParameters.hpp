@@ -336,6 +336,15 @@ struct LinearSolverParameters
     integer separateComponents = false;               ///< Apply a separate displacement component (SDC) filter before AMG construction
     integer areWellsShut = false;                     ///< Flag to let MGR know that wells are shut, and that jacobi can be applied to the
                                                       ///< well block
+    array1d< integer > customPointMarkers;            ///< Optional solver-provided per-local-dof labels overriding the field-component
+                                                      ///< labels (empty = use the DofManager field labels); used by strategies whose
+                                                      ///< reduction is finer-grained than the dof fields (e.g. adaptive mixed MFD)
+
+    /// Whether the MGR strategy requires solver-provided point markers.
+    bool usesCustomPointMarkers() const
+    {
+      return strategy == StrategyType::singlePhaseMixedMFD || strategy == StrategyType::thermalSinglePhaseMixedMFD;
+    }
   }
   mgr;                                                ///< Multigrid reduction (MGR) parameters
 

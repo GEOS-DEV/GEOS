@@ -527,19 +527,27 @@ void SinglePhaseMixedMFD::setupSystem( DomainPartition & domain,
 {
   SinglePhaseBase::setupSystem( domain, dofManager, localMatrix, rhs, solution, setSparsity );
 
-  // With the dof numbering finalized, log the stencil counts.
-  logStencilCounts( domain, dofManager );
+  // with the dof numbering finalized, build the per-dof labels of the MGR reduction
+  computeMgrPointMarkers( domain, dofManager );
 
   // and the sorted list of the ghost dofs, the off-rank columns of the local rows
   computeGhostDofs( domain, dofManager );
 }
 
-void SinglePhaseMixedMFD::logStencilCounts( DomainPartition const & domain,
-                                            DofManager const & dofManager )
+void SinglePhaseMixedMFD::computeMgrPointMarkers( DomainPartition const & domain,
+                                                  DofManager const & dofManager )
 {
   GEOS_MARK_FUNCTION;
 
   string const faceDofKey = dofManager.getKey( mixedMimetic::faceMassFlux::key() );
+  string const elemDofKey = dofManager.getKey( viewKeyStruct::elemDofFieldString() );
+  globalIndex const rankOffset = dofManager.rankOffset();
+
+  array1d< integer > & pointMarkers = m_linearSolverParameters.get().mgr.customPointMarkers;
+  pointMarkers.resize( dofManager.numLocalDofs() );
+  arrayView1d< integer > const markers = pointMarkers.toView();
+
+  // flux dofs kept in the saddle point (label 1) and condensed into the pressure system (label 0)
   localIndex numLiveFaces = 0;
   localIndex numCondensedFaces = 0;
   forDiscretizationOnMeshTargets( domain.getMeshBodies(), [&]( string const &,
@@ -570,6 +578,65 @@ void SinglePhaseMixedMFD::logStencilCounts( DomainPartition const & domain,
   GEOS_ERROR_IF_NE_MSG( globalNumLiveFaces + globalNumCondensedFaces,
                         dofManager.numGlobalDofs( mixedMimetic::faceMassFlux::key() ),
                         "mixedMFD Flow: the face stencil labels do not cover every flux dof" );
+
+  forDiscretizationOnMeshTargets( domain.getMeshBodies(), [&]( string const &,
+                                                               MeshLevel const & mesh,
+                                                               string_array const & regionNames )
+  {
+    FaceManager const & faceManager = mesh.getFaceManager();
+    ElementRegionManager const & elemManager = mesh.getElemManager();
+
+    arrayView1d< globalIndex const > const faceDofNumber =
+      faceManager.getReference< array1d< globalIndex > >( faceDofKey );
+    arrayView1d< integer const > const faceGhostRank = faceManager.ghostRank();
+    arrayView1d< integer const > const faceStencilLabel = faceManager.getField< mixedMimetic::faceStencilLabel >();
+
+    // face-flux dofs: the face classification is the MGR label (0 = exactly-diagonal row)
+    forAll< parallelHostPolicy >( faceManager.size(), [=]( localIndex const kf )
+    {
+      if( faceGhostRank[kf] >= 0 || faceDofNumber[kf] < 0 )
+      {
+        return;
+      }
+      markers[faceDofNumber[kf] - rankOffset] = faceStencilLabel[kf];
+    } );
+
+    // heat-flux dofs: labels 5 (condensed) and 6 (saddle point)
+    if( m_isThermal )
+    {
+      arrayView1d< globalIndex const > const faceHeatDofNumber =
+        faceManager.getReference< array1d< globalIndex > >( dofManager.getKey( mixedMimetic::faceHeatFlux::key() ) );
+      forAll< parallelHostPolicy >( faceManager.size(), [=]( localIndex const kf )
+      {
+        if( faceGhostRank[kf] >= 0 || faceHeatDofNumber[kf] < 0 )
+        {
+          return;
+        }
+        markers[faceHeatDofNumber[kf] - rankOffset] = 5 + faceStencilLabel[kf];
+      } );
+    }
+
+    // cell dofs: pressure 2, temperature 3, enthalpy 4
+    integer const numCellDofs = numCellDofComponents();
+    elemManager.forElementSubRegions< ElementSubRegionBase >( regionNames,
+                                                              [&]( localIndex const,
+                                                                   ElementSubRegionBase const & subRegion )
+    {
+      arrayView1d< globalIndex const > const elemDofNumber =
+        subRegion.getReference< array1d< globalIndex > >( elemDofKey );
+      arrayView1d< integer const > const elemGhostRank = subRegion.ghostRank();
+      forAll< parallelHostPolicy >( subRegion.size(), [=]( localIndex const ei )
+      {
+        if( elemGhostRank[ei] < 0 )
+        {
+          for( integer c = 0; c < numCellDofs; ++c )
+          {
+            markers[elemDofNumber[ei] - rankOffset + c] = 2 + c;
+          }
+        }
+      } );
+    } );
+  } );
 }
 
 void SinglePhaseMixedMFD::setupDofs( DomainPartition const & GEOS_UNUSED_PARAM( domain ),

@@ -236,12 +236,14 @@ private:
   void classifyCells( DomainPartition & domain );
 
   /**
-   * @brief Log the global counts of condensed and non-condensed faces.
+   * @brief Build the per-dof labels of the MGR strategy:
+   *        0 = condensed face flux (exactly diagonal row), 1 = non-condensed face flux,
+   *        2 = cell pressure.
    * @param[in] domain the domain
    * @param[in] dofManager the dof manager (dof numbers must be finalized)
    */
-  void logStencilCounts( DomainPartition const & domain,
-                         DofManager const & dofManager );
+  void computeMgrPointMarkers( DomainPartition const & domain,
+                               DofManager const & dofManager );
 
   /**
    * @brief Build the sorted list of the ghost dofs, the off-rank columns of the local rows.

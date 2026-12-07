@@ -46,7 +46,11 @@ namespace mgr
  * the F-relaxation is one symmetric Gauss-Seidel sweep on M (Jacobi on GPU) and the coarse solve one BoomerAMG
  * V-cycle.
  *
- * DofManager component labels: 0 = face mass flux, 1 = cell pressure.
+ * The solver provides custom point markers (LinearSolverParameters::MGR::customPointMarkers):
+ *  0 = face flux whose row is exactly diagonal (condensed two-point face, no-flow face)
+ *  1 = face flux adjacent to at least one cell with the consistent (MFD) product
+ *  2 = cell pressure
+ * Both flux labels are F-points of the single reduction level.
  */
 class SinglePhaseMixedMFD : public MGRStrategyBase< 1 >
 {
@@ -55,10 +59,10 @@ public:
    * @brief Constructor.
    */
   explicit SinglePhaseMixedMFD( arrayView1d< int const > const & )
-    : MGRStrategyBase( LvArray::integerConversion< HYPRE_Int >( 2 ) )
+    : MGRStrategyBase( LvArray::integerConversion< HYPRE_Int >( 3 ) )
   {
     // Level 0: eliminate every face flux, keep the pressure
-    m_labels[0].push_back( 1 );
+    m_labels[0].push_back( 2 );
     setupLabels();
 
     // Hybrid symmetric Gauss-Seidel (hypre type 6) is host-only. Use plain Jacobi on GPU:
