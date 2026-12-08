@@ -49,6 +49,13 @@ ParallelPlatesPermeability::ParallelPlatesPermeability( string const & name, Gro
                     "e_h = E^2 / JRC^2.5 (apertures in microns), only where e_h <= E. "
                     "If not specified or negative (default: -1), the correction is disabled and the aperture is used directly." );
 
+  registerWrapper( viewKeyStruct::regularizationFactorString(), &m_regularizationFactor ).
+    setApplyDefaultValue( 8.0 ).
+    setInputFlag( InputFlags::OPTIONAL ).
+    setSizedFromParent( 0 ).
+    setDescription( "Regularization factor used to compute the JRC-based aperture reduction. Defaults to 8. "
+                    "This parameter is ignored if JRC is not specified." );
+
   registerField< fields::permeability::dPerm_dDispJump >( &m_dPerm_dDispJump );
 }
 
@@ -76,6 +83,10 @@ void ParallelPlatesPermeability::postInputInitialization()
     GEOS_THROW_IF( m_jointRoughnessCoefficient < 1 || m_jointRoughnessCoefficient > 20,
                    GEOS_FMT( "Joint Roughness Coefficient must be between 1 and 20. Provided value: {}",
                              m_jointRoughnessCoefficient ),
+                   InputError, getDataContext() );
+    GEOS_THROW_IF( m_regularizationFactor < 1,
+                   GEOS_FMT( "Regularization factor must be greater or equal to 1. Provided value: {}",
+                             m_regularizationFactor ),
                    InputError, getDataContext() );
   }
 }

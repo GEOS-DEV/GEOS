@@ -174,7 +174,8 @@
 
     <ParallelPlatesPermeability 
 	 name="fracturePerm"
-	 jointRoughnessCoefficient="5.0"/>
+	 jointRoughnessCoefficient="5.0"
+	 regularizationFactor="8.0"/>
   </Constitutive>
 
   <FieldSpecifications>

@@ -68,13 +68,15 @@ TEST_F( JointRoughnessCoefficientTest, testJRC5 )
 {
   ParallelPlatesPermeability::KernelWrapper const cmw = createModel( "5.0" ).createKernelWrapper();
 
-  // With JRC = 5 the reduced aperture (1.79e-4) would exceed the input aperture,
-  // so the input aperture is kept and the derivative is 1.
+  // In the original formulation, with JRC = 5 the reduced aperture (1.79e-4) would exceed the input aperture.
+  // With the power-mean regularization, the reduced aperture is always less than or equal to the input aperture.
   real64 dAperture_dInput = 0.0;
   real64 const aperture = cmw.computeApertureUsingJRC( defaultAperture, dAperture_dInput );
 
-  EXPECT_DOUBLE_EQ( aperture, defaultAperture );
-  EXPECT_DOUBLE_EQ( dAperture_dInput, 1.0 );
+  EXPECT_LE( aperture, defaultAperture );
+  // analytical derivative: 2 e_h / E
+  real64 const expectedAperture = 9.988142591097772e-05;
+  EXPECT_NEAR( dAperture_dInput, 2.0 * expectedAperture / defaultAperture, 1e-12 );
 }
 
 
