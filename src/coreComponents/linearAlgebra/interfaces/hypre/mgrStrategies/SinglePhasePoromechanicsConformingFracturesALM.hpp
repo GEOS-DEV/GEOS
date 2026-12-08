@@ -144,7 +144,10 @@ static_assert( offsetof( SinglePhaseALMNestedMGR, isSetup ) ==
  *    (0,1,2) and leaves bubble displacement (3,4,5) for the inner coarse AMG.
  * 3. Both displacement AMG solves use three functions and the ALM smoother
  *    settings used by the reference strategy.
- * 4. The pressure Schur complement is solved with BoomerAMG.
+ * 4. The pressure Schur complement is solved with BoomerAMG. The thermal
+ *    variant (ThermalSinglePhasePoromechanicsConformingFracturesALM) adds
+ *    dofLabel 7 = temperature to the coarse grid and solves the
+ *    pressure/temperature Schur complement with a two-function BoomerAMG.
  * 5. Both MGR V-cycles use pre-relaxation only and no global smoother.
  */
 class SinglePhasePoromechanicsConformingFracturesALM : public MGRStrategyBase< 1 >
@@ -153,18 +156,37 @@ public:
 
   /**
    * @brief Constructor.
+   * @param numComponentsPerField array with number of components for each field
    */
   explicit SinglePhasePoromechanicsConformingFracturesALM( arrayView1d< int const > const & numComponentsPerField )
-    : MGRStrategyBase( totalNumBlocks( numComponentsPerField ) )
+    : SinglePhasePoromechanicsConformingFracturesALM( numComponentsPerField, false )
+  {}
+
+protected:
+
+  /**
+   * @brief Constructor shared with ThermalSinglePhasePoromechanicsConformingFracturesALM.
+   * @param numComponentsPerField array with number of components for each field
+   * @param isThermal true if the flow field carries pressure and temperature
+   */
+  SinglePhasePoromechanicsConformingFracturesALM( arrayView1d< int const > const & numComponentsPerField,
+                                                  bool const isThermal )
+    : MGRStrategyBase( totalNumBlocks( numComponentsPerField ) ),
+    m_isThermal( isThermal )
   {
+    char const * const name = isThermal
+                              ? "thermalSinglePhasePoromechanicsConformingFracturesALM"
+                              : "singlePhasePoromechanicsConformingFracturesALM";
     GEOS_ERROR_IF_NE_MSG( numComponentsPerField.size(), 3,
-                          "singlePhasePoromechanicsConformingFracturesALM requires exactly the displacement, "
-                          "bubble-displacement, and pressure fields. Use "
-                          "singlePhasePoromechanicsConformingFracturesALMReservoirFVM when wells are present." );
+                          GEOS_FMT( "{} requires exactly the displacement, bubble-displacement, and flow fields. "
+                                    "Use the ALMReservoirFVM variant when wells are present.", name ) );
     GEOS_ERROR_IF_NE_MSG( numComponentsPerField[0], 3,
-                          "singlePhasePoromechanicsConformingFracturesALM requires three displacement components" );
+                          GEOS_FMT( "{} requires three displacement components", name ) );
     GEOS_ERROR_IF_NE_MSG( numComponentsPerField[1], 3,
-                          "singlePhasePoromechanicsConformingFracturesALM requires three bubble-displacement components" );
+                          GEOS_FMT( "{} requires three bubble-displacement components", name ) );
+    GEOS_ERROR_IF_NE_MSG( numComponentsPerField[2], isThermal ? 2 : 1,
+                          GEOS_FMT( "{} requires {} flow component(s)", name,
+                                    isThermal ? "two (pressure, temperature)" : "one (pressure)" ) );
 
     // The outer MGR eliminates the fully coupled displacement/bubble block.
     // Its F-relaxation is a nested MGR that eliminates nodal displacement and
@@ -191,8 +213,14 @@ public:
 
   }
 
+  /// True if the flow field carries pressure and temperature
+  bool const m_isThermal;
+
+public:
+
   /**
    * @brief Setup the MGR strategy.
+   * @param mgrParams MGR configuration parameters
    * @param precond preconditioner wrapper
    * @param mgrData auxiliary MGR data
    */
@@ -277,8 +305,15 @@ public:
                                                mgrData.nestedSolver.ptr ) );
 
     // Configure the BoomerAMG solver used as the outer coarse solver for the
-    // pressure reduced system.
-    setPressureAMG( mgrData.coarseSolver );
+    // pressure (or pressure/temperature) reduced system.
+    if( m_isThermal )
+    {
+      setPressureTemperatureAMG( mgrData.coarseSolver );
+    }
+    else
+    {
+      setPressureAMG( mgrData.coarseSolver );
+    }
   }
 };
 

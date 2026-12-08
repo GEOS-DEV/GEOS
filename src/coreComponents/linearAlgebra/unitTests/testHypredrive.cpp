@@ -15,6 +15,7 @@
 #include "linearAlgebra/interfaces/hypre/HypreInterface.hpp"
 #include "linearAlgebra/interfaces/hypre/HypreMGR.hpp"
 #include "linearAlgebra/interfaces/hypre/mgrStrategies/SinglePhasePoromechanicsConformingFracturesALM.hpp"
+#include "linearAlgebra/interfaces/hypre/mgrStrategies/ThermalSinglePhasePoromechanicsConformingFracturesALM.hpp"
 #include "linearAlgebra/unitTests/testLinearAlgebraUtils.hpp"
 
 #ifdef GEOS_USE_HYPREDRV
@@ -453,15 +454,23 @@ TEST( HypredriveYaml, BuildsGeneratedYamlForEveryMGRStrategy )
     StrategyType const strategy = static_cast< StrategyType >( value );
     stdVector< string > strategyFieldNames = fieldNames;
     array1d< int > strategyNumComponentsPerField = numComponentsPerField;
-    if( strategy == StrategyType::singlePhasePoromechanicsConformingFracturesALM )
+    // The ALM strategies check the flow field size: one component (pressure)
+    // when isothermal, two (pressure, temperature) when thermal.
+    if( strategy == StrategyType::singlePhasePoromechanicsConformingFracturesALM ||
+        strategy == StrategyType::thermalSinglePhasePoromechanicsConformingFracturesALM )
     {
       strategyFieldNames = { "field0", "field1", "field2" };
       strategyNumComponentsPerField.resize( 3 );
+      strategyNumComponentsPerField[2] =
+        ( strategy == StrategyType::thermalSinglePhasePoromechanicsConformingFracturesALM ) ? 2 : 1;
     }
-    else if( strategy == StrategyType::singlePhasePoromechanicsConformingFracturesALMReservoirFVM )
+    else if( strategy == StrategyType::singlePhasePoromechanicsConformingFracturesALMReservoirFVM ||
+             strategy == StrategyType::thermalSinglePhasePoromechanicsConformingFracturesALMReservoirFVM )
     {
       strategyFieldNames = { "field0", "field1", "field2", "field3" };
       strategyNumComponentsPerField.resize( 4 );
+      strategyNumComponentsPerField[2] =
+        ( strategy == StrategyType::thermalSinglePhasePoromechanicsConformingFracturesALMReservoirFVM ) ? 2 : 1;
     }
     hypre::hypredrive::InputArgsParseTarget target;
 
@@ -595,6 +604,92 @@ TEST( HypreMGR, SetsUpFullyCoupledSinglePhaseALM )
 #if GEOS_USE_HYPRE_DEVICE == GEOS_USE_HYPRE_HIP
   // The HIP unit-test configuration uses HYPRE's device triangular
   // application because rocSPARSE csrsv analysis is unavailable on gfx1100.
+  ASSERT_EQ( HYPRE_ILUSetTriSolve( mgrData.coarseSolver.ptr, 0 ), 0 );
+#endif
+  ASSERT_EQ( HYPRE_MGRSetCoarseSolver( precond.ptr,
+                                       mgrData.coarseSolver.solve,
+                                       mgrData.coarseSolver.setup,
+                                       mgrData.coarseSolver.ptr ), 0 );
+
+  EXPECT_EQ( HYPRE_MGRSetup( precond.ptr, matrix.unwrapped(), nullptr, nullptr ), 0 );
+
+  EXPECT_EQ( HYPRE_MGRDestroy( precond.ptr ), 0 );
+  EXPECT_EQ( mgrData.coarseSolver.destroy( mgrData.coarseSolver.ptr ), 0 );
+  EXPECT_EQ( mgrData.nestedSolver.destroy( mgrData.nestedSolver.ptr ), 0 );
+}
+
+TEST( HypredriveYaml, BuildsThermalALMPoromechanicsMGRStrategy )
+{
+  stdVector< string > const fieldNames = { "totalDisplacement", "totalBubbleDisplacement", "flow" };
+  array1d< int > numComponentsPerField( 3 );
+  numComponentsPerField[0] = 3;
+  numComponentsPerField[1] = 3;
+  numComponentsPerField[2] = 2;
+
+  hypre::hypredrive::InputArgsParseTarget target;
+  ASSERT_TRUE( hypre::hypredrive::buildInputArgsParseTarget(
+                 makeMgrParameters( LinearSolverParameters::MGR::StrategyType::thermalSinglePhasePoromechanicsConformingFracturesALM ),
+                 fieldNames,
+                 numComponentsPerField,
+                 target ) );
+  // Same nested displacement/bubble F-relaxation as the isothermal ALM strategy ...
+  EXPECT_NE( target.argument.find( "f_dofs: [totalDisplacement_0, totalDisplacement_1, totalDisplacement_2, "
+                                   "totalBubbleDisplacement_0, totalBubbleDisplacement_1, totalBubbleDisplacement_2]" ),
+             std::string::npos );
+  EXPECT_NE( target.argument.find( "f_dofs: [totalDisplacement_0, totalDisplacement_1, totalDisplacement_2]" ),
+             std::string::npos );
+  // ... but a two-function (pressure/temperature) coarse AMG.
+  std::string::size_type const coarsest = target.argument.find( "coarsest_level:" );
+  ASSERT_NE( coarsest, std::string::npos );
+  EXPECT_NE( target.argument.substr( coarsest ).find( "num_functions: 2" ), std::string::npos );
+}
+
+TEST( HypredriveYaml, BuildsThermalALMReservoirPoromechanicsMGRStrategy )
+{
+  stdVector< string > const fieldNames = { "totalDisplacement", "totalBubbleDisplacement", "flow", "well" };
+  array1d< int > numComponentsPerField( 4 );
+  numComponentsPerField[0] = 3;
+  numComponentsPerField[1] = 3;
+  numComponentsPerField[2] = 2;
+  numComponentsPerField[3] = 3;
+
+  hypre::hypredrive::InputArgsParseTarget target;
+  ASSERT_TRUE( hypre::hypredrive::buildInputArgsParseTarget(
+                 makeMgrParameters( LinearSolverParameters::MGR::StrategyType::thermalSinglePhasePoromechanicsConformingFracturesALMReservoirFVM ),
+                 fieldNames,
+                 numComponentsPerField,
+                 target ) );
+  // The level-2 F-block is the whole thermal well block.
+  EXPECT_NE( target.argument.find( "f_dofs: [well_0, well_1, well_2]" ), std::string::npos );
+  std::string::size_type const coarsest = target.argument.find( "coarsest_level:" );
+  ASSERT_NE( coarsest, std::string::npos );
+  EXPECT_NE( target.argument.substr( coarsest ).find( "num_functions: 2" ), std::string::npos );
+}
+
+TEST( HypreMGR, SetsUpFullyCoupledThermalSinglePhaseALM )
+{
+  array1d< int > numComponentsPerField( 3 );
+  numComponentsPerField[0] = 3;
+  numComponentsPerField[1] = 3;
+  numComponentsPerField[2] = 2;
+
+  HypreMatrix matrix;
+  testing::computeIdentity( MPI_COMM_GEOS, 8, matrix );
+
+  LinearSolverParameters params =
+    makeMgrParameters( LinearSolverParameters::MGR::StrategyType::thermalSinglePhasePoromechanicsConformingFracturesALM );
+  HyprePrecWrapper precond;
+  ASSERT_EQ( HYPRE_MGRCreate( &precond.ptr ), 0 );
+  HypreMGRData mgrData;
+  mgrData.pointMarkers.resize( 8 );
+  for( HYPRE_Int label = 0; label < 8; ++label )
+  {
+    mgrData.pointMarkers[label] = label;
+  }
+
+  hypre::mgr::ThermalSinglePhasePoromechanicsConformingFracturesALM strategy( numComponentsPerField.toView() );
+  strategy.setup( params.mgr, precond, mgrData );
+#if GEOS_USE_HYPRE_DEVICE == GEOS_USE_HYPRE_HIP
   ASSERT_EQ( HYPRE_ILUSetTriSolve( mgrData.coarseSolver.ptr, 0 ), 0 );
 #endif
   ASSERT_EQ( HYPRE_MGRSetCoarseSolver( precond.ptr,

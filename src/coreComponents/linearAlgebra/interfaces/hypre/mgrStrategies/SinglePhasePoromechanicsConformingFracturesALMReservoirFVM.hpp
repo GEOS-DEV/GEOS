@@ -54,6 +54,11 @@ namespace mgr
  * 4. The displacement AMG uses three functions, separate-component filtering,
  *    and symmetric L1 hybrid Gauss-Seidel relaxation on CPU.
  * 5. The reservoir pressure Schur complement is solved with BoomerAMG.
+ *    In the thermal variant
+ *    (ThermalSinglePhasePoromechanicsConformingFracturesALMReservoirFVM) the
+ *    labels become 6 = pressure, 7 = temperature, 8-10 = well pressure, rate
+ *    and temperature, and the coarse pressure/temperature system is solved
+ *    with a two-function BoomerAMG.
  * 6. The MGR V-cycle uses pre-relaxation only and no global smoother.
  */
 class SinglePhasePoromechanicsConformingFracturesALMReservoirFVM : public MGRStrategyBase< 3 >
@@ -65,12 +70,31 @@ public:
    * @param numComponentsPerField array with number of components for each field
    */
   explicit SinglePhasePoromechanicsConformingFracturesALMReservoirFVM( arrayView1d< int const > const & numComponentsPerField )
-    : MGRStrategyBase( totalNumBlocks( numComponentsPerField ) )
+    : SinglePhasePoromechanicsConformingFracturesALMReservoirFVM( numComponentsPerField, false )
+  {}
+
+protected:
+
+  /**
+   * @brief Constructor shared with ThermalSinglePhasePoromechanicsConformingFracturesALMReservoirFVM.
+   * @param numComponentsPerField array with number of components for each field
+   * @param isThermal true if the reservoir and well fields carry temperature
+   */
+  SinglePhasePoromechanicsConformingFracturesALMReservoirFVM( arrayView1d< int const > const & numComponentsPerField,
+                                                              bool const isThermal )
+    : MGRStrategyBase( totalNumBlocks( numComponentsPerField ) ),
+    m_isThermal( isThermal )
   {
+    char const * const name = isThermal
+                              ? "thermalSinglePhasePoromechanicsConformingFracturesALMReservoirFVM"
+                              : "singlePhasePoromechanicsConformingFracturesALMReservoirFVM";
     GEOS_ERROR_IF_NE_MSG( numComponentsPerField.size(), 4,
-                          "singlePhasePoromechanicsConformingFracturesALMReservoirFVM requires exactly the "
-                          "displacement, bubble-displacement, pressure, and well fields. Any further field would "
-                          "be swept into the well block eliminated on level 2." );
+                          GEOS_FMT( "{} requires exactly the displacement, bubble-displacement, flow, and well "
+                                    "fields. Any further field would be swept into the well block eliminated on "
+                                    "level 2.", name ) );
+    GEOS_ERROR_IF_NE_MSG( numComponentsPerField[2], isThermal ? 2 : 1,
+                          GEOS_FMT( "{} requires {} reservoir flow component(s)", name,
+                                    isThermal ? "two (pressure, temperature)" : "one (pressure)" ) );
 
     // Eliminate bubble displacement first, then nodal displacement, then the
     // well block. Only the reservoir pressure survives on the coarsest grid.
@@ -121,6 +145,11 @@ public:
     m_levelCoarseGridMethod[2]   = MGRCoarseGridMethod::galerkin;
   }
 
+  /// True if the reservoir and well fields carry temperature
+  bool const m_isThermal;
+
+public:
+
   /**
    * @brief Setup the MGR strategy.
    * @param mgrParams MGR configuration parameters
@@ -138,8 +167,16 @@ public:
     setALMReservoirDisplacementAMG( mgrData.mechSolver, mgrParams.separateComponents );
     GEOS_LAI_CHECK_ERROR( HYPRE_MGRSetFSolverAtLevel( precond.ptr, mgrData.mechSolver.ptr, 1 ) );
 
-    // Configure the BoomerAMG solver used as mgr coarse solver for the reservoir pressure reduced system
-    setPressureAMG( mgrData.coarseSolver );
+    // Configure the BoomerAMG solver used as mgr coarse solver for the reservoir
+    // pressure (or pressure/temperature) reduced system
+    if( m_isThermal )
+    {
+      setPressureTemperatureAMG( mgrData.coarseSolver );
+    }
+    else
+    {
+      setPressureAMG( mgrData.coarseSolver );
+    }
   }
 };
 

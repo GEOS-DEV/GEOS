@@ -309,6 +309,10 @@ struct LinearSolverParameters
       singlePhasePoromechanicsConformingFracturesALM, ///< single phase poromechanics with conforming fractures for ALM
       singlePhasePoromechanicsConformingFracturesALMReservoirFVM, ///< single phase poromechanics with conforming fractures for ALM, with
                                                                   ///< wells
+      thermalSinglePhasePoromechanicsConformingFractures,  ///< thermal single phase poromechanics with conforming fractures
+      thermalSinglePhasePoromechanicsConformingFracturesALM, ///< thermal single phase poromechanics with conforming fractures for ALM
+      thermalSinglePhasePoromechanicsConformingFracturesALMReservoirFVM, ///< thermal single phase poromechanics with conforming
+                                                                         ///< fractures for ALM, with wells
       singlePhasePoromechanicsReservoirFVM,           ///< single phase poromechanics with finite volume single phase flow with wells
       thermalSinglePhasePoromechanicsReservoirFVM,    ///< thermal single phase poromechanics with finite volume single phase flow with
                                                       ///< wells
@@ -594,6 +598,9 @@ ENUM_STRINGS( LinearSolverParameters::MGR::StrategyType,
               "singlePhasePoromechanicsConformingFractures",
               "singlePhasePoromechanicsConformingFracturesALM",
               "singlePhasePoromechanicsConformingFracturesALMReservoirFVM",
+              "thermalSinglePhasePoromechanicsConformingFractures",
+              "thermalSinglePhasePoromechanicsConformingFracturesALM",
+              "thermalSinglePhasePoromechanicsConformingFracturesALMReservoirFVM",
               "singlePhasePoromechanicsReservoirFVM",
               "thermalSinglePhasePoromechanicsReservoirFVM",
               "compositionalMultiphaseFVM",

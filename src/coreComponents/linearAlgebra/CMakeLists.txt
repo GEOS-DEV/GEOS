@@ -174,6 +174,9 @@ if( ENABLE_HYPRE )
           interfaces/hypre/mgrStrategies/SinglePhasePoromechanicsConformingFractures.hpp
           interfaces/hypre/mgrStrategies/SinglePhasePoromechanicsConformingFracturesALM.hpp
           interfaces/hypre/mgrStrategies/SinglePhasePoromechanicsConformingFracturesALMReservoirFVM.hpp
+          interfaces/hypre/mgrStrategies/ThermalSinglePhasePoromechanicsConformingFractures.hpp
+          interfaces/hypre/mgrStrategies/ThermalSinglePhasePoromechanicsConformingFracturesALM.hpp
+          interfaces/hypre/mgrStrategies/ThermalSinglePhasePoromechanicsConformingFracturesALMReservoirFVM.hpp
           interfaces/hypre/mgrStrategies/SinglePhasePoromechanicsReservoirFVM.hpp
           interfaces/hypre/mgrStrategies/SinglePhaseReservoirFVM.hpp
           interfaces/hypre/mgrStrategies/SinglePhaseReservoirHybridFVM.hpp
