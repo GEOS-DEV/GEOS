@@ -638,10 +638,15 @@ TEST( HypredriveYaml, BuildsThermalALMPoromechanicsMGRStrategy )
              std::string::npos );
   EXPECT_NE( target.argument.find( "f_dofs: [totalDisplacement_0, totalDisplacement_1, totalDisplacement_2]" ),
              std::string::npos );
-  // ... but a two-function (pressure/temperature) coarse AMG.
+  // ... then a level eliminating temperature with an ILU(0) global smoother ...
+  std::string::size_type const level1 = target.argument.find( "f_dofs: [flow_1]" );
+  ASSERT_NE( level1, std::string::npos );
   std::string::size_type const coarsest = target.argument.find( "coarsest_level:" );
   ASSERT_NE( coarsest, std::string::npos );
-  EXPECT_NE( target.argument.substr( coarsest ).find( "num_functions: 2" ), std::string::npos );
+  EXPECT_NE( target.argument.substr( level1, coarsest - level1 ).find( "ilu:" ), std::string::npos );
+  EXPECT_NE( target.argument.find( "restriction_type: 15" ), std::string::npos );
+  // ... and a pressure-only coarse AMG.
+  EXPECT_EQ( target.argument.substr( coarsest ).find( "num_functions: 2" ), std::string::npos );
 }
 
 TEST( HypredriveYaml, BuildsThermalALMReservoirPoromechanicsMGRStrategy )

@@ -124,6 +124,98 @@ static_assert( offsetof( SinglePhaseALMNestedMGR, isSetup ) ==
                "The nested MGR adapter must start with the hypre_Solver callback layout" );
 
 /**
+ * @brief Attach the nested displacement/bubble MGR as the first-level F-solver.
+ * @param precond outer MGR preconditioner, whose level-0 F-block holds labels 0..5
+ * @param mgrData auxiliary MGR data owning the nested solver
+ *
+ * The nested MGR eliminates nodal displacement (labels 0,1,2) with AMG and
+ * solves the bubble-displacement block (3,4,5) with a second AMG. Shared by
+ * the isothermal and thermal ALM strategies without wells.
+ */
+inline void setupSinglePhaseALMNestedMGR( HyprePrecWrapper & precond,
+                                          HypreMGRData & mgrData )
+{
+  auto * const nested = new SinglePhaseALMNestedMGR;
+  nested->setup = singlePhaseALMNestedMGRSetup;
+  nested->solve = singlePhaseALMNestedMGRSolve;
+  nested->destroy = singlePhaseALMNestedMGRDestroy;
+  mgrData.nestedSolver.ptr = reinterpret_cast< HYPRE_Solver >( nested );
+  mgrData.nestedSolver.setup = nested->setup;
+  mgrData.nestedSolver.solve = nested->solve;
+  mgrData.nestedSolver.destroy = nested->destroy;
+
+  // The outer F block contains labels 0..5. The marker order must match
+  // HYPRE's projected A_FF row order, hence the filtering of the original
+  // local marker array rather than constructing a synthetic marker list.
+  nested->pointMarkers.reserve( mgrData.pointMarkers.size() );
+  for( HYPRE_Int const marker : mgrData.pointMarkers )
+  {
+    if( marker < 6 )
+    {
+      nested->pointMarkers.push_back( marker );
+    }
+  }
+
+  GEOS_LAI_CHECK_ERROR( HYPRE_MGRCreate( &nested->mgr ) );
+  MGRParameters const nestedParameters = defaultMGRParameters();
+  GEOS_LAI_CHECK_ERROR( HYPRE_MGRSetTol( nested->mgr, nestedParameters.tolerance ) );
+  GEOS_LAI_CHECK_ERROR( HYPRE_MGRSetMaxIter( nested->mgr, nestedParameters.maxIterations ) );
+  GEOS_LAI_CHECK_ERROR( HYPRE_MGRSetPrintLevel( nested->mgr, nestedParameters.printLevel ) );
+  setMGRCycleSettings( nested->mgr, nestedParameters );
+  GEOS_LAI_CHECK_ERROR( HYPRE_MGRSetNonCpointsToFpoints( nested->mgr, nestedParameters.nonCpointsToFpoints ) );
+  GEOS_LAI_CHECK_ERROR( HYPRE_MGRSetNonGalerkinMaxElmts( nested->mgr, nestedParameters.nonGalerkinMaxElmts ) );
+  GEOS_LAI_CHECK_ERROR( HYPRE_MGRSetPMaxElmts( nested->mgr, nestedParameters.pMaxElmts ) );
+
+  HYPRE_Int innerCoarseLabels[3] = { 3, 4, 5 };
+  HYPRE_Int * innerCoarseLabelsPtr[1] = { innerCoarseLabels };
+  HYPRE_Int numInnerCoarseLabels[1] = { 3 };
+  GEOS_LAI_CHECK_ERROR( HYPRE_MGRSetCpointsByPointMarkerArray( nested->mgr,
+                                                               6, 1,
+                                                               numInnerCoarseLabels,
+                                                               innerCoarseLabelsPtr,
+                                                               nested->pointMarkers.data() ) );
+
+  HYPRE_Int fRelaxType[1] = { static_cast< HYPRE_Int >( MGRFRelaxationType::amgVCycle ) };
+  HYPRE_Int fRelaxIters[1] = { 1 };
+  HYPRE_Int interpolationType[1] = { static_cast< HYPRE_Int >( MGRInterpolationType::injection ) };
+  HYPRE_Int restrictionType[1] = { static_cast< HYPRE_Int >( MGRRestrictionType::injection ) };
+  HYPRE_Int coarseGridMethod[1] = { static_cast< HYPRE_Int >( MGRCoarseGridMethod::galerkin ) };
+  HYPRE_Int globalSmoothType[1] = { static_cast< HYPRE_Int >( MGRGlobalSmootherType::none ) };
+  HYPRE_Int globalSmoothIters[1] = { 0 };
+  GEOS_LAI_CHECK_ERROR( HYPRE_MGRSetLevelFRelaxType( nested->mgr, fRelaxType ) );
+  GEOS_LAI_CHECK_ERROR( HYPRE_MGRSetLevelNumRelaxSweeps( nested->mgr, fRelaxIters ) );
+  GEOS_LAI_CHECK_ERROR( HYPRE_MGRSetLevelInterpType( nested->mgr, interpolationType ) );
+  GEOS_LAI_CHECK_ERROR( HYPRE_MGRSetLevelRestrictType( nested->mgr, restrictionType ) );
+  GEOS_LAI_CHECK_ERROR( HYPRE_MGRSetCoarseGridMethod( nested->mgr, coarseGridMethod ) );
+  GEOS_LAI_CHECK_ERROR( HYPRE_MGRSetLevelSmoothType( nested->mgr, globalSmoothType ) );
+  GEOS_LAI_CHECK_ERROR( HYPRE_MGRSetLevelSmoothIters( nested->mgr, globalSmoothIters ) );
+
+  // Inner level 0: AMG for nodal displacement; inner coarsest level:
+  // AMG for the bubble-displacement block.
+  auto const setAMG = []( HyprePrecWrapper & solver, BoomerAMGParameters const & amgParams )
+  {
+    configureBoomerAMG( solver, amgParams );
+    solver.setup = HYPRE_BoomerAMGSetup;
+    solver.solve = HYPRE_BoomerAMGSolve;
+    solver.destroy = HYPRE_BoomerAMGDestroy;
+  };
+  setAMG( nested->displacementSolver, displacementAMGParameters( 1, true, true ) );
+  setAMG( nested->bubbleSolver, almBubbleAMGParameters() );
+  GEOS_LAI_CHECK_ERROR( HYPRE_MGRSetFSolverAtLevel( nested->mgr, nested->displacementSolver.ptr, 0 ) );
+  GEOS_LAI_CHECK_ERROR( HYPRE_MGRSetCoarseSolver( nested->mgr,
+                                                  nested->bubbleSolver.solve,
+                                                  nested->bubbleSolver.setup,
+                                                  nested->bubbleSolver.ptr ) );
+
+  // HYPRE invokes the callback during setup and subsequently dispatches via
+  // the adapter's hypre_Solver-compatible first four fields.
+  GEOS_LAI_CHECK_ERROR( HYPRE_MGRSetFSolver( precond.ptr,
+                                             nested->solve,
+                                             nested->setup,
+                                             mgrData.nestedSolver.ptr ) );
+}
+
+/**
  * @brief SinglePhasePoromechanicsConformingFracturesALM strategy.
  *
  * dofLabel: 0 = displacement, x-component
@@ -144,10 +236,9 @@ static_assert( offsetof( SinglePhaseALMNestedMGR, isSetup ) ==
  *    (0,1,2) and leaves bubble displacement (3,4,5) for the inner coarse AMG.
  * 3. Both displacement AMG solves use three functions and the ALM smoother
  *    settings used by the reference strategy.
- * 4. The pressure Schur complement is solved with BoomerAMG. The thermal
- *    variant (ThermalSinglePhasePoromechanicsConformingFracturesALM) adds
- *    dofLabel 7 = temperature to the coarse grid and solves the
- *    pressure/temperature Schur complement with a two-function BoomerAMG.
+ * 4. The pressure Schur complement is solved with BoomerAMG. See
+ *    ThermalSinglePhasePoromechanicsConformingFracturesALM for the thermal
+ *    variant.
  * 5. Both MGR V-cycles use pre-relaxation only and no global smoother.
  */
 class SinglePhasePoromechanicsConformingFracturesALM : public MGRStrategyBase< 1 >
@@ -159,24 +250,9 @@ public:
    * @param numComponentsPerField array with number of components for each field
    */
   explicit SinglePhasePoromechanicsConformingFracturesALM( arrayView1d< int const > const & numComponentsPerField )
-    : SinglePhasePoromechanicsConformingFracturesALM( numComponentsPerField, false )
-  {}
-
-protected:
-
-  /**
-   * @brief Constructor shared with ThermalSinglePhasePoromechanicsConformingFracturesALM.
-   * @param numComponentsPerField array with number of components for each field
-   * @param isThermal true if the flow field carries pressure and temperature
-   */
-  SinglePhasePoromechanicsConformingFracturesALM( arrayView1d< int const > const & numComponentsPerField,
-                                                  bool const isThermal )
-    : MGRStrategyBase( totalNumBlocks( numComponentsPerField ) ),
-    m_isThermal( isThermal )
+    : MGRStrategyBase( totalNumBlocks( numComponentsPerField ) )
   {
-    char const * const name = isThermal
-                              ? "thermalSinglePhasePoromechanicsConformingFracturesALM"
-                              : "singlePhasePoromechanicsConformingFracturesALM";
+    char const * const name = "singlePhasePoromechanicsConformingFracturesALM";
     GEOS_ERROR_IF_NE_MSG( numComponentsPerField.size(), 3,
                           GEOS_FMT( "{} requires exactly the displacement, bubble-displacement, and flow fields. "
                                     "Use the ALMReservoirFVM variant when wells are present.", name ) );
@@ -184,9 +260,8 @@ protected:
                           GEOS_FMT( "{} requires three displacement components", name ) );
     GEOS_ERROR_IF_NE_MSG( numComponentsPerField[1], 3,
                           GEOS_FMT( "{} requires three bubble-displacement components", name ) );
-    GEOS_ERROR_IF_NE_MSG( numComponentsPerField[2], isThermal ? 2 : 1,
-                          GEOS_FMT( "{} requires {} flow component(s)", name,
-                                    isThermal ? "two (pressure, temperature)" : "one (pressure)" ) );
+    GEOS_ERROR_IF_NE_MSG( numComponentsPerField[2], 1,
+                          GEOS_FMT( "{} requires one flow component (pressure)", name ) );
 
     // The outer MGR eliminates the fully coupled displacement/bubble block.
     // Its F-relaxation is a nested MGR that eliminates nodal displacement and
@@ -213,11 +288,6 @@ protected:
 
   }
 
-  /// True if the flow field carries pressure and temperature
-  bool const m_isThermal;
-
-public:
-
   /**
    * @brief Setup the MGR strategy.
    * @param mgrParams MGR configuration parameters
@@ -232,88 +302,11 @@ public:
     setReduction( precond, mgrData );
     setMGRCycleSettings( precond.ptr );
 
-    auto * const nested = new SinglePhaseALMNestedMGR;
-    nested->setup = singlePhaseALMNestedMGRSetup;
-    nested->solve = singlePhaseALMNestedMGRSolve;
-    nested->destroy = singlePhaseALMNestedMGRDestroy;
-    mgrData.nestedSolver.ptr = reinterpret_cast< HYPRE_Solver >( nested );
-    mgrData.nestedSolver.setup = nested->setup;
-    mgrData.nestedSolver.solve = nested->solve;
-    mgrData.nestedSolver.destroy = nested->destroy;
-
-    // The outer F block contains labels 0..5. The marker order must match
-    // HYPRE's projected A_FF row order, hence the filtering of the original
-    // local marker array rather than constructing a synthetic marker list.
-    nested->pointMarkers.reserve( mgrData.pointMarkers.size() );
-    for( HYPRE_Int const marker : mgrData.pointMarkers )
-    {
-      if( marker < 6 )
-      {
-        nested->pointMarkers.push_back( marker );
-      }
-    }
-
-    GEOS_LAI_CHECK_ERROR( HYPRE_MGRCreate( &nested->mgr ) );
-    MGRParameters const nestedParameters = defaultMGRParameters();
-    GEOS_LAI_CHECK_ERROR( HYPRE_MGRSetTol( nested->mgr, nestedParameters.tolerance ) );
-    GEOS_LAI_CHECK_ERROR( HYPRE_MGRSetMaxIter( nested->mgr, nestedParameters.maxIterations ) );
-    GEOS_LAI_CHECK_ERROR( HYPRE_MGRSetPrintLevel( nested->mgr, nestedParameters.printLevel ) );
-    setMGRCycleSettings( nested->mgr, nestedParameters );
-    GEOS_LAI_CHECK_ERROR( HYPRE_MGRSetNonCpointsToFpoints( nested->mgr, nestedParameters.nonCpointsToFpoints ) );
-    GEOS_LAI_CHECK_ERROR( HYPRE_MGRSetNonGalerkinMaxElmts( nested->mgr, nestedParameters.nonGalerkinMaxElmts ) );
-    GEOS_LAI_CHECK_ERROR( HYPRE_MGRSetPMaxElmts( nested->mgr, nestedParameters.pMaxElmts ) );
-
-    HYPRE_Int innerCoarseLabels[3] = { 3, 4, 5 };
-    HYPRE_Int * innerCoarseLabelsPtr[1] = { innerCoarseLabels };
-    HYPRE_Int numInnerCoarseLabels[1] = { 3 };
-    GEOS_LAI_CHECK_ERROR( HYPRE_MGRSetCpointsByPointMarkerArray( nested->mgr,
-                                                                 6, 1,
-                                                                 numInnerCoarseLabels,
-                                                                 innerCoarseLabelsPtr,
-                                                                 nested->pointMarkers.data() ) );
-
-    HYPRE_Int fRelaxType[1] = { static_cast< HYPRE_Int >( MGRFRelaxationType::amgVCycle ) };
-    HYPRE_Int fRelaxIters[1] = { 1 };
-    HYPRE_Int interpolationType[1] = { static_cast< HYPRE_Int >( MGRInterpolationType::injection ) };
-    HYPRE_Int restrictionType[1] = { static_cast< HYPRE_Int >( MGRRestrictionType::injection ) };
-    HYPRE_Int coarseGridMethod[1] = { static_cast< HYPRE_Int >( MGRCoarseGridMethod::galerkin ) };
-    HYPRE_Int globalSmoothType[1] = { static_cast< HYPRE_Int >( MGRGlobalSmootherType::none ) };
-    HYPRE_Int globalSmoothIters[1] = { 0 };
-    GEOS_LAI_CHECK_ERROR( HYPRE_MGRSetLevelFRelaxType( nested->mgr, fRelaxType ) );
-    GEOS_LAI_CHECK_ERROR( HYPRE_MGRSetLevelNumRelaxSweeps( nested->mgr, fRelaxIters ) );
-    GEOS_LAI_CHECK_ERROR( HYPRE_MGRSetLevelInterpType( nested->mgr, interpolationType ) );
-    GEOS_LAI_CHECK_ERROR( HYPRE_MGRSetLevelRestrictType( nested->mgr, restrictionType ) );
-    GEOS_LAI_CHECK_ERROR( HYPRE_MGRSetCoarseGridMethod( nested->mgr, coarseGridMethod ) );
-    GEOS_LAI_CHECK_ERROR( HYPRE_MGRSetLevelSmoothType( nested->mgr, globalSmoothType ) );
-    GEOS_LAI_CHECK_ERROR( HYPRE_MGRSetLevelSmoothIters( nested->mgr, globalSmoothIters ) );
-
-    // Inner level 0: AMG for nodal displacement; inner coarsest level:
-    // AMG for the bubble-displacement block.
-    setALMDisplacementAMG( nested->displacementSolver, 1, false );
-    setALMDisplacementAMG( nested->bubbleSolver, 0, true );
-    GEOS_LAI_CHECK_ERROR( HYPRE_MGRSetFSolverAtLevel( nested->mgr, nested->displacementSolver.ptr, 0 ) );
-    GEOS_LAI_CHECK_ERROR( HYPRE_MGRSetCoarseSolver( nested->mgr,
-                                                    nested->bubbleSolver.solve,
-                                                    nested->bubbleSolver.setup,
-                                                    nested->bubbleSolver.ptr ) );
-
-    // HYPRE invokes the callback during setup and subsequently dispatches via
-    // the adapter's hypre_Solver-compatible first four fields.
-    GEOS_LAI_CHECK_ERROR( HYPRE_MGRSetFSolver( precond.ptr,
-                                               nested->solve,
-                                               nested->setup,
-                                               mgrData.nestedSolver.ptr ) );
+    setupSinglePhaseALMNestedMGR( precond, mgrData );
 
     // Configure the BoomerAMG solver used as the outer coarse solver for the
-    // pressure (or pressure/temperature) reduced system.
-    if( m_isThermal )
-    {
-      setPressureTemperatureAMG( mgrData.coarseSolver );
-    }
-    else
-    {
-      setPressureAMG( mgrData.coarseSolver );
-    }
+    // pressure reduced system.
+    setPressureAMG( mgrData.coarseSolver );
   }
 };
 

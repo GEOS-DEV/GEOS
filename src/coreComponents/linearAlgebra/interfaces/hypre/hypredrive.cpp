@@ -1088,9 +1088,7 @@ MGRSpecialization getSpecialization( LinearSolverParameters::MGR::StrategyType c
     case StrategyType::thermalSinglePhasePoromechanicsConformingFracturesALM:
     {
       MGRSpecialization specialization;
-      specialization.coarseFlavor = ( strategy == StrategyType::thermalSinglePhasePoromechanicsConformingFracturesALM )
-                                    ? AMGFlavor::pressureTemperature
-                                    : AMGFlavor::pressure;
+      specialization.coarseFlavor = AMGFlavor::pressure;
       specialization.cycle = "v(1,0)";
       return specialization;
     }
@@ -1464,7 +1462,8 @@ bool buildStrategyYaml( LinearSolverParameters const & params,
     // Keep this representation in lockstep with the fully coupled ALM
     // strategy: the outer F block is displacement plus bubble displacement,
     // and its F-relaxation is a two-level nested MGR.
-    appendGeneratedMGRHeader( stream, params.logLevel, "v(1,0)", strategy.m_coarseGridThreshold, 2 );
+    appendGeneratedMGRHeader( stream, params.logLevel, "v(1,0)", strategy.m_coarseGridThreshold,
+                              MGRStrategyProbe< STRATEGY >::numReductionLevels + 1 );
     appendLine( stream, 3, "0:" );
     stdVector< HYPRE_Int > const displacementLabels = { 0, 1, 2, 3, 4, 5 };
     appendLine( stream, 4,
@@ -1475,12 +1474,26 @@ bool buildStrategyYaml( LinearSolverParameters const & params,
     appendLine( stream, 4, "prolongation_type: 2" );
     appendLine( stream, 4, "restriction_type: injection" );
     appendLine( stream, 4, "coarse_level_type: rap" );
+    if constexpr( MGRStrategyProbe< STRATEGY >::numReductionLevels > 1 )
+    {
+      GEOS_ASSERT( isThermalALM );
+      // Level 1 eliminates temperature (label 7) from the (p,T) Schur
+      // complement, with an ILU(0) global smoother on the (p,T) system.
+      HYPRE_Int constexpr level = 1;
+      appendLine( stream, 3, "1:" );
+      appendLine( stream, 4, GEOS_FMT( "f_dofs: [{}]", joinLabelNames( { 7 }, labelNames ) ) );
+      appendNamedMGRRelaxation( stream, 4, "f_relaxation",
+                                getGeneratedMGRFRelaxationName( strategy.m_levelFRelaxType[level] ),
+                                strategy.m_levelFRelaxIters[level] );
+      appendNamedMGRRelaxation( stream, 4, "g_relaxation",
+                                getGeneratedMGRGlobalSmootherName( strategy.m_levelGlobalSmootherType[level] ),
+                                strategy.m_levelGlobalSmootherIters[level] );
+      appendLine( stream, 4, GEOS_FMT( "prolongation_type: {}", static_cast< HYPRE_Int >( strategy.m_levelInterpType[level] ) ) );
+      appendLine( stream, 4, GEOS_FMT( "restriction_type: {}", static_cast< HYPRE_Int >( strategy.m_levelRestrictType[level] ) ) );
+      appendLine( stream, 4, GEOS_FMT( "coarse_level_type: {}", static_cast< HYPRE_Int >( strategy.m_levelCoarseGridMethod[level] ) ) );
+    }
     appendLine( stream, 2, "coarsest_level:" );
-    appendPressureAMG( stream, 3,
-                       isThermalALM
-                       ? hypre::mgr::pressureTemperatureAMGParameters()
-                       : hypre::mgr::pressureAMGParameters(),
-                       -1 );
+    appendPressureAMG( stream, 3, hypre::mgr::pressureAMGParameters(), -1 );
     preconditionerYaml = stream.str();
     return true;
   }
