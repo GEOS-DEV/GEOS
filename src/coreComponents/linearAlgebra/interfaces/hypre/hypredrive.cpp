@@ -1351,17 +1351,6 @@ void appendNamedMGRRelaxation( std::ostringstream & stream,
     return;
   }
 
-  // hypredrive defaults num_sweeps to 1 even when the type is none. Legacy
-  // setReduction forces 0 sweeps once F/G-relaxation is disabled. Quote the
-  // type so YAML 1.1 does not mangle an unquoted `none` token.
-  if( type == "none" )
-  {
-    appendLine( stream, indentLevel, GEOS_FMT( "{}:", key ) );
-    appendLine( stream, indentLevel + 1, "type: \"none\"" );
-    appendLine( stream, indentLevel + 1, GEOS_FMT( "num_sweeps: {}", numSweeps ) );
-    return;
-  }
-
   // hypredrive defaults num_sweeps to 1. When GEOS uses a different sweep
   // count, emit a mapping so the legacy HYPRE_MGRSetLevel*Iters value is
   // preserved.

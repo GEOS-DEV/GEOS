@@ -743,8 +743,7 @@ TEST( HypredriveYaml, NestedMgrIluMatchesHypreMgrType16Defaults )
   EXPECT_NE( fromGRelax.find( "fill_level: 0" ), std::string::npos );
   EXPECT_EQ( target.argument.find( "g_relaxation: ilu" ), std::string::npos );
 
-  EXPECT_NE( target.argument.find( "type: \"none\"" ), std::string::npos );
-  EXPECT_NE( target.argument.find( "num_sweeps: 0" ), std::string::npos );
+  EXPECT_NE( target.argument.find( "type: none\n          num_sweeps: 0" ), std::string::npos );
   EXPECT_EQ( target.argument.find( "relax_type:" ), std::string::npos );
 }
 
