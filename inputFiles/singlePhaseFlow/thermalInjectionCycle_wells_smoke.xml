@@ -1,0 +1,183 @@
+<?xml version="1.0" ?>
+
+<Problem>
+  <!-- Wells version of the 5x5x9 case described in thermalInjectionCycle_base.xml. A well cannot change type, so
+       the location alternating depletion, shut-in and injection holds two wells, a producer and an injector, each a single
+       well element perforated at the centre of the cell (3, 3, 5), and each open during its phase only (status tables).
+       thermalInjectionCycle_sourceFlux_smoke is the same case with a SourceFlux instead of the two wells. -->
+  <Included>
+    <File name="./thermalInjectionCycle_base.xml" />
+  </Included>
+
+  <Solvers>
+    <SinglePhaseReservoir
+      name="coupledFlowAndWells"
+      flowSolverName="singlePhaseFlow"
+      wellSolverName="singlePhaseWell"
+      logLevel="1"
+      initialDt="1e3"
+      targetRegions="{ region, wellRegion1, wellRegion2 }">
+      <NonlinearSolverParameters
+        newtonTol="1.0e-6"
+        maxTimeStepCuts="10"
+        lineSearchAction="None"
+        timeStepIncreaseIterLimit="0.3"
+        timeStepDecreaseIterLimit="0.6"
+        maxSubSteps="20"
+        newtonMaxIter="15"/>
+      <LinearSolverParameters
+        solverType="fgmres"
+        preconditionerType="mgr"
+        krylovMaxIter="100"
+        krylovTol="1.0e-8"
+        logLevel="1"/>
+    </SinglePhaseReservoir>
+
+    <SinglePhaseFVM
+      name="singlePhaseFlow"
+      logLevel="1"
+      discretization="tpfaFlow"
+      temperature="353.0"
+      isThermal="1"
+      targetRegions="{ region }"/>
+
+    <!-- the surface conditions of both wells are the reference conditions of the fluid: the surface density is its
+         reference density of 1000 kg/m3, so that the surface volume rates are mass rates of exactly 0.02 kg/s
+         (production) and 0.1 kg/s (injection), as the SourceFlux of thermalInjectionCycle_sourceFlux_smoke -->
+    <WellManager
+      name="singlePhaseWell"
+      logLevel="1"
+      isThermal="1"
+      targetRegions="{ wellRegion1, wellRegion2 }">
+      <SinglePhaseWell
+        name="wellControls1"
+        type="producer"
+        control="totalVolRate"
+        enableCrossflow="0"
+        useSurfaceConditions="1"
+        surfacePressure="0.0"
+        surfaceTemperature="273.0"
+        statusTableName="producerStatus">
+        <ProductionVolumeRateConstraint
+          name="maxwatprod"
+          volumeRate="2e-5"/>
+        <MinimumBHPConstraint
+          name="minbhp"
+          targetBHP="1.2e+5"
+          referenceElevation="50"/>
+      </SinglePhaseWell>
+      <SinglePhaseWell
+        name="wellControls2"
+        type="injector"
+        control="totalVolRate"
+        enableCrossflow="0"
+        useSurfaceConditions="1"
+        surfacePressure="0.0"
+        surfaceTemperature="273.0"
+        statusTableName="injectorStatus">
+        <MaximumBHPConstraint
+          name="maxbhp"
+          targetBHP="1.0e8"
+          referenceElevation="50"/>
+        <InjectionVolumeRateConstraint
+          name="maxvolrateinj"
+          volumeRate="1e-4"
+          injectionStream="{ 1.0 }"
+          injectionTemperature="300"/>
+      </SinglePhaseWell>
+    </WellManager>
+  </Solvers>
+
+  <!-- open (1) or shut (0) from each time on: the producer during the depletion, the injector during the injection -->
+  <Functions>
+    <TableFunction
+      name="producerStatus"
+      inputVarNames="{ time }"
+      coordinates="{ 0.0, 1.5768e7 }"
+      values="{ 1, 0 }"
+      interpolation="lower"/>
+
+    <TableFunction
+      name="injectorStatus"
+      inputVarNames="{ time }"
+      coordinates="{ 0.0, 3.1536e7 }"
+      values="{ 0, 1 }"
+      interpolation="lower"/>
+  </Functions>
+
+  <Mesh>
+    <InternalMesh
+      name="mesh1"
+      elementTypes="{ C3D8 }"
+      xCoords="{ 0, 100 }"
+      yCoords="{ 0, 100 }"
+      zCoords="{ 0, 100 }"
+      nx="{ 5 }"
+      ny="{ 5 }"
+      nz="{ 9 }"
+      cellBlockNames="{ cb }">
+      <InternalWell
+        name="well_producer"
+        wellRegionName="wellRegion1"
+        wellControlsName="wellControls1"
+        polylineNodeCoords="{ { 50.0, 50.0, 55.55 },
+                              { 50.0, 50.0, 44.45 } }"
+        polylineSegmentConn="{ { 0, 1 } }"
+        radius="0.1"
+        numElementsPerSegment="1">
+        <Perforation
+          name="well_producer_perf"
+          transmissibility="1e-7"
+          distanceFromHead="5.55"/>
+      </InternalWell>
+      <InternalWell
+        name="well_injector"
+        wellRegionName="wellRegion2"
+        wellControlsName="wellControls2"
+        polylineNodeCoords="{ { 50.0, 50.0, 55.55 },
+                              { 50.0, 50.0, 44.45 } }"
+        polylineSegmentConn="{ { 0, 1 } }"
+        radius="0.1"
+        numElementsPerSegment="1">
+        <Perforation
+          name="well_injector_perf"
+          transmissibility="1e-7"
+          distanceFromHead="5.55"/>
+      </InternalWell>
+    </InternalMesh>
+  </Mesh>
+
+  <!-- three phases over two years, outputs every tenth of a year (the phase changes fall on output times) -->
+  <Events
+    maxTime="6.3072e7">
+    <PeriodicEvent
+      name="outputs"
+      timeFrequency="3.1536e6"
+      target="/Outputs/vtkOutput"/>
+
+    <PeriodicEvent
+      name="solverApplications"
+      maxEventDt="3.1536e6"
+      target="/Solvers/coupledFlowAndWells"/>
+
+    <PeriodicEvent
+      name="temperatureCollection"
+      timeFrequency="3.1536e6"
+      target="/Tasks/temperatureCollection"/>
+
+    <PeriodicEvent
+      name="pressureCollection"
+      timeFrequency="3.1536e6"
+      target="/Tasks/pressureCollection"/>
+
+    <PeriodicEvent
+      name="historyOutput"
+      timeFrequency="3.1536e6"
+      target="/Outputs/flowHistory"/>
+
+    <PeriodicEvent
+      name="restarts"
+      timeFrequency="3.1536e7"
+      target="/Outputs/restartOutput"/>
+  </Events>
+</Problem>

@@ -977,6 +977,58 @@ void SinglePhaseBase::applyDirichletBC( real64 const time_n,
   } );
 }
 
+namespace
+{
+
+/**
+ * @brief Add the enthalpy carried by the injecting cells of a source flux to their energy balance
+ * @details The injected fluid is evaluated at the cell pressure and at the injection temperature.
+ *          A function template, since nvcc rejects a device lambda defined inside a generic lambda.
+ */
+template< typename FLUID_WRAPPER >
+void addInjectedFluidEnthalpy( FLUID_WRAPPER const & fluidWrapper,
+                               SortedArrayView< localIndex const > const & targetSet,
+                               arrayView1d< integer const > const & ghostRank,
+                               arrayView1d< globalIndex const > const & dofNumber,
+                               arrayView1d< real64 const > const & rhsContribution,
+                               arrayView1d< real64 const > const & pres,
+                               real64 const sizeScalingFactor,
+                               globalIndex const rankOffset,
+                               real64 const injectionTemperature,
+                               CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                               arrayView1d< real64 > const & localRhs )
+{
+  forAll< parallelDevicePolicy<> >( targetSet.size(), [=] GEOS_HOST_DEVICE ( localIndex const a )
+  {
+    localIndex const ei = targetSet[a];
+    if( ghostRank[ei] >= 0 )
+    {
+      return;
+    }
+
+    // injection is a negative contribution to the right-hand side (mass entering the cell)
+    real64 const rhsValue = rhsContribution[a] / sizeScalingFactor;
+    if( rhsValue >= 0.0 )
+    {
+      return;
+    }
+
+    real64 enthalpy = 0.0;
+    real64 dEnthalpy_dPres = 0.0;
+    constitutive::SingleFluidBaseUpdate::computeEnthalpy( fluidWrapper, pres[ei], injectionTemperature,
+                                                          enthalpy, dEnthalpy_dPres );
+
+    // the stream temperature is fixed, so the cell pressure is the only unknown the injected enthalpy depends on
+    globalIndex const presDof = dofNumber[ei];
+    localIndex const energyRow = LvArray::integerConversion< localIndex >( dofNumber[ei] - rankOffset ) + 1;
+    localRhs[energyRow] += rhsValue * enthalpy;
+    real64 const dEnergy_dPres = rhsValue * dEnthalpy_dPres;
+    localMatrix.addToRowBinarySearchUnsorted< parallelDeviceAtomic >( energyRow, &presDof, &dEnergy_dPres, 1 );
+  } );
+}
+
+} // namespace
+
 void SinglePhaseBase::applySourceFluxBC( real64 const time_n,
                                          real64 const dt,
                                          DomainPartition & domain,
@@ -1122,7 +1174,8 @@ void SinglePhaseBase::applySourceFluxBC( real64 const time_n,
           //add the value to the energy balance equation if the flux is positive (i.e., it's a producer)
           if( rhsContributionArrayView[a] > 0.0 )
           {
-            globalIndex const pressureDofIndex    = dofNumber[ei] - rankOffset;
+            // the matrix columns are global dof numbers
+            globalIndex const pressureDofIndex    = dofNumber[ei];
             globalIndex const temperatureDofIndex = pressureDofIndex + 1;
 
             localRhs[energyRowIndex] += enthalpy[ei][0] * rhsValue;
@@ -1136,6 +1189,22 @@ void SinglePhaseBase::applySourceFluxBC( real64 const time_n,
                                                            2 );
           }
         } );
+
+        // an injecting source brings the enthalpy of the injected fluid at the cell pressure and at the injection
+        // temperature, when the latter is given. Production is handled above with the enthalpy of the cell fluid.
+        real64 const injectionTemperature = fs.getInjectionTemperature();
+        if( injectionTemperature > 0.0 )
+        {
+          arrayView1d< real64 const > const pres = subRegion.getField< flow::pressure >();
+          SingleFluidBase & injFluid =
+            getConstitutiveModel< SingleFluidBase >( subRegion, subRegion.template getReference< string >( viewKeyStruct::fluidNamesString() ) );
+          constitutiveUpdatePassThru( injFluid, [&] ( auto & castedFluid )
+          {
+            addInjectedFluidEnthalpy( castedFluid.createKernelWrapper(), targetSet, ghostRank, dofNumber,
+                                      rhsContributionArrayView.toViewConst(), pres, sizeScalingFactor, rankOffset,
+                                      injectionTemperature, localMatrix, localRhs );
+          } );
+        }
       }
       else
       {

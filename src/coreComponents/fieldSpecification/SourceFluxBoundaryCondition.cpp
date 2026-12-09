@@ -31,9 +31,10 @@ SourceFluxBoundaryCondition::SourceFluxBoundaryCondition( string const & name, G
   registerWrapper( viewKeyStruct::injectionTemperatureString(), &m_injectionTemperature ).
     setApplyDefaultValue( -1.0 ).
     setInputFlag( InputFlags::OPTIONAL ).
-    setDescription( GEOS_FMT( "Temperature of the injected stream [K], used by the thermal compositional flow solvers. "
+    setDescription( GEOS_FMT( "Temperature of the injected stream [K], used by the thermal flow solvers (single-phase and compositional). "
                               "When it is set, each cell where this {} injects receives, in its energy balance, the enthalpy "
-                              "of the injected component at the cell pressure and this temperature. Production (a positive "
+                              "of the injected fluid (for compositional flow, of the injected component) at the cell pressure "
+                              "and this temperature. Production (a positive "
                               "rate) is not affected. When it is not set, the injected mass carries no energy.",
                               catalogName() ) );
 

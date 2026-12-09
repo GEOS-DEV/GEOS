@@ -167,6 +167,51 @@ public:
                           dEnthalpy_dTemperature );
   }
 
+  /**
+   * @brief Compute the fluid enthalpy and its pressure derivative at a given pressure and temperature.
+   * @details This delegates the call to the fluid wrapper using the thermal value and derivative function.
+   *          This is used to evaluate the enthalpy of an injected stream at a prescribed temperature.
+   * @param[in] fluidWrapper the actual fluid kernel
+   * @param[in]  pressure the target pressure value
+   * @param[in]  temperature the target temperature value
+   * @param[out] enthalpy fluid enthalpy
+   * @param[out] dEnthalpy_dPressure fluid enthalpy derivative w.r.t. pressure
+   */
+  template< typename FLUIDWRAPPER >
+  GEOS_HOST_DEVICE
+  static void computeEnthalpy( FLUIDWRAPPER const fluidWrapper,
+                               real64 const pressure,
+                               real64 const temperature,
+                               real64 & enthalpy,
+                               real64 & dEnthalpy_dPressure )
+  {
+    real64 density = 0.0;
+    real64 dDensity_dPressure = 0.0;
+    real64 dDensity_dTemperature = 0.0;
+    real64 viscosity = 0.0;
+    real64 dViscosity_dPressure = 0.0;
+    real64 dViscosity_dTemperature = 0.0;
+    real64 internalEnergy = 0.0;
+    real64 dInternalEnergy_dPressure = 0.0;
+    real64 dInternalEnergy_dTemperature = 0.0;
+    real64 dEnthalpy_dTemperature = 0.0;
+
+    fluidWrapper.compute( pressure,
+                          temperature,
+                          density,
+                          dDensity_dPressure,
+                          dDensity_dTemperature,
+                          viscosity,
+                          dViscosity_dPressure,
+                          dViscosity_dTemperature,
+                          internalEnergy,
+                          dInternalEnergy_dPressure,
+                          dInternalEnergy_dTemperature,
+                          enthalpy,
+                          dEnthalpy_dPressure,
+                          dEnthalpy_dTemperature );
+  }
+
 //START_SPHINX_INCLUDE_02
 private:
   /**
