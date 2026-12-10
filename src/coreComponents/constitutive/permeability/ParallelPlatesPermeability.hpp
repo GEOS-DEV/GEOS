@@ -49,9 +49,9 @@ public:
 
   /**
    * @brief Compute the aperture reduced by the joint roughness coefficient (Barton et al., 1985):
-   *        e_h = E * (1 + (JRC^2.5 / E)^p)^(-1/p), with apertures in microns, p being the regularization factor. 
-   *        The power-mean regularization provides a smooth transition between 
-   *        e_h = E^2 / JRC^2.5 and e_h = E, avoiding the kink at the switch point. 
+   *        e_h = E * (1 + (JRC^2.5 / E)^p)^(-1/p), with apertures in microns, p being the regularization factor.
+   *        The power-mean regularization provides a smooth transition between
+   *        e_h = E^2 / JRC^2.5 and e_h = E, avoiding the kink at the switch point.
    *        If JRC < 1, the original aperture is returned.
    * @param[in] aperture the input aperture E [m]
    * @param[out] dReducedAperture_dAperture derivative of the returned aperture w.r.t. E
