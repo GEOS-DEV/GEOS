@@ -3,7 +3,7 @@
 <Problem>
   
   <Included>
-      <File name="./../fractures_data.xml"/>
+      <File name="fractures_data.xml"/>
   </Included>
   
   <Solvers>
