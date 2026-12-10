@@ -45,15 +45,17 @@ ParallelPlatesPermeability::ParallelPlatesPermeability( string const & name, Gro
     setInputFlag( InputFlags::OPTIONAL ).
     setSizedFromParent( 0 ).
     setDescription( "Joint roughness coefficient (JRC), between 1 and 20. "
-                    "If specified, the aperture used in the cubic law is reduced following Barton et al. (1985): "
-                    "e_h = E^2 / JRC^2.5 (apertures in microns), only where e_h <= E. "
+                    "If specified, the aperture E used in the cubic law is reduced following a regularized form of Barton et al. (1985): "
+                    "e_h = E * (1 + (JRC^2.5 / E)^p)^(-1/p) (apertures in microns), with p the regularizationFactor. "
+                    "e_h tends to E^2 / JRC^2.5 for small apertures and to E for large apertures, and always satisfies e_h <= E. "
                     "If not specified or negative (default: -1), the correction is disabled and the aperture is used directly." );
 
   registerWrapper( viewKeyStruct::regularizationFactorString(), &m_regularizationFactor ).
     setApplyDefaultValue( 8.0 ).
     setInputFlag( InputFlags::OPTIONAL ).
     setSizedFromParent( 0 ).
-    setDescription( "Regularization factor used to compute the JRC-based aperture reduction. Defaults to 8. "
+    setDescription( "Regularization factor p (>= 1) of the JRC-based aperture reduction. "
+                    "Larger values give a sharper transition between e_h = E^2 / JRC^2.5 and e_h = E. Defaults to 8. "
                     "This parameter is ignored if JRC is not specified." );
 
   registerField< fields::permeability::dPerm_dDispJump >( &m_dPerm_dDispJump );

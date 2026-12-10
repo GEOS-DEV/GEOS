@@ -8483,9 +8483,9 @@ If you want to do a three-phase simulation, please use instead wettingIntermedia
 		<xsd:attribute name="name" type="groupName" use="required" />
 	</xsd:complexType>
 	<xsd:complexType name="ParallelPlatesPermeabilityType">
-		<!--jointRoughnessCoefficient => Joint roughness coefficient (JRC), between 1 and 20. If specified, the aperture used in the cubic law is reduced following Barton et al. (1985): e_h = E^2 / JRC^2.5 (apertures in microns), only where e_h <= E. If not specified or negative (default: -1), the correction is disabled and the aperture is used directly.-->
+		<!--jointRoughnessCoefficient => Joint roughness coefficient (JRC), between 1 and 20. If specified, the aperture E used in the cubic law is reduced following a regularized form of Barton et al. (1985): e_h = E * (1 + (JRC^2.5 / E)^p)^(-1/p) (apertures in microns), with p the regularizationFactor. e_h tends to E^2 / JRC^2.5 for small apertures and to E for large apertures, and always satisfies e_h <= E. If not specified or negative (default: -1), the correction is disabled and the aperture is used directly.-->
 		<xsd:attribute name="jointRoughnessCoefficient" type="real64" default="-1" />
-		<!--regularizationFactor => Regularization factor used to compute the JRC-based aperture reduction. Defaults to 8. This parameter is ignored if JRC is not specified.-->
+		<!--regularizationFactor => Regularization factor p (>= 1) of the JRC-based aperture reduction. Larger values give a sharper transition between e_h = E^2 / JRC^2.5 and e_h = E. Defaults to 8. This parameter is ignored if JRC is not specified.-->
 		<xsd:attribute name="regularizationFactor" type="real64" default="8" />
 		<!--transversalPermeability => Default value of the permeability normal to the surface. If not specified the permeability is updated using the cubic law. -->
 		<xsd:attribute name="transversalPermeability" type="real64" default="-1" />

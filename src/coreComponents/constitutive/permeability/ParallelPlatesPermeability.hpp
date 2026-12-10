@@ -71,7 +71,8 @@ public:
       real64 const factor = std::pow( criticalAperture / ( 1e6 * aperture ), m_regularizationFactor ); // (a_c / a_m)^{p}
       real64 const reducedAperture = aperture * std::pow( 1.0 + factor, -epsilon );
 
-      dReducedAperture_dAperture = 2.0 * aperture / criticalAperture;
+      // d(factor)/dE = -p * factor / E  =>  de_h/dE = (e_h / E) * ( 1 + factor / ( 1 + factor ) )
+      dReducedAperture_dAperture = reducedAperture / aperture * ( 1.0 + factor / ( 1.0 + factor ) );
       return reducedAperture; // hydraulic aperture [m]
     }
 

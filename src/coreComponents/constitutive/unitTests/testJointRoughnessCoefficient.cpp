@@ -74,9 +74,14 @@ TEST_F( JointRoughnessCoefficientTest, testJRC5 )
   real64 const aperture = cmw.computeApertureUsingJRC( defaultAperture, dAperture_dInput );
 
   EXPECT_LE( aperture, defaultAperture );
-  // analytical derivative: 2 e_h / E
   real64 const expectedAperture = 9.988142591097772e-05;
-  EXPECT_NEAR( dAperture_dInput, 2.0 * expectedAperture / defaultAperture, 1e-12 );
+  EXPECT_NEAR( aperture, expectedAperture, 1e-12 * expectedAperture );
+
+  // finite-difference check of the derivative
+  real64 const eps = 1e-6 * defaultAperture;
+  real64 const finiteDifference = ( cmw.computeApertureUsingJRC( defaultAperture + eps )
+                                    - cmw.computeApertureUsingJRC( defaultAperture - eps ) ) / ( 2.0 * eps );
+  EXPECT_NEAR( dAperture_dInput, finiteDifference, 1e-6 * dAperture_dInput );
 }
 
 
@@ -84,15 +89,12 @@ TEST_F( JointRoughnessCoefficientTest, testJRC10 )
 {
   ParallelPlatesPermeability::KernelWrapper const cmw = createModel( "10.0" ).createKernelWrapper();
 
-  // With JRC = 10: e_h = E^2 / JRC^2.5 (in microns) = 100^2 / 10^2.5 um = 10^-4.5 m
-  real64 const expectedAperture = 3.162277660168379e-05;
+  // With JRC = 10, the regularized aperture is close to Barton's e_h = E^2 / JRC^2.5 = 10^-4.5 m
+  real64 const expectedAperture = 3.162238133920946e-05;
   real64 dAperture_dInput = 0.0;
   real64 const aperture = cmw.computeApertureUsingJRC( defaultAperture, dAperture_dInput );
 
   EXPECT_NEAR( aperture, expectedAperture, 1e-12 * expectedAperture );
-
-  // analytical derivative: 2 e_h / E
-  EXPECT_NEAR( dAperture_dInput, 2.0 * expectedAperture / defaultAperture, 1e-12 );
 
   // finite-difference check of the derivative
   real64 const eps = 1e-6 * defaultAperture;
