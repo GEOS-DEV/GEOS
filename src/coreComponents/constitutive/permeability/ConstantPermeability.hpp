@@ -87,6 +87,10 @@ private:
 
   R1Tensor m_permeabilityComponents;
 
+  /// Derivative of the permeability w.r.t. the displacement jump (always zero), registered for fracture regions:
+  /// the conforming-fracture flux kernels read it for any fracture permeability model
+  array4d< real64 > m_dPerm_dDispJump;
+
 };
 
 }/* namespace constitutive */
