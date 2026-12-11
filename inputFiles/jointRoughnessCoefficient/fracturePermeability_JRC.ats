@@ -1,0 +1,15 @@
+from geos.ats.test_builder import TestDeck, RestartcheckParameters, generate_geos_tests
+
+restartcheck_params = {'atol': 1e-06, 'rtol': 4e-06}
+
+decks = [
+    TestDeck(
+        name="singlePhase_edfm_JRC_smoke",
+        description='An embedded fracture case with JRC-based hydraulic aperture correction',
+        partitions=((1, 1, 1), (2, 1, 1)),
+        restart_step=11,
+        check_step=15,
+        restartcheck_params=RestartcheckParameters(**restartcheck_params))
+]
+
+generate_geos_tests(decks)
