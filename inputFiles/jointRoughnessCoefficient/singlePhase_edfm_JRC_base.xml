@@ -1,24 +1,4 @@
-<?xml version="1.0" encoding="UTF-8"?>
-
-<!--
-  Reduced GEOS input: compressible single-phase water flow with one EDFM fracture.
-
-  This variant injects mass directly into the first EDFM control volume through
-  SourceFlux. It deliberately omits InternalWell/WellManager because an EDFM
-  embedded surface is generated after InternalWell perforations are mapped.
-
-  Domain: 100 x 10 x 10 m, with 10 x 1 x 1 matrix cells.
-  Fracture: z = 5 m, aperture b = 1e-4 m, k_f = b^2/12.
-  Target fracture Darcy velocity: 1 m/day.
-  Fracture flow area: b * 10 m = 1e-3 m^2.
-  Target volume rate: Q = 1.1574074074074074e-8 m^3/s.
-  SourceFlux uses mass rate and GEOS uses a negative sign for injection:
-    m_dot = -rho_ref * Q = -1.1574074074074074e-5 kg/s.
-
-  The first matrix cell remains a distinct cell block. Its permeability is set
-  back to 1e-18 m^2 here because direct fracture injection no longer requires a
-  high-permeability transfer cell.
--->
+<?xml version="1.0"?>
 
 <Problem>
   <Solvers gravityVector="{ 0.0, 0.0, 0.0 }">
@@ -49,62 +29,6 @@
       mpiCommOrder="1"
       logLevel="1"/>
   </Solvers>
-
-  <Mesh>
-    <InternalMesh
-      name="mesh"
-      elementTypes="{ C3D8 }"
-      xCoords="{ 0.0, 10.0, 100.0 }"
-      yCoords="{ 0.0, 10.0 }"
-      zCoords="{ 0.0, 10.0 }"
-      nx="{ 1, 9 }"
-      ny="{ 1 }"
-      nz="{ 1 }"
-      cellBlockNames="{ wellCell, matrixCells }">
-    </InternalMesh>
-  </Mesh>
-
-  <Geometry>
-    <!-- Horizontal fracture at z = 5 m, through the centers of all 10 cells. -->
-    <Rectangle
-      name="FracturePlane"
-      normal="{ 0.0, 0.0, 1.0 }"
-      origin="{ 50.0, 5.0, 5.0 }"
-      lengthVector="{ 1.0, 0.0, 0.0 }"
-      widthVector="{ 0.0, 1.0, 0.0 }"
-      dimensions="{ 100.0, 10.0 }"/>
-
-    <!-- Select the first EDFM control volume, centered at x = 5 m. -->
-    <Box
-      name="fractureInjectionCell"
-      xMin="{ -0.001, -0.001, -0.001 }"
-      xMax="{ 10.001, 10.001, 10.001 }"/>
-
-    <!-- Select the terminal EDFM control volume, centered at x = 95 m. -->
-    <Box
-      name="fractureOutletCell"
-      xMin="{ 89.999, -0.001, -0.001 }"
-      xMax="{ 100.001, 10.001, 10.001 }"/>
-  </Geometry>
-
-  <Events maxTime="2.592e6">
-    <!-- EDFM elements must be generated before the flow solve. -->
-    <SoloEvent
-      name="generateEmbeddedFracture"
-      target="/Solvers/surfaceGenerator"/>
-
-    <PeriodicEvent
-      name="solveFractureAndMatrixFlow"
-      maxEventDt="2.16e4"
-      target="/Solvers/singlePhaseFlow"/>
-
-    <PeriodicEvent
-      name="writeVTK"
-      timeFrequency="8.64e4"
-      targetExactTimestep="0"
-      target="/Outputs/vtkOutput"/>
-
-  </Events>
 
   <NumericalMethods>
     <FiniteVolume>
@@ -173,9 +97,9 @@
       compressibility="0.0"/>
 
     <ParallelPlatesPermeability 
-	 name="fracturePerm"
-	 jointRoughnessCoefficient="5.0"
-	 regularizationFactor="8.0"/>
+	    name="fracturePerm"
+	    jointRoughnessCoefficient="5.0"
+	    regularizationFactor="8.0"/>
   </Constitutive>
 
   <FieldSpecifications>
@@ -261,6 +185,8 @@
       plotFileRoot="singlePhaseEDFM_10x1x1"
       plotLevel="1"
       format="binary"/>
-
+      
+   <Restart
+      name="restartOutput"/>
   </Outputs>
 </Problem>
