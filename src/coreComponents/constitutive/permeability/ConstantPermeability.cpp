@@ -18,6 +18,7 @@
  */
 
 #include "ConstantPermeability.hpp"
+#include "constitutive/permeability/PermeabilityFields.hpp"
 
 namespace geos
 {
@@ -35,6 +36,10 @@ ConstantPermeability::ConstantPermeability( string const & name, Group * const p
     setInputFlag( InputFlags::REQUIRED ).
     setRestartFlags( RestartFlags::NO_WRITE ).
     setDescription( "xx, yy and zz components of a diagonal permeability tensor." );
+
+  // zero, but registered so that the conforming-fracture flux kernels, which read it for any fracture permeability,
+  // find an allocated field (they would otherwise dereference an empty view)
+  registerField< fields::permeability::dPerm_dDispJump >( &m_dPerm_dDispJump );
 }
 
 std::unique_ptr< ConstitutiveBase >
@@ -47,6 +52,9 @@ ConstantPermeability::deliverClone( string const & name,
 void ConstantPermeability::allocateConstitutiveData( Group & parent,
                                                      localIndex const numPts )
 {
+  // NOTE: enforcing 1 quadrature point
+  m_dPerm_dDispJump.resize( 0, 1, 3, 3 );
+
   PermeabilityBase::allocateConstitutiveData( parent, numPts );
 
   // TODO move into initializeState?
