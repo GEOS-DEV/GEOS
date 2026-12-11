@@ -95,8 +95,9 @@ void SoloEvent::cleanup( real64 const time_n,
                          real64 const GEOS_UNUSED_PARAM( eventProgress ),
                          DomainPartition & domain )
 {
-  // Note: if m_lastCycle is set, then the event has already executed
-  if( m_lastCycle >= 0 )
+  // Note: if m_lastCycle is set, then the event has already executed. As in PeriodicEvent, an event outside its
+  // beginTime/endTime window does not clean up its target.
+  if( m_lastCycle >= 0 || !isReadyForCleanup( time_n ) )
   {
     return;
   }

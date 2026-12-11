@@ -63,7 +63,8 @@ public:
   /**
    * @brief Cleanup at the end of the simulation. The event loop stops when the time reaches maxTime, so a solo event
    * whose target time (or cycle) is that final time is never executed by it. As PeriodicEvent does at the final time,
-   * call the cleanup of the target (which, for an output, writes it) when this event is due now and has not run yet.
+   * call the cleanup of the target (which, for an output, writes it) when this event is due now,
+   * within its beginTime/endTime window, and has not run yet.
    * @copydoc ExecutableGroup::cleanup()
    */
   virtual void cleanup( real64 const time_n,
