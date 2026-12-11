@@ -3615,6 +3615,8 @@ When set to `all` output both convergence & iteration information to a csv.-->
 		<xsd:attribute name="allowNonConvergedLinearSolverSolution" type="integer" default="1" />
 		<!--cflFactor => Factor to apply to the `CFL condition <http://en.wikipedia.org/wiki/Courant-Friedrichs-Lewy_condition>`_ when calculating the maximum allowable time step. Values should be in the interval (0,1] -->
 		<xsd:attribute name="cflFactor" type="real64" default="0.5" />
+		<!--fractureVolumeUpdate => How the fracture aperture, volume and permeability follow the displacement jump. 0: after every mechanics solve (in sequential coupling, at every outer iteration). 1: sequential coupling only, once per time step at step setup (explicitly lagged by one step). 2: as 0, but a closed (stick or slip) element ignores a positive normal jump, which is regularization slack, not opening-->
+		<xsd:attribute name="fractureVolumeUpdate" type="integer" default="0" />
 		<!--initialDt => Initial time-step value required by the solver to the event manager.-->
 		<xsd:attribute name="initialDt" type="real64" default="1e+99" />
 		<!--isThermal => Flag indicating whether the problem is thermal or not. Set isThermal="1" to enable the thermal coupling-->
@@ -3667,6 +3669,8 @@ When set to `all` output both convergence & iteration information to a csv.-->
 		<xsd:attribute name="allowNonConvergedLinearSolverSolution" type="integer" default="1" />
 		<!--cflFactor => Factor to apply to the `CFL condition <http://en.wikipedia.org/wiki/Courant-Friedrichs-Lewy_condition>`_ when calculating the maximum allowable time step. Values should be in the interval (0,1] -->
 		<xsd:attribute name="cflFactor" type="real64" default="0.5" />
+		<!--fractureVolumeUpdate => How the fracture aperture, volume and permeability follow the displacement jump. 0: after every mechanics solve (in sequential coupling, at every outer iteration). 1: sequential coupling only, once per time step at step setup (explicitly lagged by one step). 2: as 0, but a closed (stick or slip) element ignores a positive normal jump, which is regularization slack, not opening-->
+		<xsd:attribute name="fractureVolumeUpdate" type="integer" default="0" />
 		<!--initialDt => Initial time-step value required by the solver to the event manager.-->
 		<xsd:attribute name="initialDt" type="real64" default="1e+99" />
 		<!--isThermal => Flag indicating whether the problem is thermal or not. Set isThermal="1" to enable the thermal coupling-->
@@ -4401,6 +4405,8 @@ When set to `all` output both convergence & iteration information to a csv.-->
 		<xsd:attribute name="cflFactor" type="real64" default="0.5" />
 		<!--flowSolverName => Name of the flow solver used by the coupled solver-->
 		<xsd:attribute name="flowSolverName" type="groupNameRef" use="required" />
+		<!--fractureVolumeUpdate => How the fracture aperture, volume and permeability follow the displacement jump. 0: after every mechanics solve (in sequential coupling, at every outer iteration). 1: sequential coupling only, once per time step at step setup (explicitly lagged by one step). 2: as 0, but a closed (stick or slip) element ignores a positive normal jump, which is regularization slack, not opening-->
+		<xsd:attribute name="fractureVolumeUpdate" type="integer" default="0" />
 		<!--initialDt => Initial time-step value required by the solver to the event manager.-->
 		<xsd:attribute name="initialDt" type="real64" default="1e+99" />
 		<!--isThermal => Flag indicating whether the problem is thermal or not. Set isThermal="1" to enable the thermal coupling-->
@@ -4453,6 +4459,8 @@ When set to `all` output both convergence & iteration information to a csv.-->
 		<xsd:attribute name="cflFactor" type="real64" default="0.5" />
 		<!--flowSolverName => Name of the flow solver used by the coupled solver-->
 		<xsd:attribute name="flowSolverName" type="groupNameRef" use="required" />
+		<!--fractureVolumeUpdate => How the fracture aperture, volume and permeability follow the displacement jump. 0: after every mechanics solve (in sequential coupling, at every outer iteration). 1: sequential coupling only, once per time step at step setup (explicitly lagged by one step). 2: as 0, but a closed (stick or slip) element ignores a positive normal jump, which is regularization slack, not opening-->
+		<xsd:attribute name="fractureVolumeUpdate" type="integer" default="0" />
 		<!--initialDt => Initial time-step value required by the solver to the event manager.-->
 		<xsd:attribute name="initialDt" type="real64" default="1e+99" />
 		<!--isThermal => Flag indicating whether the problem is thermal or not. Set isThermal="1" to enable the thermal coupling-->
@@ -5132,6 +5140,8 @@ When set to `all` output both convergence & iteration information to a csv.-->
 		<xsd:attribute name="damageFlag" type="integer" default="0" />
 		<!--flowSolverName => Name of the flow solver used by the coupled solver-->
 		<xsd:attribute name="flowSolverName" type="groupNameRef" use="required" />
+		<!--fractureVolumeUpdate => How the fracture aperture, volume and permeability follow the displacement jump. 0: after every mechanics solve (in sequential coupling, at every outer iteration). 1: sequential coupling only, once per time step at step setup (explicitly lagged by one step). 2: as 0, but a closed (stick or slip) element ignores a positive normal jump, which is regularization slack, not opening-->
+		<xsd:attribute name="fractureVolumeUpdate" type="integer" default="0" />
 		<!--initialDt => Initial time-step value required by the solver to the event manager.-->
 		<xsd:attribute name="initialDt" type="real64" default="1e+99" />
 		<!--isThermal => Flag indicating whether the problem is thermal or not. Set isThermal="1" to enable the thermal coupling-->
@@ -5186,6 +5196,8 @@ When set to `all` output both convergence & iteration information to a csv.-->
 		<xsd:attribute name="damageFlag" type="integer" default="0" />
 		<!--flowSolverName => Name of the flow solver used by the coupled solver-->
 		<xsd:attribute name="flowSolverName" type="groupNameRef" use="required" />
+		<!--fractureVolumeUpdate => How the fracture aperture, volume and permeability follow the displacement jump. 0: after every mechanics solve (in sequential coupling, at every outer iteration). 1: sequential coupling only, once per time step at step setup (explicitly lagged by one step). 2: as 0, but a closed (stick or slip) element ignores a positive normal jump, which is regularization slack, not opening-->
+		<xsd:attribute name="fractureVolumeUpdate" type="integer" default="0" />
 		<!--initialDt => Initial time-step value required by the solver to the event manager.-->
 		<xsd:attribute name="initialDt" type="real64" default="1e+99" />
 		<!--isThermal => Flag indicating whether the problem is thermal or not. Set isThermal="1" to enable the thermal coupling-->
@@ -5593,6 +5605,8 @@ When set to `all` output both convergence & iteration information to a csv.-->
 		<xsd:attribute name="cflFactor" type="real64" default="0.5" />
 		<!--damageFlag => The flag to indicate whether a damage solid model is used-->
 		<xsd:attribute name="damageFlag" type="integer" default="0" />
+		<!--fractureVolumeUpdate => How the fracture aperture, volume and permeability follow the displacement jump. 0: after every mechanics solve (in sequential coupling, at every outer iteration). 1: sequential coupling only, once per time step at step setup (explicitly lagged by one step). 2: as 0, but a closed (stick or slip) element ignores a positive normal jump, which is regularization slack, not opening-->
+		<xsd:attribute name="fractureVolumeUpdate" type="integer" default="0" />
 		<!--initialDt => Initial time-step value required by the solver to the event manager.-->
 		<xsd:attribute name="initialDt" type="real64" default="1e+99" />
 		<!--isThermal => Flag indicating whether the problem is thermal or not. Set isThermal="1" to enable the thermal coupling-->
@@ -5647,6 +5661,8 @@ When set to `all` output both convergence & iteration information to a csv.-->
 		<xsd:attribute name="cflFactor" type="real64" default="0.5" />
 		<!--damageFlag => The flag to indicate whether a damage solid model is used-->
 		<xsd:attribute name="damageFlag" type="integer" default="0" />
+		<!--fractureVolumeUpdate => How the fracture aperture, volume and permeability follow the displacement jump. 0: after every mechanics solve (in sequential coupling, at every outer iteration). 1: sequential coupling only, once per time step at step setup (explicitly lagged by one step). 2: as 0, but a closed (stick or slip) element ignores a positive normal jump, which is regularization slack, not opening-->
+		<xsd:attribute name="fractureVolumeUpdate" type="integer" default="0" />
 		<!--initialDt => Initial time-step value required by the solver to the event manager.-->
 		<xsd:attribute name="initialDt" type="real64" default="1e+99" />
 		<!--isThermal => Flag indicating whether the problem is thermal or not. Set isThermal="1" to enable the thermal coupling-->

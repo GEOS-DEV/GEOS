@@ -58,7 +58,16 @@ public:
   PoromechanicsConformingFractures( const string & name,
                                     dataRepository::Group * const parent )
     : Base( name, parent )
-  {}
+  {
+    this->registerWrapper( viewKeyStruct::fractureVolumeUpdateString(), &m_fractureVolumeUpdate ).
+      setApplyDefaultValue( 0 ).
+      setInputFlag( dataRepository::InputFlags::OPTIONAL ).
+      setDescription( "How the fracture aperture, volume and permeability follow the displacement jump. "
+                      "0: after every mechanics solve (in sequential coupling, at every outer iteration). "
+                      "1: sequential coupling only, once per time step at step setup (explicitly lagged by one step). "
+                      "2: as 0, but a closed (stick or slip) element ignores a positive normal jump, "
+                      "which is regularization slack, not opening" );
+  }
 
   virtual void setupCoupling( DomainPartition const & domain,
                               DofManager & dofManager ) const override
@@ -1004,7 +1013,8 @@ protected:
 
     /// After the solid mechanics solver
     if( solverType == static_cast< integer >( Base::SolverType::SolidMechanics )
-        && !this->m_performStressInitialization ) // do not update during poromechanics initialization
+        && !this->m_performStressInitialization // do not update during poromechanics initialization
+        && m_fractureVolumeUpdate != 1 )        // lagged: the update happens once, in implicitStepSetup
     {
       // remove the contribution of the hydraulic aperture from the stencil weights
       this->flowSolver()->prepareStencilWeights( domain );
@@ -1052,6 +1062,8 @@ protected:
   void updateHydraulicApertureAndFracturePermeability( DomainPartition & domain )
   {
     using namespace constitutive;
+
+    bool const closedIgnoresPositiveJump = ( m_fractureVolumeUpdate == 2 );
 
     this->forDiscretizationOnMeshTargets( domain.getMeshBodies(), [&] ( string const &,
                                                                         MeshLevel & mesh,
@@ -1105,7 +1117,8 @@ protected:
                                                 hydraulicAperture,
                                                 dHydraulicAperture_dNormalJump,
                                                 fractureTraction,
-                                                fractureState );
+                                                fractureState,
+                                                closedIgnoresPositiveJump );
 
           } );
         } );
@@ -1314,7 +1327,12 @@ protected:
   }
 
   struct viewKeyStruct : public Base::viewKeyStruct
-  {};
+  {
+    static constexpr char const * fractureVolumeUpdateString() { return "fractureVolumeUpdate"; }
+  };
+
+  /// Fracture volume update option, see the description of fractureVolumeUpdate
+  integer m_fractureVolumeUpdate = 0;
 
   static const localIndex m_maxFaceNodes = 11; // Maximum number of nodes on a contact face
 
