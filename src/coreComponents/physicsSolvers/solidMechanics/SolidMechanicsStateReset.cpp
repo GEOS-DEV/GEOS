@@ -147,6 +147,12 @@ bool SolidMechanicsStateReset::execute( real64 const time_n,
     } );
   } );
 
+  // Let the solver refresh the fields it derives from the displacement (e.g. the fracture aperture)
+  if( m_resetDisplacements )
+  {
+    m_solidSolver->updateStateAfterReset( domain );
+  }
+
   return false;
 }
 

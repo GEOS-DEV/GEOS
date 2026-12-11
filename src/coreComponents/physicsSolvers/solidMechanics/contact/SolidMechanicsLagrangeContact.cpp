@@ -237,6 +237,13 @@ void SolidMechanicsLagrangeContact::implicitStepSetup( real64 const & time_n,
   SolidMechanicsLagrangianFEM::implicitStepSetup( time_n, dt, domain );
 }
 
+void SolidMechanicsLagrangeContact::updateStateAfterReset( DomainPartition & domain )
+{
+  // Recompute dispJump, slip and elementAperture from the zeroed displacement,
+  // so that the aperture left by the initialization solve does not survive the reset
+  computeFaceDisplacementJump( domain );
+}
+
 void SolidMechanicsLagrangeContact::implicitStepComplete( real64 const & time_n,
                                                           real64 const & dt,
                                                           DomainPartition & domain )
