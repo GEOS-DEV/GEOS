@@ -74,6 +74,8 @@ SoloEvent
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 This type of event will execute once the event loop reaches a certain cycle (targetCycle) or time (targetTime).  Similar to the PeriodicEvent type, this event will modify its timestep requests so that a cycle occurs at the exact time requested (this can be turned off by specifying targetExactTimestep="0").  The forecast calculations follow a similar approach to the PeriodicEvent type.
 
+The event loop stops when it reaches ``maxTime``, so it never executes a SoloEvent whose ``targetTime`` is ``maxTime``, or whose ``targetCycle`` is the final cycle.  Such an event calls the ``cleanup`` method of its target after the loop instead, as a PeriodicEvent does, which for an output writes it at the final time.  This only happens if the final time lies within the event's ``beginTime``/``endTime`` window.
+
 .. include:: /docs/sphinx/datastructure/SoloEvent.rst
     :start-line: 3
 
