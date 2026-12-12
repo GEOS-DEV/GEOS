@@ -158,6 +158,8 @@ void HydrofractureSolver< POROMECHANICS_SOLVER >::registerDataOnMesh( dataReposi
     {
       subRegion.registerField< fields::flow::fractureCreationTime >( viewKeyStruct::fractureCreationTimeString() ).
         setApplyDefaultValue( 0.0 );
+      subRegion.registerField< fields::flow::deferredCarterLeakoff >( this->getName() ).
+        setApplyDefaultValue( 0.0 );
     } );
   } );
 
@@ -176,6 +178,18 @@ void HydrofractureSolver< POROMECHANICS_SOLVER >::implicitStepSetup( real64 cons
 {
   Base::implicitStepSetup( time_n, dt, domain );
   updateHydraulicApertureAndFracturePermeability( domain );
+
+  if( m_leakoffCoefficient > 0 )
+  {
+    // Carter leak-off acts only on the elements open at the start of the step (see assembleFluidLeakSource)
+    MeshLevel & mesh = domain.getMeshBody( 0 ).getBaseDiscretization();
+    mesh.getElemManager().forElementSubRegions< FaceElementSubRegion >( [&]( FaceElementSubRegion & subRegion )
+    {
+      arrayView1d< integer const > const fractureState = subRegion.getField< fields::contact::fractureState >();
+      arrayView1d< integer > const oldFractureState = subRegion.getField< fields::contact::oldFractureState >();
+      oldFractureState.setValues< parallelDevicePolicy<> >( fractureState );
+    } );
+  }
 
 #ifdef GEOS_USE_SEPARATION_COEFFICIENT
   MeshLevel & mesh = domain.getMeshBody( 0 ).getBaseDiscretization();
@@ -776,6 +790,11 @@ assembleFluidLeakSource( real64 const time,
       arrayView1d< integer const > const elemGhostRank = subRegion.ghostRank();
 
       arrayView1d< real64 const > const fractureCreationTime = subRegion.getField< fields::flow::fractureCreationTime >();
+      arrayView1d< integer const > const oldFractureState = subRegion.getField< fields::contact::oldFractureState >();
+      arrayView1d< real64 const > const mass_n = subRegion.getField< fields::flow::mass_n >();
+      arrayView1d< real64 const > const deferredLeakoff = subRegion.getField< fields::flow::deferredCarterLeakoff >();
+      real64 const residualAperture =
+        dynamicCast< SurfaceElementRegion const & >( subRegion.getParent().getParent() ).getDefaultAperture();
 
       constexpr integer numDof = 1;
       constexpr integer numEqn = 1;
@@ -784,22 +803,37 @@ assembleFluidLeakSource( real64 const time,
       forAll< serialPolicy >( regionSize,
                               [&] ( localIndex const kfe )
       {
-        if( elemGhostRank[kfe] >= 0 || LvArray::math::abs( time - fractureCreationTime[kfe] ) < 1e-12 )
+        // Carter leak-off applies within the open fracture only: no leak-off from elements closed (in contact)
+        // at the start of the step. t0 stays the creation time when an element reopens.
+        if( elemGhostRank[kfe] >= 0 || oldFractureState[kfe] != fields::contact::FractureState::Open )
           return;
         const globalIndex localRow = presDofNumber[kfe] - rankOffset;
         for( integer idof = 0; idof < numDof; ++idof )
           dofIndices[idof] = presDofNumber[kfe] + idof;
-        localJacobian[0][0] =
-          m_leakoffCoefficient * area[kfe] * dDens[kfe][0][DerivOffset::dP] /
-          LvArray::math::sqrt( time + dt / 2.0 - fractureCreationTime[kfe] );
+        // Leak-off over the step before the cap, as a volume per unit area: the exact integral of
+        // leakoffCoefficient / sqrt( t - t0 ) from time to time + dt, plus the leak-off deferred from earlier steps.
+        // Summed over steps it gives 2 * leakoffCoefficient * sqrt( t - t0 ) for any step sizes, and it is finite in
+        // the step in which the element is created.
+        real64 const exposureTime = LvArray::math::max( time - fractureCreationTime[kfe], 0.0 );
+        real64 const uncappedLeakoffPerArea =
+          2.0 * m_leakoffCoefficient * ( LvArray::math::sqrt( exposureTime + dt ) - LvArray::math::sqrt( exposureTime ) )
+          + deferredLeakoff[kfe];
+        real64 const uncappedLeakoffMass = area[kfe] * dens[kfe][0] * uncappedLeakoffPerArea;
+        // Cap the leak-off at the fluid held above the residual aperture at the start of the step: the aperture
+        // cannot drop below the residual one, so a larger leak has no solution and Newton diverges. The Carter
+        // leak-off above the cap is deferred to later steps (updateDeferredCarterLeakoff).
+        real64 const maxLeakableMass = LvArray::math::max( mass_n[kfe] - dens[kfe][0] * area[kfe] * residualAperture, 0.0 );
+        if( uncappedLeakoffMass > maxLeakableMass )
+        {
+          localRhs[localRow] += maxLeakableMass;
+          return;
+        }
+        localJacobian[0][0] = area[kfe] * dDens[kfe][0][DerivOffset::dP] * uncappedLeakoffPerArea;
         localMatrix.template addToRow< serialAtomic >( localRow,
                                                        dofIndices,
                                                        localJacobian[0],
                                                        numDof );
-        // mid-point rule in time
-        localRhs[localRow] +=
-          m_leakoffCoefficient * area[kfe] * dens[kfe][0] /
-          LvArray::math::sqrt( time + dt / 2.0 - fractureCreationTime[kfe] );
+        localRhs[localRow] += uncappedLeakoffMass;
       } );
     } );
   } );
@@ -1022,10 +1056,60 @@ void HydrofractureSolver< POROMECHANICS_SOLVER >::updateState( DomainPartition &
 }
 
 template< typename POROMECHANICS_SOLVER >
+void HydrofractureSolver< POROMECHANICS_SOLVER >::updateDeferredCarterLeakoff( real64 const time_n,
+                                                                               real64 const dt,
+                                                                               DomainPartition & domain )
+{
+  GEOS_MARK_FUNCTION;
+
+  forDiscretizationOnMeshTargets( domain.getMeshBodies(), [&] ( string const &,
+                                                                MeshLevel & mesh,
+                                                                string_array const & regionNames )
+  {
+    mesh.getElemManager().forElementSubRegions< FaceElementSubRegion >( regionNames,
+                                                                        [&]( localIndex const,
+                                                                             FaceElementSubRegion & subRegion )
+    {
+      string const & fluidName = subRegion.getReference< string >( FlowSolverBase::viewKeyStruct::fluidNamesString() );
+      SingleFluidBase const & fluid = this->template getConstitutiveModel< SingleFluidBase >( subRegion, fluidName );
+      arrayView2d< real64 const, constitutive::singlefluid::USD_FLUID > const dens = fluid.density();
+
+      arrayView1d< real64 const > const area = subRegion.getElementArea();
+      arrayView1d< integer const > const elemGhostRank = subRegion.ghostRank();
+      arrayView1d< real64 const > const fractureCreationTime = subRegion.getField< fields::flow::fractureCreationTime >();
+      arrayView1d< integer const > const oldFractureState = subRegion.getField< fields::contact::oldFractureState >();
+      arrayView1d< real64 const > const mass_n = subRegion.getField< fields::flow::mass_n >();
+      arrayView1d< real64 > const deferredLeakoff = subRegion.getField< fields::flow::deferredCarterLeakoff >();
+      real64 const residualAperture =
+        dynamicCast< SurfaceElementRegion const & >( subRegion.getParent().getParent() ).getDefaultAperture();
+
+      // Repeat the leak-off of assembleFluidLeakSource to compute deferredLeakoff for the next step.
+      forAll< serialPolicy >( subRegion.size(), [&] ( localIndex const kfe )
+      {
+        if( elemGhostRank[kfe] >= 0 || oldFractureState[kfe] != fields::contact::FractureState::Open )
+          return;
+        real64 const exposureTime = LvArray::math::max( time_n - fractureCreationTime[kfe], 0.0 );
+        real64 const uncappedLeakoffPerArea =
+          2.0 * m_leakoffCoefficient * ( LvArray::math::sqrt( exposureTime + dt ) - LvArray::math::sqrt( exposureTime ) )
+          + deferredLeakoff[kfe];
+        real64 const areaDensity = area[kfe] * dens[kfe][0];
+        real64 const maxLeakableMass = LvArray::math::max( mass_n[kfe] - areaDensity * residualAperture, 0.0 );
+        real64 const leakedPerArea = LvArray::math::min( uncappedLeakoffPerArea, maxLeakableMass / areaDensity );
+        deferredLeakoff[kfe] = uncappedLeakoffPerArea - leakedPerArea;
+      } );
+    } );
+  } );
+}
+
+template< typename POROMECHANICS_SOLVER >
 void HydrofractureSolver< POROMECHANICS_SOLVER >::implicitStepComplete( real64 const & time_n,
                                                                         real64 const & dt,
                                                                         DomainPartition & domain )
 {
+  // mass_n is still the fluid mass at time_n, needed for the deferredCarterLeakoff update.
+  if( m_leakoffCoefficient > 0 )
+    updateDeferredCarterLeakoff( time_n, dt, domain );
+
   Base::implicitStepComplete( time_n, dt, domain );
 
   if( m_isLaggingFractureStencilWeightsUpdate )
