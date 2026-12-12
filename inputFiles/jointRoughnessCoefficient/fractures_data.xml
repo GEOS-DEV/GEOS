@@ -1,0 +1,262 @@
+<Problem>
+    <Geometry>
+        <Rectangle
+            name="FracturePlane1"
+            normal="{ -0.707107, -0.707107, 0.000000 }"
+            origin="{ 10.714286, 10.714286, 0.500000 }"
+            lengthVector="{ 0.707107, -0.707107, 0.000000 }"
+            widthVector="{ 0.000000, 0.000000, 1.000000 }"
+            dimensions="{ 25.000000, 1.000000 }"/>
+
+        <Rectangle
+            name="FracturePlane2"
+            normal="{ -0.978148, 0.207912, 0.000000 }"
+            origin="{ 7.142857, 21.428571, 0.500000 }"
+            lengthVector="{ -0.207912, -0.978148, 0.000000 }"
+            widthVector="{ 0.000000, 0.000000, 1.000000 }"
+            dimensions="{ 27.000000, 1.000000 }"/>
+
+        <Rectangle
+            name="FracturePlane3"
+            normal="{ -0.992546, 0.121869, 0.000000 }"
+            origin="{ 25.000000, 17.857143, 0.500000 }"
+            lengthVector="{ -0.121869, -0.992546, 0.000000 }"
+            widthVector="{ 0.000000, 0.000000, 1.000000 }"
+            dimensions="{ 27.000000, 1.000000 }"/>
+
+        <Rectangle
+            name="FracturePlane4"
+            normal="{ -0.866025, -0.500000, 0.000000 }"
+            origin="{ 10.000000, 59.285714, 0.500000 }"
+            lengthVector="{ 0.500000, -0.866025, 0.000000 }"
+            widthVector="{ 0.000000, 0.000000, 1.000000 }"
+            dimensions="{ 17.000000, 1.000000 }"/>
+
+        <Rectangle
+            name="FracturePlane5"
+            normal="{ -0.819152, 0.573576, 0.000000 }"
+            origin="{ 13.571429, 63.571429, 0.500000 }"
+            lengthVector="{ -0.573576, -0.819152, 0.000000 }"
+            widthVector="{ 0.000000, 0.000000, 1.000000 }"
+            dimensions="{ 25.000000, 1.000000 }"/>
+
+        <Rectangle
+            name="FracturePlane6"
+            normal="{ -0.939693, -0.342020, 0.000000 }"
+            origin="{ 12.857143, 82.142857, 0.500000 }"
+            lengthVector="{ 0.342020, -0.939693, 0.000000 }"
+            widthVector="{ 0.000000, 0.000000, 1.000000 }"
+            dimensions="{ 37.000000, 1.000000 }"/>
+
+        <Rectangle
+            name="FracturePlane7"
+            normal="{ -0.965926, 0.258819, 0.000000 }"
+            origin="{ 28.571429, 55.714286, 0.500000 }"
+            lengthVector="{ -0.258819, -0.965926, 0.000000 }"
+            widthVector="{ 0.000000, 0.000000, 1.000000 }"
+            dimensions="{ 25.000000, 1.000000 }"/>
+
+        <Rectangle
+            name="FracturePlane8"
+            normal="{ -0.766044, -0.642788, 0.000000 }"
+            origin="{ 21.428571, 55.714286, 0.500000 }"
+            lengthVector="{ 0.642788, -0.766044, 0.000000 }"
+            widthVector="{ 0.000000, 0.000000, 1.000000 }"
+            dimensions="{ 26.000000, 1.000000 }"/>
+
+        <Rectangle
+            name="FracturePlane9"
+            normal="{ -0.573576, -0.819152, 0.000000 }"
+            origin="{ 32.142857, 21.428571, 0.500000 }"
+            lengthVector="{ 0.819152, -0.573576, 0.000000 }"
+            widthVector="{ 0.000000, 0.000000, 1.000000 }"
+            dimensions="{ 30.000000, 1.000000 }"/>
+
+        <Rectangle
+            name="FracturePlane10"
+            normal="{ -0.996195, -0.087156, 0.000000 }"
+            origin="{ 35.714286, 29.285714, 0.500000 }"
+            lengthVector="{ 0.087156, -0.996195, 0.000000 }"
+            widthVector="{ 0.000000, 0.000000, 1.000000 }"
+            dimensions="{ 30.000000, 1.000000 }"/>
+
+        <Rectangle
+            name="FracturePlane11"
+            normal="{ -0.422618, 0.906308, 0.000000 }"
+            origin="{ 47.857143, 15.714286, 0.500000 }"
+            lengthVector="{ -0.906308, -0.422618, 0.000000 }"
+            widthVector="{ 0.000000, 0.000000, 1.000000 }"
+            dimensions="{ 38.000000, 1.000000 }"/>
+
+        <Rectangle
+            name="FracturePlane12"
+            normal="{ -0.866025, -0.500000, 0.000000 }"
+            origin="{ 50.000000, 23.571429, 0.500000 }"
+            lengthVector="{ 0.500000, -0.866025, 0.000000 }"
+            widthVector="{ 0.000000, 0.000000, 1.000000 }"
+            dimensions="{ 46.000000, 1.000000 }"/>
+
+        <Rectangle
+            name="FracturePlane13"
+            normal="{ -0.422618, 0.906308, 0.000000 }"
+            origin="{ 35.714286, 87.142857, 0.500000 }"
+            lengthVector="{ -0.906308, -0.422618, 0.000000 }"
+            widthVector="{ 0.000000, 0.000000, 1.000000 }"
+            dimensions="{ 55.000000, 1.000000 }"/>
+
+        <Rectangle
+            name="FracturePlane14"
+            normal="{ -0.500000, -0.866025, 0.000000 }"
+            origin="{ 39.285714, 82.142857, 0.500000 }"
+            lengthVector="{ 0.866025, -0.500000, 0.000000 }"
+            widthVector="{ 0.000000, 0.000000, 1.000000 }"
+            dimensions="{ 19.000000, 1.000000 }"/>
+
+        <Rectangle
+            name="FracturePlane15"
+            normal="{ -0.996195, 0.087156, 0.000000 }"
+            origin="{ 44.285714, 46.428571, 0.500000 }"
+            lengthVector="{ -0.087156, -0.996195, 0.000000 }"
+            widthVector="{ 0.000000, 0.000000, 1.000000 }"
+            dimensions="{ 27.000000, 1.000000 }"/>
+
+        <Rectangle
+            name="FracturePlane16"
+            normal="{ -0.642788, 0.766044, 0.000000 }"
+            origin="{ 51.428571, 78.571429, 0.500000 }"
+            lengthVector="{ -0.766044, -0.642788, 0.000000 }"
+            widthVector="{ 0.000000, 0.000000, 1.000000 }"
+            dimensions="{ 33.000000, 1.000000 }"/>
+
+        <Rectangle
+            name="FracturePlane17"
+            normal="{ -0.906308, -0.422618, 0.000000 }"
+            origin="{ 52.142857, 62.857143, 0.500000 }"
+            lengthVector="{ 0.422618, -0.906308, 0.000000 }"
+            widthVector="{ 0.000000, 0.000000, 1.000000 }"
+            dimensions="{ 20.000000, 1.000000 }"/>
+
+        <Rectangle
+            name="FracturePlane18"
+            normal="{ -0.642788, 0.766044, 0.000000 }"
+            origin="{ 50.714286, 65.714286, 0.500000 }"
+            lengthVector="{ -0.766044, -0.642788, 0.000000 }"
+            widthVector="{ 0.000000, 0.000000, 1.000000 }"
+            dimensions="{ 11.000000, 1.000000 }"/>
+
+        <Rectangle
+            name="FracturePlane19"
+            normal="{ -0.573576, -0.819152, 0.000000 }"
+            origin="{ 65.714286, 31.428571, 0.500000 }"
+            lengthVector="{ 0.819152, -0.573576, 0.000000 }"
+            widthVector="{ 0.000000, 0.000000, 1.000000 }"
+            dimensions="{ 25.000000, 1.000000 }"/>
+
+        <Rectangle
+            name="FracturePlane20"
+            normal="{ -0.984808, -0.173648, 0.000000 }"
+            origin="{ 58.571429, 66.428571, 0.500000 }"
+            lengthVector="{ 0.173648, -0.984808, 0.000000 }"
+            widthVector="{ 0.000000, 0.000000, 1.000000 }"
+            dimensions="{ 48.000000, 1.000000 }"/>
+
+        <Rectangle
+            name="FracturePlane21"
+            normal="{ -0.992546, -0.121869, 0.000000 }"
+            origin="{ 65.714286, 59.285714, 0.500000 }"
+            lengthVector="{ 0.121869, -0.992546, 0.000000 }"
+            widthVector="{ 0.000000, 0.000000, 1.000000 }"
+            dimensions="{ 46.000000, 1.000000 }"/>
+
+        <Rectangle
+            name="FracturePlane22"
+            normal="{ -0.642788, 0.766044, 0.000000 }"
+            origin="{ 65.000000, 52.857143, 0.500000 }"
+            lengthVector="{ -0.766044, -0.642788, 0.000000 }"
+            widthVector="{ 0.000000, 0.000000, 1.000000 }"
+            dimensions="{ 25.000000, 1.000000 }"/>
+
+        <Rectangle
+            name="FracturePlane23"
+            normal="{ -0.707107, -0.707107, 0.000000 }"
+            origin="{ 71.428571, 14.285714, 0.500000 }"
+            lengthVector="{ 0.707107, -0.707107, 0.000000 }"
+            widthVector="{ 0.000000, 0.000000, 1.000000 }"
+            dimensions="{ 16.000000, 1.000000 }"/>
+
+        <Rectangle
+            name="FracturePlane24"
+            normal="{ -0.707107, 0.707107, 0.000000 }"
+            origin="{ 73.571429, 15.000000, 0.500000 }"
+            lengthVector="{ -0.707107, -0.707107, 0.000000 }"
+            widthVector="{ 0.000000, 0.000000, 1.000000 }"
+            dimensions="{ 22.000000, 1.000000 }"/>
+
+        <Rectangle
+            name="FracturePlane25"
+            normal="{ -0.939693, -0.342020, 0.000000 }"
+            origin="{ 79.285714, 20.714286, 0.500000 }"
+            lengthVector="{ 0.342020, -0.939693, 0.000000 }"
+            widthVector="{ 0.000000, 0.000000, 1.000000 }"
+            dimensions="{ 18.000000, 1.000000 }"/>
+
+        <Rectangle
+            name="FracturePlane26"
+            normal="{ -0.258819, -0.965926, 0.000000 }"
+            origin="{ 83.571429, 23.571429, 0.500000 }"
+            lengthVector="{ 0.965926, -0.258819, 0.000000 }"
+            widthVector="{ 0.000000, 0.000000, 1.000000 }"
+            dimensions="{ 15.000000, 1.000000 }"/>
+
+        <Rectangle
+            name="FracturePlane27"
+            normal="{ -0.996195, 0.087156, 0.000000 }"
+            origin="{ 87.857143, 27.857143, 0.500000 }"
+            lengthVector="{ -0.087156, -0.996195, 0.000000 }"
+            widthVector="{ 0.000000, 0.000000, 1.000000 }"
+            dimensions="{ 27.000000, 1.000000 }"/>
+
+        <Rectangle
+            name="FracturePlane28"
+            normal="{ -0.573576, -0.819152, 0.000000 }"
+            origin="{ 85.000000, 35.714286, 0.500000 }"
+            lengthVector="{ 0.819152, -0.573576, 0.000000 }"
+            widthVector="{ 0.000000, 0.000000, 1.000000 }"
+            dimensions="{ 22.000000, 1.000000 }"/>
+
+        <Rectangle
+            name="FracturePlane29"
+            normal="{ -0.766044, 0.642788, 0.000000 }"
+            origin="{ 80.714286, 42.857143, 0.500000 }"
+            lengthVector="{ -0.642788, -0.766044, 0.000000 }"
+            widthVector="{ 0.000000, 0.000000, 1.000000 }"
+            dimensions="{ 25.000000, 1.000000 }"/>
+
+        <Rectangle
+            name="FracturePlane30"
+            normal="{ -0.984808, 0.173648, 0.000000 }"
+            origin="{ 85.000000, 54.285714, 0.500000 }"
+            lengthVector="{ -0.173648, -0.984808, 0.000000 }"
+            widthVector="{ 0.000000, 0.000000, 1.000000 }"
+            dimensions="{ 25.000000, 1.000000 }"/>
+    </Geometry>
+
+    <Solvers>
+        <EmbeddedSurfaceGenerator
+            name="SurfaceGenerator"
+            logLevel="1"
+            discretization="FE1"
+            targetRegions="{ region, fracture }"
+            targetObjects="{ FracturePlane1, FracturePlane2 }"
+            fractureRegion="fracture"
+            mpiCommOrder="1"/>
+
+    </Solvers>
+
+</Problem>
+
+<!--
+
+
+            targetObjects="{ FracturePlane1, FracturePlane2, FracturePlane3, FracturePlane4, FracturePlane5, FracturePlane6, FracturePlane7, FracturePlane8, FracturePlane9, FracturePlane10, FracturePlane11, FracturePlane12, FracturePlane13, FracturePlane14, FracturePlane15, FracturePlane16, FracturePlane17, FracturePlane18, FracturePlane19, FracturePlane20, FracturePlane21, FracturePlane22, FracturePlane23, FracturePlane24, FracturePlane25, FracturePlane26, FracturePlane27, FracturePlane28, FracturePlane29, FracturePlane30 }"
+-->

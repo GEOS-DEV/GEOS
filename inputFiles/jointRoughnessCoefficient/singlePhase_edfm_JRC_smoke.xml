@@ -1,0 +1,62 @@
+<?xml version="1.0"?>
+
+<Problem>
+  <Included>
+    <File name="./singlePhase_edfm_JRC_base.xml" />
+  </Included>
+  
+  <Mesh>
+    <InternalMesh
+      name="mesh"
+      elementTypes="{ C3D8 }"
+      xCoords="{ 0.0, 10.0, 100.0 }"
+      yCoords="{ 0.0, 10.0 }"
+      zCoords="{ 0.0, 10.0 }"
+      nx="{ 1, 9 }"
+      ny="{ 1 }"
+      nz="{ 1 }"
+      cellBlockNames="{ wellCell, matrixCells }">
+    </InternalMesh>
+  </Mesh>
+
+  <Geometry>
+    <!-- Horizontal fracture at z = 5 m, through the centers of all 10 cells. -->
+    <Rectangle
+      name="FracturePlane"
+      normal="{ 0.0, 0.0, 1.0 }"
+      origin="{ 50.0, 5.0, 5.0 }"
+      lengthVector="{ 1.0, 0.0, 0.0 }"
+      widthVector="{ 0.0, 1.0, 0.0 }"
+      dimensions="{ 100.0, 10.0 }"/>
+
+    <!-- Select the first EDFM control volume, centered at x = 5 m. -->
+    <Box
+      name="fractureInjectionCell"
+      xMin="{ -0.001, -0.001, -0.001 }"
+      xMax="{ 10.001, 10.001, 10.001 }"/>
+
+    <!-- Select the terminal EDFM control volume, centered at x = 95 m. -->
+    <Box
+      name="fractureOutletCell"
+      xMin="{ 89.999, -0.001, -0.001 }"
+      xMax="{ 100.001, 10.001, 10.001 }"/>
+  </Geometry>
+
+  <Events maxTime="1.8e5">
+    <!-- EDFM elements must be generated before the flow solve. -->
+    <SoloEvent
+      name="generateEmbeddedFracture"
+      target="/Solvers/surfaceGenerator"/>
+
+    <PeriodicEvent
+      name="solveFractureAndMatrixFlow"
+      maxEventDt="2.16e4"
+      target="/Solvers/singlePhaseFlow"/>
+      
+    <PeriodicEvent
+      name="restarts"
+      timeFrequency="8.64e4"
+      targetExactTimestep="0"
+      target="/Outputs/restartOutput"/>
+  </Events> 
+</Problem>
