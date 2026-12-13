@@ -134,9 +134,10 @@ WellControls::WellControls( string const & name, Group * const parent )
   registerWrapper( viewKeyStruct::enableCrossflowString(), &m_isCrossflowEnabled ).
     setDefaultValue( 1 ).
     setInputFlag( InputFlags::OPTIONAL ).
-    setDescription( "Flag to enable crossflow. Currently only supported for injectors: \n"
+    setDescription( "Flag to enable crossflow: \n"
                     " - If the flag is set to 1, both reservoir-to-well flow and well-to-reservoir flow are allowed at the perforations. \n"
-                    " - If the flag is set to 0, we only allow well-to-reservoir flow at the perforations." );
+                    " - If the flag is set to 0, an injector only allows well-to-reservoir flow and a producer only allows "
+                    "reservoir-to-well flow at the perforations." );
 
   registerWrapper( viewKeyStruct::initialPressureCoefficientString(), &m_initialPressureCoefficient ).
     setDefaultValue( 0.1 ).
