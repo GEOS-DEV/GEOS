@@ -70,7 +70,7 @@ WellControls::WellControls( string const & name, Group * const parent )
   m_wellOpen( false ),
   m_statusTable( nullptr ),
   m_regionAveragePressure( -1 ),
-  m_estimateSolution( 0 ),
+  m_estimateSolution( 1 ),
   m_enableIsoThermalEstimator( 0 ),
   m_thermalEffectsEnabled( false ),
   m_maxAbsolutePresChange( -1.0 ), // disabled by default
@@ -146,9 +146,10 @@ WellControls::WellControls( string const & name, Group * const parent )
                     " - Producer pressure at reference depth initialized as: (1-initialPressureCoefficient)*reservoirPressureAtClosestPerforation + density*g*( zRef - zPerf ) " );
 
   this->registerWrapper( viewKeyStruct::estimateWellSolutionString(), &m_estimateSolution ).
-    setApplyDefaultValue( 0 ).
+    setApplyDefaultValue( 1 ).
     setInputFlag( InputFlags::OPTIONAL ).
-    setDescription( "Flag to esitmate well solution prior to coupled reservoir and well solve." );
+    setDescription( "Number of coupled iterations, from the start of each time step, in which the well solution is "
+                    "estimated before the coupled reservoir and well solve. Set to 0 to turn the estimator off." );
 
   this->registerWrapper( viewKeyStruct::enableIsoThermalEstimatorString(), &m_enableIsoThermalEstimator ).
     setApplyDefaultValue( 0 ).
