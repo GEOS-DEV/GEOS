@@ -1198,12 +1198,12 @@ void WellControls::solveConstraint( WellConstraintBase *constraint,
       setControl( wellControl );
 
       bool const estimateConverged = m_wellNewtonSolver.solveNonlinearSystem( *this, time_n,
-                                                                               dt,
-                                                                               cycleNumber,
-                                                                               domain,
-                                                                               mesh,
-                                                                               elemManager,
-                                                                               subRegion );
+                                                                              dt,
+                                                                              cycleNumber,
+                                                                              domain,
+                                                                              mesh,
+                                                                              elemManager,
+                                                                              subRegion );
       // The coupled solve starts from this estimate whether or not it converged, so report a failure.
       GEOS_LOG_RANK_0_IF( !estimateConverged,
                           GEOS_FMT( " Well {}: the well estimate under {} did not converge, residual {:.2e} after {} Newton iterations",
