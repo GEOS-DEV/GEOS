@@ -1106,7 +1106,12 @@ bool WellControls::evaluateConstraints( real64 const & time_n,
     GEOS_LOG_RANK_IF ( getLogLevel() > 4 && subRegion.isLocallyOwned(),
                        " Well " << subRegion.getName() << " Constraint " << constraint->getName() << " active " << constraint->isConstraintActive() <<
                        " value " << constraint->getConstraintValue( time_n ) );
-    if( constraint->isConstraintActive() && constraint->checkViolation( *limitingConstraint, time_n ))
+    // The estimate keeps the reservoir fixed, so under a BHP constraint it overestimates the rate: the reservoir
+    // pressure does not respond to the injection or the production. A switch from BHP to a rate constraint is
+    // therefore left to the coupled solve, which sees that response (evaluateConstraints( time_n, subRegion )).
+    bool const switchFromBHPToRate = limitingConstraint->getControl() == ConstraintTypeId::BHP &&
+                                     constraint->getControl() != ConstraintTypeId::BHP;
+    if( !switchFromBHPToRate && constraint->isConstraintActive() && constraint->checkViolation( *limitingConstraint, time_n ))
     {
       limitingConstraint=constraint;
       setCurrentConstraint( limitingConstraint );
