@@ -1,0 +1,115 @@
+{
+  "total": 18,
+  "passed": 3,
+  "failed": 15,
+  "cases": [
+    {
+      "case_id": "mpmMicro_axisym_axial",
+      "status": "FAIL",
+      "detail": "runner/GEOS/postprocessor exited with 1",
+      "returncode": 1
+    },
+    {
+      "case_id": "mpmMicro_axisym_cpti",
+      "status": "FAIL",
+      "detail": "runner/GEOS/postprocessor exited with 1",
+      "returncode": 1
+    },
+    {
+      "case_id": "mpmMicro_axisym_near_axis",
+      "status": "FAIL",
+      "detail": "runner/GEOS/postprocessor exited with 1",
+      "returncode": 1
+    },
+    {
+      "case_id": "mpmMicro_axisym_q1",
+      "status": "FAIL",
+      "detail": "runner/GEOS/postprocessor exited with 1",
+      "returncode": 1
+    },
+    {
+      "case_id": "mpmMicro_bspline_plane",
+      "status": "FAIL",
+      "detail": "runner/GEOS/postprocessor exited with 1",
+      "returncode": 1
+    },
+    {
+      "case_id": "mpmMicro_cpdi_3d",
+      "status": "PASS",
+      "detail": "/usr/WS1/crook5/GEOS/scripts/preProcessing/materialPointMethodParticleFileWriter/verification/mpmMicro/cpdi_3d/output/mpmMicro_cpdi_3d/mpmMicro_cpdi_3d_summary.json",
+      "returncode": 0
+    },
+    {
+      "case_id": "mpmMicro_cpti_plane",
+      "status": "FAIL",
+      "detail": "runner/GEOS/postprocessor exited with 1",
+      "returncode": 1
+    },
+    {
+      "case_id": "mpmMicro_flip_plane",
+      "status": "FAIL",
+      "detail": "runner/GEOS/postprocessor exited with 1",
+      "returncode": 1
+    },
+    {
+      "case_id": "mpmMicro_fmpm_plane",
+      "status": "FAIL",
+      "detail": "runner/GEOS/postprocessor exited with 1",
+      "returncode": 1
+    },
+    {
+      "case_id": "mpmMicro_lbar_sph_zero",
+      "status": "FAIL",
+      "detail": "runner/GEOS/postprocessor exited with 1",
+      "returncode": 1
+    },
+    {
+      "case_id": "mpmMicro_lbar_volume_zero",
+      "status": "FAIL",
+      "detail": "runner/GEOS/postprocessor exited with 1",
+      "returncode": 1
+    },
+    {
+      "case_id": "mpmMicro_pic_3d",
+      "status": "PASS",
+      "detail": "/usr/WS1/crook5/GEOS/scripts/preProcessing/materialPointMethodParticleFileWriter/verification/mpmMicro/pic_3d/output/mpmMicro_pic_3d/mpmMicro_pic_3d_summary.json",
+      "returncode": 0
+    },
+    {
+      "case_id": "mpmMicro_pic_plane",
+      "status": "FAIL",
+      "detail": "runner/GEOS/postprocessor exited with 1",
+      "returncode": 1
+    },
+    {
+      "case_id": "mpmMicro_q1_3d",
+      "status": "PASS",
+      "detail": "/usr/WS1/crook5/GEOS/scripts/preProcessing/materialPointMethodParticleFileWriter/verification/mpmMicro/q1_3d/output/mpmMicro_q1_3d/mpmMicro_q1_3d_summary.json",
+      "returncode": 0
+    },
+    {
+      "case_id": "mpmMicro_q1_plane",
+      "status": "FAIL",
+      "detail": "runner/GEOS/postprocessor exited with 1",
+      "returncode": 1
+    },
+    {
+      "case_id": "mpmMicro_thickness_double",
+      "status": "FAIL",
+      "detail": "runner/GEOS/postprocessor exited with 1",
+      "returncode": 1
+    },
+    {
+      "case_id": "mpmMicro_thickness_half",
+      "status": "FAIL",
+      "detail": "runner/GEOS/postprocessor exited with 1",
+      "returncode": 1
+    },
+    {
+      "case_id": "mpmMicro_xpic_plane",
+      "status": "FAIL",
+      "detail": "runner/GEOS/postprocessor exited with 1",
+      "returncode": 1
+    }
+  ]
+}

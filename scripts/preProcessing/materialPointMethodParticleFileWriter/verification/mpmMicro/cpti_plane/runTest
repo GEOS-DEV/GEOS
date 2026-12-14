@@ -1,0 +1,14 @@
+#!/usr/bin/env python3
+"""Run independent MPM cpti_plane micro-simulation and numerical checker."""
+from pathlib import Path
+import sys
+SOURCE_DIR = Path(__file__).resolve().parent
+sys.path.insert(0,str(SOURCE_DIR.parent.parent.parent))
+from mpm_vv_folder_runner import run_folder
+VARIANTS=[{'name':'default', 'label':'cpti_plane', 'case_name':'mpmMicro_cpti_plane', 'env':{}}]
+if __name__ == '__main__':
+    raise SystemExit(run_folder(source_dir=SOURCE_DIR,
+        input_file='pfw_input_cpti_plane.py',
+        post_script='postProcess_cpti_plane.py',
+        variants=VARIANTS, default_case_id='mpmMicro_cpti_plane',
+        description='MPM cpti_plane analytical free-translation test'))

@@ -164,7 +164,7 @@ def select_cases(cases: list[Case], filters: list[str], max_cases: int | None) -
 
 def parse_args():
     p = argparse.ArgumentParser(description="Run/report GEOS-MPM verification suite")
-    p.add_argument("action", nargs="?", default="all", choices=("all", "run", "report", "list"))
+    p.add_argument("action", nargs="?", default="all", choices=('all', 'run', 'report', 'list', 'fast', 'micro'))
     p.add_argument("--suite", default="verification")
     p.add_argument("--case", action="append", default=[])
     p.add_argument("--max-cases", type=int)
@@ -172,6 +172,10 @@ def parse_args():
     p.add_argument("--force", "-y", action="store_true")
     p.add_argument("--stop-on-error", action="store_true")
     p.add_argument("--prepare-only", action="store_true")
+    p.add_argument("--local-geos", type=Path, default=None,
+                   help="Path to real GEOS executable for fast/micro PFW runs")
+    p.add_argument("--local-timeout", type=float, default=60.0,
+                   help="GEOS wall-time timeout per PFW simulation")
     p.add_argument("--no-visit", action="store_true")
     p.add_argument("--no-wait", action="store_true")
     p.add_argument("--post-walltime", default='00:05:00')
@@ -215,6 +219,9 @@ def dispatch_one(args, runner: Path, c: Case, index: int, total: int) -> dict:
         cmd.append("--no-visit")
     if args.ats_fast:
         cmd.append("--ats-fast")
+    if args.local_geos:
+        cmd += ["--local-geos", str(args.local_geos),
+                "--local-timeout", str(args.local_timeout)]
     if args.walltime:
         cmd += ["--walltime", args.walltime]
     code, out = run_cmd(cmd, c.source_dir, timeout=args.dispatch_timeout)
@@ -717,8 +724,125 @@ def write_report(args, cases: list[Case]) -> None:
     print(f"[{args.suite}] report written to {report_dir / (args.suite + '_suite_report.pdf')}")
 
 
+def select_fast_pfw_cases(suite: str, filters: list[str], max_cases: int | None) -> list[Case]:
+    """Select only short PFW solver-input cases, never GEOS C++ unit tests.
+
+    Historical verification cases may take hours; the mpmMicro hierarchy is
+    explicitly curated for short runs with case-specific numerical oracles.
+    """
+    root = suite_root(suite).resolve()
+    selected = []
+    for case in discover_cases(suite):
+        try:
+            parts = case.source_dir.resolve().relative_to(root).parts
+        except ValueError:
+            continue
+        if (len(parts) >= 2 and parts[0] == "mpmMicro" and case.run_script
+                and case.input_file.startswith("pfw_input_")
+                and (case.source_dir / case.input_file).is_file()):
+            selected.append(case)
+    # Exact case names have priority, so '--case pic_plane' does not also run
+    # 'xpic_plane'. Prefix filters such as '--case axisym' remain supported.
+    if filters:
+        chosen=[]
+        for term in filters:
+            exact=[c for c in selected if term in {c.case_id,
+                                                    c.case_id.removeprefix("mpmMicro_"),
+                                                    c.input_file}]
+            matches=exact or [c for c in selected if term in c.case_id or term in c.input_file]
+            for case in matches:
+                if case not in chosen:
+                    chosen.append(case)
+        selected=chosen
+    return selected[:max_cases] if max_cases else selected
+
+
+def resolve_fast_geos(args: argparse.Namespace) -> None:
+    """Require a real executable; a successful PFW stage is not validation."""
+    if args.prepare_only:
+        return
+    if args.local_geos is None:
+        candidate = (os.environ.get("GEOS_EXECUTABLE") or
+                     os.environ.get("GEOSX_EXECUTABLE") or
+                     shutil.which("geosx"))
+        if not candidate:
+            raise SystemExit(
+                "fast/micro runs PFW-generated GEOS simulations, not C++ unit tests. "
+                "Specify --local-geos /path/to/geosx or GEOS_EXECUTABLE; "
+                "use --prepare-only for staging without validation."
+            )
+        args.local_geos = Path(candidate)
+    executable = args.local_geos.expanduser().resolve()
+    if not executable.is_file() or not os.access(executable, os.X_OK):
+        raise SystemExit(f"GEOS executable missing or not executable: {executable}")
+    args.local_geos = executable
+
+
+def check_fast_pfw_oracle(case: Case, dispatch_record: dict) -> tuple[bool, str]:
+    """A pass needs both a successful GEOS run and the case's own PASS oracle.
+
+    Do not accept another case's summary, a PNG, or a successful exit from
+    particleFileWriter as evidence that the requested physics was verified.
+    """
+    code = int(dispatch_record.get("returncode", 1))
+    if code != 0:
+        return False, f"runner/GEOS/postprocessor exited with {code}"
+    summary = case.source_dir / "output" / case.case_id / f"{case.case_id}_summary.json"
+    if not summary.is_file():
+        return False, f"missing numerical oracle: {summary}"
+    try:
+        result = json.loads(summary.read_text())
+    except (OSError, ValueError) as exc:
+        return False, f"unreadable numerical oracle {summary.name}: {exc}"
+    if not isinstance(result, dict) or result.get("status") != "PASS":
+        diagnostic = result.get("errors", result.get("error", result.get("status"))) if isinstance(result, dict) else result
+        return False, f"numerical oracle failed ({summary.name}): {diagnostic}"
+    expected_case = case.case_id.removeprefix("mpmMicro_")
+    if result.get("case") != expected_case:
+        return False, (f"oracle case mismatch in {summary.name}: "
+                       f"expected {expected_case!r}, got {result.get('case')!r}")
+    return True, str(summary)
+
+
+def run_fast_pfw(args: argparse.Namespace) -> int:
+    """Run only PFW inputs through the GEOS executable and numeric postprocess."""
+    resolve_fast_geos(args)
+    args.force = True
+    args.no_visit = True
+    if args.python_cmd == "/usr/tce/bin/python3":
+        args.python_cmd = sys.executable
+    cases = select_fast_pfw_cases(args.suite, args.case, args.max_cases)
+    if not cases:
+        print("No fast PFW input tests match the requested filters", file=sys.stderr)
+        return 2
+    print(f"[{args.suite}] fast PFW: {len(cases)} GEOS input case(s) selected", flush=True)
+    records = dispatch(args, cases)
+    if args.prepare_only:
+        print("PFW cases staged only; no GEOS solver or numerical validation was run.", flush=True)
+        return 1 if any(int(rec.get("returncode", 1)) != 0 for rec in records) else 0
+
+    dispatched = {rec.get("case_id"): rec for rec in records}
+    results = []
+    failures = 0
+    for case in cases:
+        rec = dispatched.get(case.case_id, {"returncode": 1})
+        passed, detail = check_fast_pfw_oracle(case, rec)
+        print(f"{'PASS' if passed else 'FAIL'} {case.case_id}: {detail}", flush=True)
+        failures += not passed
+        results.append({"case_id": case.case_id, "status": "PASS" if passed else "FAIL",
+                        "detail": detail, "returncode": rec.get("returncode", 1)})
+    report_dir = suite_root(args.suite) / f"{args.suite}_suite_report"
+    report_dir.mkdir(parents=True, exist_ok=True)
+    report = report_dir / f"{args.suite}_fast_pfw_results.json"
+    report.write_text(json.dumps({"total": len(results), "passed": len(results)-failures,
+                                  "failed": failures, "cases": results}, indent=2) + "\n")
+    print(f"MPM PFW fast: {len(results)-failures}/{len(results)} passed; results: {report}", flush=True)
+    return 1 if failures else 0
+
 def main():
     args = parse_args()
+    if args.action in {"fast", "micro"}:
+        return run_fast_pfw(args)
     cases = select_cases(discover_cases(args.suite), args.case, args.max_cases)
     print(f"[{args.suite}] {len(cases)} selected case(s)")
     if args.action == "list":

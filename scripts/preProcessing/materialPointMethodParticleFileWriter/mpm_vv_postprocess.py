@@ -212,7 +212,7 @@ def run_visit(args, run_dir: Path, frame_dir: Path, geos_ok: bool):
         run_visit_one(args, run_dir, frame_dir, "final", final, final_range, logf)
 
 
-def run_case_post_script(args, run_dir: Path, source_dir: Path, output_dir: Path) -> bool:
+def run_case_post_script(args, run_dir: Path, source_dir: Path, output_dir: Path) -> tuple[bool, int]:
     """Run a case-local postProcess*.py script when present.
 
     New verification cases should put all case-specific VisIt rendering, CSV
@@ -222,7 +222,7 @@ def run_case_post_script(args, run_dir: Path, source_dir: Path, output_dir: Path
     candidates = sorted(run_dir.glob("postProcess*.py"))
     candidates = [p for p in candidates if p.name != Path(__file__).name]
     if not candidates:
-        return False
+        return False, 0
     if len(candidates) > 1:
         warn(args, "multiple postProcess*.py scripts found; using " + candidates[0].name)
     script = candidates[0]
@@ -256,7 +256,7 @@ def run_case_post_script(args, run_dir: Path, source_dir: Path, output_dir: Path
     print(proc.stdout, end="")
     if proc.returncode != 0:
         warn(args, f"case post-processor {script.name} exited with {proc.returncode}; copying available products")
-    return True
+    return True, proc.returncode
 
 
 def run_legacy_plot_scripts(args, run_dir: Path):
@@ -344,15 +344,27 @@ def main():
     output_dir = Path(os.path.expanduser(os.path.expandvars(args.output_dir))).resolve()
     frame_dir = run_dir / "visit_frames"
     geos_ok = check_geos_completed(args, run_dir)
+    post_code = 0
+    used_case_post = False
     if not args.copy_only:
         inside_delegating_case_post = os.environ.get("MPM_VV_IN_CASE_POSTPROCESS") == "1"
-        used_case_post = False if inside_delegating_case_post else run_case_post_script(args, run_dir, source_dir, output_dir)
+        if not inside_delegating_case_post:
+            used_case_post, post_code = run_case_post_script(args, run_dir, source_dir, output_dir)
         if not used_case_post:
             generate_plots(args, run_dir, source_dir)
             run_visit(args, run_dir, frame_dir, geos_ok)
     copy_products(args, run_dir, output_dir, frame_dir)
     write_generic_results_tex(args, output_dir)
-    return 0
+    status = {
+        "case_id": args.case_id,
+        "status": "FAIL" if post_code or not geos_ok else ("UNVERIFIED" if not used_case_post else "CHECK_POST_SUMMARY"),
+        "post_returncode": post_code,
+        "geos_completed": geos_ok,
+        "case_postprocessor_used": used_case_post,
+    }
+    output_dir.mkdir(parents=True, exist_ok=True)
+    (output_dir / f"{args.output_prefix}_vv_status.json").write_text(json.dumps(status, indent=2) + "\n")
+    return 1 if post_code or not geos_ok else 0
 
 
 if __name__ == "__main__":

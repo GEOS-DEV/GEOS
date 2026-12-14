@@ -34,6 +34,7 @@ if( GEOS_ENABLE_SOLIDMECHANICS_MPM )
         MPMThermalSettings.hpp
         MPMTimeScaling.hpp
         MPMThermalNumerics.hpp
+        MPMLBarNumerics.hpp
         MPMMappingKernels.hpp
         MPMGeometryMeasures.hpp
         MPMAxisymmetricSurfaces.hpp
@@ -145,4 +146,11 @@ install( TARGETS solidMechanicsSolvers LIBRARY DESTINATION ${CMAKE_INSTALL_PREFI
 
 if( externalComponentDeps )
   target_include_directories( solidMechanicsSolvers PUBLIC ${CMAKE_SOURCE_DIR}/externalComponents )
+endif()
+
+# Keep the MPM-specific unit tests discoverable through the standard GEOS
+# CMake/CTest build. These tests previously had a CMakeLists file but no
+# add_subdirectory call, so none of them were actually registered.
+if( GEOS_ENABLE_TESTS AND GEOS_ENABLE_SOLIDMECHANICS_MPM )
+  add_subdirectory( unitTests )
 endif()

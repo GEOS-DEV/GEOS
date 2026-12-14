@@ -44,6 +44,10 @@ def parse_args():
     p.add_argument("--post-partition", default="pdebug")
     p.add_argument("--walltime", default=None, help="Optional GEOS walltime override; omitted means use the pfw_input value")
     p.add_argument("--no-submit", action="store_true")
+    p.add_argument("--local-geos", type=Path, default=None,
+                   help="Run the generated GEOS deck locally on one rank")
+    p.add_argument("--local-timeout", type=float, default=60.0,
+                   help="GEOS wall-time timeout for one small PFW case")
     p.add_argument("--no-post", action="store_true", help="Do not submit the generic per-case post-processing job")
     p.add_argument("--ats-fast", action="store_true", help="Append explicit ultra-fast ATS sizing overrides to the staged input")
     return p.parse_args()
@@ -298,6 +302,34 @@ def submit_post(args, run_dir: Path, output_dir: Path, source_dir: Path, bank: s
     return m.group(1) if m else ""
 
 
+def run_local_geos(args, run_dir: Path) -> int:
+    """Execute an actual generated GEOS input deck on a single rank."""
+    executable = args.local_geos.expanduser().resolve()
+    if not executable.is_file() or not os.access(executable, os.X_OK):
+        fail(args.case_id, f"--local-geos executable does not exist or is not executable: {executable}")
+    files = sorted(run_dir.glob("mpm_*.xml"))
+    if len(files) != 1:
+        fail(args.case_id, f"expected one generated mpm_*.xml, found {len(files)}")
+    cmd = [str(executable), "-i", files[0].name, "-x", "1", "-y", "1", "-z", "1"]
+    env = dict(os.environ, OMP_NUM_THREADS="1")
+    log(args.case_id, "running local GEOS: " + " ".join(cmd))
+    try:
+        proc = subprocess.run(cmd, cwd=run_dir, env=env, text=True,
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                              timeout=args.local_timeout, check=False)
+        code, output = proc.returncode, proc.stdout
+    except subprocess.TimeoutExpired as exc:
+        code = 124
+        output = exc.stdout or b""
+        if isinstance(output, bytes):
+            output = output.decode(errors="replace")
+        output += f"\nGEOS local timeout at {args.local_timeout} s\n"
+    (run_dir / f"{args.output_prefix}_geos_local.log").write_text(
+        output + f"\nreturncode={code}\n")
+    print(output[-12000:], flush=True)
+    return code
+
+
 def main():
     args = parse_args()
     source_dir = expand_path(args.source_dir)
@@ -319,7 +351,7 @@ def main():
     prompt(args.case_id, run_dir, output_dir, args.force)
     clean_case(run_dir, output_dir, args.force)
     copy_files(pfw_root, source_dir, args.input, run_dir)
-    append_overrides(run_dir / args.input, args.case_id, bank, args.walltime, not args.no_submit, args.ats_fast)
+    append_overrides(run_dir / args.input, args.case_id, bank, args.walltime, not (args.no_submit or args.local_geos or args.prepare_only), args.ats_fast)
     meta = {
         "case_id": args.case_id,
         "suite": args.suite,
@@ -341,6 +373,14 @@ def main():
     pfw_out = run_pfw(args, run_dir)
     geos_job = extract_job_id(pfw_out)
     meta["geos_job_id"] = geos_job
+    if args.local_geos:
+        code = run_local_geos(args, run_dir)
+        meta["local_geos_returncode"] = code
+        meta["status"] = "completed" if code == 0 else "failed"
+        output_dir.mkdir(parents=True, exist_ok=True)
+        (output_dir / f"{args.output_prefix}_jobs.json").write_text(json.dumps(meta, indent=2))
+        (run_dir / f"{args.output_prefix}_jobs.json").write_text(json.dumps(meta, indent=2))
+        return 1 if code else 0
     if geos_job:
         log(args.case_id, "GEOS job id: " + geos_job)
     post_job = "" if args.no_post else submit_post(args, run_dir, output_dir, source_dir, bank, geos_job)

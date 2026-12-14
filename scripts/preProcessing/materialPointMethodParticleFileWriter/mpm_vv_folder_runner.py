@@ -37,6 +37,9 @@ def parse_args(description: str, variants: list[dict]) -> argparse.Namespace:
     parser.add_argument("--python", dest="python_cmd", default=os.environ.get("PFW_PYTHON", sys.executable))
     parser.add_argument("--force", "-y", action="store_true")
     parser.add_argument("--prepare-only", action="store_true")
+    parser.add_argument("--local-geos", type=Path, default=None,
+                        help="Execute generated GEOS input locally")
+    parser.add_argument("--local-timeout", type=float, default=60.0)
     parser.add_argument("--no-visit", action="store_true")
     parser.add_argument("--post-walltime", default="00:05:00")
     parser.add_argument("--post-partition", default="pdebug")
@@ -132,6 +135,9 @@ def dispatch_variant(args: argparse.Namespace, source_dir: Path, pfw_dir: Path, 
         cmd.append("--no-visit")
     if args.ats_fast:
         cmd.append("--ats-fast")
+    if args.local_geos:
+        cmd += ["--local-geos", str(args.local_geos),
+                "--local-timeout", str(args.local_timeout)]
     if args.walltime:
         cmd += ["--walltime", args.walltime]
 
@@ -173,6 +179,17 @@ def post_command(args: argparse.Namespace, source_dir: Path, output_dir: Path, p
 def submit_or_run_post(args: argparse.Namespace, source_dir: Path, output_dir: Path, manifest: dict, post_script: str, post_job_name: str) -> tuple[str, int]:
     if args.prepare_only:
         return "", 0
+    # A failed simulation cannot be overwritten by successful plotting.
+    if any(int(item.get("returncode", 0) or 0) != 0
+           for item in manifest.get("subcases", [])):
+        return "", 1
+    # Input generation alone is not a numerical validation.
+    if args.local_geos is None and not any(
+        item.get("jobs", {}).get("geos_job_id")
+        for item in manifest.get("subcases", [])
+    ):
+        print(f"[{args.case_id}] no GEOS run scheduled; skipping postprocessing", flush=True)
+        return "", 2
     geos_jobs = [str(s.get("jobs", {}).get("geos_job_id", "")) for s in manifest.get("subcases", [])]
     geos_jobs = [j for j in geos_jobs if j]
     cmd = post_command(args, source_dir, output_dir, post_script)

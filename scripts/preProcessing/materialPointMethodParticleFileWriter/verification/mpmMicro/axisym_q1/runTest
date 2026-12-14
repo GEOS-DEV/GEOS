@@ -1,0 +1,13 @@
+#!/usr/bin/env python3
+"""Execute minimal actual GEOS solver test with an analytical oracle."""
+from pathlib import Path
+import sys
+SOURCE_DIR=Path(__file__).resolve().parent
+sys.path.insert(0,str(SOURCE_DIR.parent.parent.parent))
+from mpm_vv_folder_runner import run_folder
+VARIANTS=[{'name':'default','label':'axisym_q1','case_name':'mpmMicro_axisym_q1','env':{}}]
+if __name__=='__main__':
+    raise SystemExit(run_folder(source_dir=SOURCE_DIR,
+        input_file='pfw_input_axisym_q1.py',post_script='postProcess_axisym_q1.py',
+        variants=VARIANTS,default_case_id='mpmMicro_axisym_q1',
+        description='Minimal MPM axisym_q1 integration test'))
