@@ -81,6 +81,7 @@ char const * xmlInput =
       useMass="0">
       <CompositionalMultiphaseWell
         name="WC_CO2_INJ"
+        estimateWellSolution="0"
         type="injector"
         useSurfaceConditions="1"
         surfacePressure="101325"

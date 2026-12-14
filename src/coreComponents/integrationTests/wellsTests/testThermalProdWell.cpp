@@ -81,6 +81,7 @@ char const * xmlInput =
       useMass="0">
       <CompositionalMultiphaseWell
         name="WC_CO2_PROD"
+        estimateWellSolution="0"
         logLevel="2"
         type="producer"
         enableCrossflow="0"
