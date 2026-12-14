@@ -990,8 +990,7 @@ enum class AMGFlavor
   pressure,
   pressureTemperature,
   displacementFiltered,
-  displacement,
-  almDisplacement
+  displacement
 };
 
 struct LevelAMGBlock
@@ -1086,20 +1085,11 @@ MGRSpecialization getSpecialization( LinearSolverParameters::MGR::StrategyType c
     }
     case StrategyType::singlePhasePoromechanicsConformingFracturesALM:
     case StrategyType::thermalSinglePhasePoromechanicsConformingFracturesALM:
-    {
-      MGRSpecialization specialization;
-      specialization.coarseFlavor = AMGFlavor::pressure;
-      specialization.cycle = "v(1,0)";
-      return specialization;
-    }
     case StrategyType::singlePhasePoromechanicsConformingFracturesALMReservoirFVM:
     case StrategyType::thermalSinglePhasePoromechanicsConformingFracturesALMReservoirFVM:
     {
       MGRSpecialization specialization;
-      specialization.coarseFlavor = ( strategy == StrategyType::thermalSinglePhasePoromechanicsConformingFracturesALMReservoirFVM )
-                                    ? AMGFlavor::pressureTemperature
-                                    : AMGFlavor::pressure;
-      specialization.fRelaxAMGLevels = { LevelAMGBlock{ 1, AMGFlavor::almDisplacement } };
+      specialization.coarseFlavor = AMGFlavor::pressure;
       specialization.cycle = "v(1,0)";
       return specialization;
     }
@@ -1400,12 +1390,6 @@ void appendAMGByFlavor( std::ostringstream & stream,
       appendDisplacementAMG( stream, indentLevel, hypre::mgr::displacementAMGParameters( 0, false ) );
       break;
     }
-    case AMGFlavor::almDisplacement:
-    {
-      appendDisplacementAMG( stream, indentLevel,
-                             hypre::mgr::almReservoirDisplacementAMGParameters( mgrParams.separateComponents ) );
-      break;
-    }
   }
 }
 
@@ -1454,13 +1438,14 @@ bool buildStrategyYaml( LinearSolverParameters const & params,
   }
 
   std::ostringstream stream;
-  bool const isThermalALM =
-    params.mgr.strategy == LinearSolverParameters::MGR::StrategyType::thermalSinglePhasePoromechanicsConformingFracturesALM;
-  if( params.mgr.strategy == LinearSolverParameters::MGR::StrategyType::singlePhasePoromechanicsConformingFracturesALM ||
-      isThermalALM )
+  using StrategyType = LinearSolverParameters::MGR::StrategyType;
+  if( params.mgr.strategy == StrategyType::singlePhasePoromechanicsConformingFracturesALM ||
+      params.mgr.strategy == StrategyType::thermalSinglePhasePoromechanicsConformingFracturesALM ||
+      params.mgr.strategy == StrategyType::singlePhasePoromechanicsConformingFracturesALMReservoirFVM ||
+      params.mgr.strategy == StrategyType::thermalSinglePhasePoromechanicsConformingFracturesALMReservoirFVM )
   {
     // Keep this representation in lockstep with the fully coupled ALM
-    // strategy: the outer F block is displacement plus bubble displacement,
+    // strategies: the outer F block is displacement plus bubble displacement,
     // and its F-relaxation is a two-level nested MGR.
     appendGeneratedMGRHeader( stream, params.logLevel, "v(1,0)", strategy.m_coarseGridThreshold,
                               MGRStrategyProbe< STRATEGY >::numReductionLevels + 1 );
@@ -1474,14 +1459,20 @@ bool buildStrategyYaml( LinearSolverParameters const & params,
     appendLine( stream, 4, "prolongation_type: 2" );
     appendLine( stream, 4, "restriction_type: injection" );
     appendLine( stream, 4, "coarse_level_type: rap" );
-    if constexpr( MGRStrategyProbe< STRATEGY >::numReductionLevels > 1 )
+    // The following levels (well block, temperature) follow the strategy:
+    // each one eliminates the labels kept by the previous level and not by itself.
+    for( HYPRE_Int level = 1; level < MGRStrategyProbe< STRATEGY >::numReductionLevels; ++level )
     {
-      GEOS_ASSERT( isThermalALM );
-      // Level 1 eliminates temperature (label 7) from the (p,T) Schur
-      // complement, with an ILU(0) global smoother on the (p,T) system.
-      HYPRE_Int constexpr level = 1;
-      appendLine( stream, 3, "1:" );
-      appendLine( stream, 4, GEOS_FMT( "f_dofs: [{}]", joinLabelNames( { 7 }, labelNames ) ) );
+      stdVector< HYPRE_Int > fLabels;
+      for( HYPRE_Int const label : strategy.m_labels[level - 1] )
+      {
+        if( std::find( strategy.m_labels[level].begin(), strategy.m_labels[level].end(), label ) == strategy.m_labels[level].end() )
+        {
+          fLabels.push_back( label );
+        }
+      }
+      appendLine( stream, 3, GEOS_FMT( "{}:", level ) );
+      appendLine( stream, 4, GEOS_FMT( "f_dofs: [{}]", joinLabelNames( fLabels, labelNames ) ) );
       appendNamedMGRRelaxation( stream, 4, "f_relaxation",
                                 getGeneratedMGRFRelaxationName( strategy.m_levelFRelaxType[level] ),
                                 strategy.m_levelFRelaxIters[level] );

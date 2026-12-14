@@ -183,19 +183,6 @@ inline BoomerAMGParameters almBubbleAMGParameters()
   return result;
 }
 
-inline BoomerAMGParameters almReservoirDisplacementAMGParameters( integer const separateComponents )
-{
-  BoomerAMGParameters result = displacementAMGParameters( separateComponents, true );
-#if GEOS_USE_HYPRE_DEVICE != GEOS_USE_HYPRE_CUDA && GEOS_USE_HYPRE_DEVICE != GEOS_USE_HYPRE_HIP
-  result.downRelaxType = 89;
-  result.upRelaxType = 89;
-  result.coarseRelaxType = 9;
-  result.numSweeps = 1;
-  result.relaxOrder = 0;
-#endif
-  return result;
-}
-
 inline BoomerAMGParameters pressureAMGParameters( HYPRE_Int const minCoarseSize = -1 )
 {
   BoomerAMGParameters result;
@@ -506,21 +493,6 @@ protected:
     configureBoomerAMG( solver, bubbleCoarse
                         ? almBubbleAMGParameters()
                         : displacementAMGParameters( separateComponents, true, true ) );
-
-    solver.setup = HYPRE_BoomerAMGSetup;
-    solver.solve = HYPRE_BoomerAMGSolve;
-    solver.destroy = HYPRE_BoomerAMGDestroy;
-  }
-
-  /**
-   * @brief Set up the displacement F-solver used by the reservoir ALM strategy.
-   * @param solver solver wrapper to initialize
-   * @param separateComponents whether displacement components are filtered
-   */
-  void setALMReservoirDisplacementAMG( HyprePrecWrapper & solver,
-                                       integer const separateComponents )
-  {
-    configureBoomerAMG( solver, almReservoirDisplacementAMGParameters( separateComponents ) );
 
     solver.setup = HYPRE_BoomerAMGSetup;
     solver.solve = HYPRE_BoomerAMGSolve;

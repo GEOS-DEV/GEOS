@@ -664,11 +664,25 @@ TEST( HypredriveYaml, BuildsThermalALMReservoirPoromechanicsMGRStrategy )
                  fieldNames,
                  numComponentsPerField,
                  target ) );
-  // The level-2 F-block is the whole thermal well block.
-  EXPECT_NE( target.argument.find( "f_dofs: [well_0, well_1, well_2]" ), std::string::npos );
-  std::string::size_type const coarsest = target.argument.find( "coarsest_level:" );
+  std::string const & yaml = target.argument;
+  // Level 0 eliminates displacement and bubble displacement with the nested MGR
+  // of the ALM strategies without wells.
+  std::string::size_type const level0 =
+    yaml.find( "f_dofs: [totalDisplacement_0, totalDisplacement_1, totalDisplacement_2, "
+               "totalBubbleDisplacement_0, totalBubbleDisplacement_1, totalBubbleDisplacement_2]" );
+  ASSERT_NE( level0, std::string::npos );
+  EXPECT_NE( yaml.find( "mgr:", level0 ), std::string::npos );
+  // Level 1 eliminates the whole thermal well block, level 2 the temperature.
+  std::string::size_type const level1 = yaml.find( "f_dofs: [well_0, well_1, well_2]" );
+  ASSERT_NE( level1, std::string::npos );
+  std::string::size_type const level2 = yaml.find( "f_dofs: [flow_1]" );
+  ASSERT_NE( level2, std::string::npos );
+  EXPECT_LT( level0, level1 );
+  EXPECT_LT( level1, level2 );
+  // The coarsest level is the pressure system alone.
+  std::string::size_type const coarsest = yaml.rfind( "coarsest_level:" );
   ASSERT_NE( coarsest, std::string::npos );
-  EXPECT_NE( target.argument.substr( coarsest ).find( "num_functions: 2" ), std::string::npos );
+  EXPECT_EQ( yaml.substr( coarsest ).find( "num_functions: 2" ), std::string::npos );
 }
 
 TEST( HypreMGR, SetsUpFullyCoupledThermalSinglePhaseALM )

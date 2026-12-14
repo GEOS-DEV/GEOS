@@ -21,6 +21,7 @@
 #define GEOS_LINEARALGEBRA_INTERFACES_HYPREMGRSINGLEPHASEPOROMECHANICSCONFORMINGFRACTURESALMRESERVOIRFVM_HPP_
 
 #include "linearAlgebra/interfaces/hypre/HypreMGR.hpp"
+#include "linearAlgebra/interfaces/hypre/mgrStrategies/SinglePhasePoromechanicsConformingFracturesALM.hpp"
 
 namespace geos
 {
@@ -45,23 +46,21 @@ namespace mgr
  * dofLabel: 8 = well rate
  *
  * Ingredients:
- * 1. Level 0 eliminates bubble displacement (3,4,5) with L1-Jacobi.
- * 2. Level 1 eliminates nodal displacement (0,1,2) with one BoomerAMG V-cycle.
- * 3. Level 2 eliminates the well block (7,8), as in
+ * 1. Level 0 eliminates the fully coupled displacement/bubble block (0-5) with
+ *    the nested MGR of SinglePhasePoromechanicsConformingFracturesALM
+ *    (AMG on nodal displacement, AMG on the bubble block). Eliminating the
+ *    bubble block alone with a point smoother, then the nodal displacement,
+ *    does not converge on a real fault case.
+ * 2. Level 1 eliminates the well block (7,8), as in
  *    SinglePhasePoromechanicsReservoirFVM. Leaving the well unknowns in the
  *    coarse grid would hand BoomerAMG the well rate and BHP constraint rows,
  *    which have no elliptic structure.
- * 4. The displacement AMG uses three functions, separate-component filtering,
- *    and symmetric L1 hybrid Gauss-Seidel relaxation on CPU.
- * 5. The reservoir pressure Schur complement is solved with BoomerAMG.
- *    In the thermal variant
- *    (ThermalSinglePhasePoromechanicsConformingFracturesALMReservoirFVM) the
- *    labels become 6 = pressure, 7 = temperature, 8-10 = well pressure, rate
- *    and temperature, and the coarse pressure/temperature system is solved
- *    with a two-function BoomerAMG.
- * 6. The MGR V-cycle uses pre-relaxation only and no global smoother.
+ * 3. The reservoir pressure Schur complement is solved with BoomerAMG.
+ * 4. The MGR V-cycle uses pre-relaxation only and no global smoother.
+ * See ThermalSinglePhasePoromechanicsConformingFracturesALMReservoirFVM for
+ * the thermal variant.
  */
-class SinglePhasePoromechanicsConformingFracturesALMReservoirFVM : public MGRStrategyBase< 3 >
+class SinglePhasePoromechanicsConformingFracturesALMReservoirFVM : public MGRStrategyBase< 2 >
 {
 public:
 
@@ -70,85 +69,62 @@ public:
    * @param numComponentsPerField array with number of components for each field
    */
   explicit SinglePhasePoromechanicsConformingFracturesALMReservoirFVM( arrayView1d< int const > const & numComponentsPerField )
-    : SinglePhasePoromechanicsConformingFracturesALMReservoirFVM( numComponentsPerField, false )
-  {}
-
-protected:
-
-  /**
-   * @brief Constructor shared with ThermalSinglePhasePoromechanicsConformingFracturesALMReservoirFVM.
-   * @param numComponentsPerField array with number of components for each field
-   * @param isThermal true if the reservoir and well fields carry temperature
-   */
-  SinglePhasePoromechanicsConformingFracturesALMReservoirFVM( arrayView1d< int const > const & numComponentsPerField,
-                                                              bool const isThermal )
-    : MGRStrategyBase( totalNumBlocks( numComponentsPerField ) ),
-    m_isThermal( isThermal )
+    : MGRStrategyBase( totalNumBlocks( numComponentsPerField ) )
   {
-    char const * const name = isThermal
-                              ? "thermalSinglePhasePoromechanicsConformingFracturesALMReservoirFVM"
-                              : "singlePhasePoromechanicsConformingFracturesALMReservoirFVM";
+    char const * const name = "singlePhasePoromechanicsConformingFracturesALMReservoirFVM";
     GEOS_ERROR_IF_NE_MSG( numComponentsPerField.size(), 4,
                           GEOS_FMT( "{} requires exactly the displacement, bubble-displacement, flow, and well "
                                     "fields. Any further field would be swept into the well block eliminated on "
-                                    "level 2.", name ) );
-    GEOS_ERROR_IF_NE_MSG( numComponentsPerField[2], isThermal ? 2 : 1,
-                          GEOS_FMT( "{} requires {} reservoir flow component(s)", name,
-                                    isThermal ? "two (pressure, temperature)" : "one (pressure)" ) );
+                                    "level 1.", name ) );
+    GEOS_ERROR_IF_NE_MSG( numComponentsPerField[0], 3,
+                          GEOS_FMT( "{} requires three displacement components", name ) );
+    GEOS_ERROR_IF_NE_MSG( numComponentsPerField[1], 3,
+                          GEOS_FMT( "{} requires three bubble-displacement components", name ) );
+    GEOS_ERROR_IF_NE_MSG( numComponentsPerField[2], 1,
+                          GEOS_FMT( "{} requires one reservoir flow component (pressure)", name ) );
 
-    // Eliminate bubble displacement first, then nodal displacement, then the
-    // well block. Only the reservoir pressure survives on the coarsest grid.
-    HYPRE_Int const numDisplacementLabels = LvArray::integerConversion< HYPRE_Int >( numComponentsPerField[0] );
-    HYPRE_Int const pressureLabel = numDisplacementLabels +
-                                    LvArray::integerConversion< HYPRE_Int >( numComponentsPerField[1] );
-    HYPRE_Int const wellLabel = pressureLabel +
-                                LvArray::integerConversion< HYPRE_Int >( numComponentsPerField[2] );
-    for( HYPRE_Int label = 0; label < numDisplacementLabels; ++label )
+    // Level 0: eliminate displacement and bubble displacement, keep pressure and the well block
+    for( HYPRE_Int label = 6; label < m_numBlocks; ++label )
     {
       m_labels[0].push_back( label );
     }
-    for( HYPRE_Int label = pressureLabel; label < m_numBlocks; ++label )
-    {
-      m_labels[0].push_back( label );
-      m_labels[1].push_back( label );
-    }
-    for( HYPRE_Int label = pressureLabel; label < wellLabel; ++label )
-    {
-      m_labels[2].push_back( label );
-    }
+    // Level 1: eliminate the well block, keep pressure
+    m_labels[1].push_back( 6 );
 
     setupLabels();
 
-    // Level 0
-    m_levelFRelaxType[0]          = MGRFRelaxationType::l1jacobi;
+    // Level 0: nested MGR F-relaxation over all six displacement unknowns.
+    // HYPRE requires the AMG F-relaxation enum for the callback-based solver.
+    m_levelFRelaxType[0]          = MGRFRelaxationType::amgVCycle;
     m_levelFRelaxIters[0]         = 1;
     m_levelGlobalSmootherType[0]  = MGRGlobalSmootherType::none;
     m_levelGlobalSmootherIters[0] = 0;
-    m_levelInterpType[0]          = MGRInterpolationType::blockJacobi;
+    m_levelInterpType[0]          = MGRInterpolationType::jacobi;
     m_levelRestrictType[0]        = MGRRestrictionType::injection;
     m_levelCoarseGridMethod[0]    = MGRCoarseGridMethod::galerkin;
 
-    // Level 1
-    m_levelFRelaxType[1]         = MGRFRelaxationType::amgVCycle;
-    m_levelFRelaxIters[1]        = 1;
-    m_levelGlobalSmootherType[1] = MGRGlobalSmootherType::none;
-    m_levelInterpType[1]         = MGRInterpolationType::jacobi;
-    m_levelRestrictType[1]       = MGRRestrictionType::injection;
-    m_levelCoarseGridMethod[1]   = MGRCoarseGridMethod::nonGalerkin;
-
-    // Level 2
-    m_levelFRelaxType[2]         = MGRFRelaxationType::gsElimWInverse;
-    m_levelFRelaxIters[2]        = 1;
-    m_levelGlobalSmootherType[2] = MGRGlobalSmootherType::none;
-    m_levelInterpType[2]         = MGRInterpolationType::blockJacobi;
-    m_levelRestrictType[2]       = MGRRestrictionType::injection;
-    m_levelCoarseGridMethod[2]   = MGRCoarseGridMethod::galerkin;
+    // Level 1: well block
+    m_levelFRelaxType[1]          = MGRFRelaxationType::gsElimWInverse;
+    m_levelFRelaxIters[1]         = 1;
+    m_levelGlobalSmootherType[1]  = MGRGlobalSmootherType::none;
+    m_levelGlobalSmootherIters[1] = 0;
+    m_levelInterpType[1]          = MGRInterpolationType::blockJacobi;
+    m_levelRestrictType[1]        = MGRRestrictionType::injection;
+    m_levelCoarseGridMethod[1]    = MGRCoarseGridMethod::galerkin;
   }
 
-  /// True if the reservoir and well fields carry temperature
-  bool const m_isThermal;
-
-public:
+  /**
+   * @brief Adjust the hierarchy to the state of the wells.
+   * @param mgrParams MGR configuration parameters
+   */
+  void configure( LinearSolverParameters::MGR const & mgrParams )
+  {
+    // with all the wells shut, the well block is not invertible by elimination
+    if( mgrParams.areWellsShut )
+    {
+      m_levelFRelaxType[1] = MGRFRelaxationType::jacobi;
+    }
+  }
 
   /**
    * @brief Setup the MGR strategy.
@@ -160,23 +136,15 @@ public:
               HyprePrecWrapper & precond,
               HypreMGRData & mgrData )
   {
+    configure( mgrParams );
     setReduction( precond, mgrData );
     setMGRCycleSettings( precond.ptr );
 
-    // Configure the BoomerAMG solver used as level-1 F-relaxation.
-    setALMReservoirDisplacementAMG( mgrData.mechSolver, mgrParams.separateComponents );
-    GEOS_LAI_CHECK_ERROR( HYPRE_MGRSetFSolverAtLevel( precond.ptr, mgrData.mechSolver.ptr, 1 ) );
+    setupSinglePhaseALMNestedMGR( precond, mgrData );
 
-    // Configure the BoomerAMG solver used as mgr coarse solver for the reservoir
-    // pressure (or pressure/temperature) reduced system
-    if( m_isThermal )
-    {
-      setPressureTemperatureAMG( mgrData.coarseSolver );
-    }
-    else
-    {
-      setPressureAMG( mgrData.coarseSolver );
-    }
+    // Configure the BoomerAMG solver used as the coarse solver for the
+    // pressure reduced system.
+    setPressureAMG( mgrData.coarseSolver );
   }
 };
 
