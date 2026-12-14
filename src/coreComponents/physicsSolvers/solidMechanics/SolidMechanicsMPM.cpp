@@ -20,6 +20,7 @@
 #include "SolidMechanicsMPM.hpp"
 #include "NewtonRaphsonContact.hpp"
 #include "MPMMappingKernels.hpp"
+#include "MPMLBarNumerics.hpp"
 #include "mesh/AxisymmetricGeometry.hpp"
 #include "MPMDamageGradient.hpp"
 #include "MPMSurfaceDetection.hpp"
@@ -2076,7 +2077,7 @@ SolidMechanicsMPM::SolidMechanicsMPM( const string & name,
   m_hEl(),
   m_ijkMap(),
   m_LBar( 0 ),
-  m_LBarScale( 0.0 ),
+  m_LBarScale( 1.0 ),
   m_logMomentum( 0 ),
   m_logStartCycle( 0 ),
   m_currentMomentumLogCycle( 0 ),
@@ -2560,7 +2561,7 @@ SolidMechanicsMPM::SolidMechanicsMPM( const string & name,
     setRestartFlags( RestartFlags::NO_WRITE ).
     setDescription( "If nonzero, coupled projected Gauss-Seidel or Newton-Raphson contact uses a pairwise "
                     "logistic-regression normal at nodes with more than two active contact fields; two-field nodes "
-                    "continue to use contactNormalType. The PGS-prefixed name is retained for input compatibility." );
+                    "continue to use contactNormalType. The PGS-prefixed name is retained for input compatiearility." );
 
   registerWrapper( "contactPGSVelocityTolerance", &m_contactPGSVelocityTolerance ).
     setApplyDefaultValue( m_contactPGSVelocityTolerance ).
@@ -2748,13 +2749,13 @@ SolidMechanicsMPM::SolidMechanicsMPM( const string & name,
     setInputFlag( InputFlags::OPTIONAL ).
     setApplyDefaultValue( m_LBar ).
     setRestartFlags( RestartFlags::NO_WRITE ).
-    setDescription( "Used to choose the Lbar method. 0 = do nothing, 1 = run trD through the SPH kernel, 2 = straight-up volume average" );
+    setDescription( "Volumetric velocity-gradient smoothing: 0=off, 1=normalized SPH kernel, 2=local particle-volume average within neighborRadius." );
 
   registerWrapper( "LBarScale", &m_LBarScale ).
     setInputFlag( InputFlags::OPTIONAL ).
     setApplyDefaultValue( m_LBarScale ).
     setRestartFlags( RestartFlags::NO_WRITE ).
-    setDescription( "Scales the contribution of volume-averaged trD to particle L, alleviates checkerboarding" );
+    setDescription( "Blend factor [0,1] for the smoothed volumetric velocity gradient (1=fully smoothed, 0=unchanged)." );
 
   registerWrapper( "localMaximum", &m_xLocalMax ).
     setInputFlag( InputFlags::FALSE ).
@@ -3809,12 +3810,19 @@ void SolidMechanicsMPM::postInputInitialization()
     m_computeSPHJacobian = 1;
   }
 
+  GEOS_ERROR_IF( m_LBar < 0 || m_LBar > 2,
+                 "LBar must be 0 (off), 1 (SPH) or 2 (local volume average)." );
+  GEOS_ERROR_IF( !std::isfinite( m_LBarScale ) || m_LBarScale < 0.0 || m_LBarScale > 1.0,
+                 "LBarScale must be a finite blend factor between 0 and 1." );
+  GEOS_ERROR_IF( m_LBar > 0 && m_damageFieldPartitioning > 0,
+                 "LBar is not currently supported with damage-field partitioning: nonlocal smoothing could cross an open crack." );
+
   // Damage-field partitioning, surface detection, SPH Jacobians, L-bar
   // and directional overlap all require particle neighborhoods.
   if( m_damageFieldPartitioning == 1 ||
       m_surfaceDetection == 1 ||
       m_computeSPHJacobian > 0 ||
-      m_LBar > 0 ||
+      ( m_LBar > 0 && m_LBarScale > 0.0 ) ||
       m_directionalOverlapCorrection > 0 )
   {
     m_needsNeighborList = 1;
@@ -4454,6 +4462,11 @@ void SolidMechanicsMPM::registerDataOnMesh( Group & meshBodies )
         subRegion.registerField< particleOldRotation >( getName() ).reference().resizeDimension< 1, 2 >( 3, 3 );
         subRegion.registerField< particleFDot >( getName() ).reference().resizeDimension< 1, 2 >( 3, 3 );
         subRegion.registerField< particleVelocityGradient >( getName() ).reference().resizeDimension< 1, 2 >( 3, 3 );
+        if( m_LBar > 0 )
+        {
+          subRegion.registerField< particleLBarRawTrace >( getName() );
+          subRegion.registerField< particleLBarSmoothedTrace >( getName() );
+        }
         subRegion.registerField< particleReferenceShapeFunctionGradientValues >( getName() ).reference().resizeDimension< 1, 2 >( subRegion.mappedNodeCapacity( m_numDims ), 3 );
 
         // Surface reconstruction diagnostics and higher-order damage
@@ -7329,6 +7342,14 @@ void SolidMechanicsMPM::updateParticleKinematicsForExplicitStep( real64 const dt
     applySuperimposedVelocityGradient( dt,
                                        particleManager,
                                        partition );
+  }
+
+  // G2P has constructed L (including the axisymmetric hoop term).  The
+  // optional L-bar projection changes only its volumetric component; the
+  // resulting gradient is then consumed consistently by F and stress updates.
+  if( m_LBar > 0 && m_LBarScale > 0.0 )
+  {
+    applyLBarSmoothing( particleManager );
   }
 
   updateDeformationGradient( dt, particleManager );
@@ -28426,6 +28447,318 @@ void SolidMechanicsMPM::applySuperimposedVelocityGradient( const real64 dt,
     particleVelocityGradient.move( hostMemorySpace );
 
   } ); // subregion loop
+}
+
+/**
+ * @brief Replaces only the spherical part of the particle velocity gradient.
+ *
+ * LBar=1 is a normalized compact-support SPH average of the neighboring
+ * volumetric rate, while LBar=2 is an unweighted-kernel (volume-weighted)
+ * average over the same physical-radius neighborhood. The current particle
+ * volume is already a full-ring volume in axisymmetry, so no extra 2*pi*r
+ * factor is applied. Both the radial and hoop entries contribute to tr(L).
+ *
+ * The neighbor relation is built before G2P. This pass takes place after G2P
+ * and prescribed affine driving, and before the deformation/constitutive
+ * updates. The lag in neighbor topology is limited to one mechanical step.
+ *
+ * The optional MPI exchange transmits the just-computed raw divergence from
+ * every owning particle to any rank holding its ghost. It uses collective
+ * request/reply arrays rather than mistakenly reading previous-step ghost L.
+ * Smoothing is restricted to matching material and contact group; the
+ * damage-partitioned case is deliberately rejected during initialization.
+ */
+void SolidMechanicsMPM::applyLBarSmoothing( ParticleManager & particleManager )
+{
+  GEOS_MARK_FUNCTION;
+
+  int const rank = MpiWrapper::commRank( MPI_COMM_GEOS );
+  int const numRanks = MpiWrapper::commSize( MPI_COMM_GEOS );
+  int const activeDimensions = m_axisymmetric ? 3 : m_numDims;
+  real64 const scale = m_LBarScale;
+  real64 const radius = m_neighborRadius;
+  bool const isPlane = m_numDims == 2;
+
+  // Every subregion uses the same traversal order on all MPI ranks.
+  // Read the *entire* raw field before modifying any particle gradient.
+  stdVector< ParticleSubRegion * > subRegions;
+  particleManager.forParticleSubRegions( [&]( ParticleSubRegion & subRegion )
+  {
+    subRegions.push_back( &subRegion );
+    subRegion.getWrapperBase( fields::mpm::particleVelocityGradient::key() ).move( hostMemorySpace, true );
+    subRegion.getWrapperBase( fields::mpm::particleLBarRawTrace::key() ).move( hostMemorySpace, true );
+    subRegion.getWrapperBase( fields::mpm::particleLBarSmoothedTrace::key() ).move( hostMemorySpace, true );
+    subRegion.getWrapperBase( ParticleSubRegion::viewKeyStruct::particleVolumeString() ).move( hostMemorySpace, true );
+    subRegion.getWrapperBase( ParticleSubRegion::viewKeyStruct::particleCenterString() ).move( hostMemorySpace, true );
+    subRegion.getWrapperBase( ParticleSubRegion::viewKeyStruct::particleGroupString() ).move( hostMemorySpace, true );
+    subRegion.getWrapperBase( ParticleSubRegion::viewKeyStruct::particleSurfaceFlagString() ).move( hostMemorySpace, true );
+    subRegion.getWrapperBase( ParticleSubRegion::viewKeyStruct::particleRankString() ).move( hostMemorySpace, true );
+    subRegion.getWrapperBase( ParticleSubRegion::viewKeyStruct::particleIDString() ).move( hostMemorySpace, true );
+    subRegion.getWrapperBase( fields::mpm::particleMaterialType::key() ).move( hostMemorySpace, true );
+    subRegion.getWrapperBase( fields::mpm::particleDeleteFlag::key() ).move( hostMemorySpace, true );
+
+    arrayView3d< real64 const > const gradient =
+      subRegion.getField< fields::mpm::particleVelocityGradient >();
+    arrayView1d< real64 > const rawTrace =
+      subRegion.getField< fields::mpm::particleLBarRawTrace >();
+    arrayView1d< real64 > const finalTrace =
+      subRegion.getField< fields::mpm::particleLBarSmoothedTrace >();
+    SortedArrayView< localIndex const > const active = subRegion.activeParticleIndices();
+    active.move( hostMemorySpace );
+    for( localIndex pp = 0; pp < active.size(); ++pp )
+    {
+      localIndex const p = active[pp];
+      real64 trace = 0.0;
+      for( int d = 0; d < activeDimensions; ++d )
+      {
+        trace += gradient[p][d][d];
+      }
+      GEOS_ERROR_IF( !std::isfinite( trace ), "LBar encountered a nonfinite raw velocity-gradient trace." );
+      rawTrace[p] = trace;
+      finalTrace[p] = trace;
+    }
+  } );
+
+  // Resolve the current raw trace of ghost particles. Ghost particle state is
+  // refreshed before G2P, but the G2P gradient is computed only on owners.
+  // Request by (flat subregion ordinal, global particle ID) and receive the
+  // owner's scalar trace. All ranks participate, even those without ghosts.
+  if( numRanks > 1 )
+  {
+    struct GhostLocation
+    {
+      localIndex subRegion;
+      localIndex particle;
+    };
+    stdVector< GhostLocation > ghostLocations;
+    array1d< globalIndex > requests;
+    for( localIndex sr = 0; sr < static_cast< localIndex >( subRegions.size() ); ++sr )
+    {
+      ParticleSubRegion & subRegion = *subRegions[sr];
+      arrayView1d< int const > const owner = subRegion.getParticleRank();
+      arrayView1d< globalIndex const > const globalIDs = subRegion.getParticleID();
+      arrayView1d< int const > const deleted = subRegion.getField< fields::mpm::particleDeleteFlag >();
+      for( localIndex p = 0; p < subRegion.size(); ++p )
+      {
+        if( owner[p] >= 0 && owner[p] != rank && deleted[p] != 1 )
+        {
+          ghostLocations.push_back( { sr, p } );
+          requests.emplace_back( static_cast< globalIndex >( sr ) );
+          requests.emplace_back( globalIDs[p] );
+        }
+      }
+    }
+
+    GEOS_ERROR_IF( requests.size() > static_cast< localIndex >( std::numeric_limits< int >::max() ),
+                   "LBar ghost request count exceeds MPI int capacity." );
+    array1d< int > counts;
+    MpiWrapper::allGather( static_cast< int >( requests.size() ), counts, MPI_COMM_GEOS );
+    array1d< int > displacements( numRanks );
+    int totalWords = 0;
+    for( int r = 0; r < numRanks; ++r )
+    {
+      GEOS_ERROR_IF( counts[r] < 0 || counts[r] % 2 != 0 ||
+                     counts[r] > std::numeric_limits< int >::max() - totalWords,
+                     "Invalid LBar MPI ghost request size." );
+      displacements[r] = totalWords;
+      totalWords += counts[r];
+    }
+
+    if( totalWords > 0 )
+    {
+      array1d< globalIndex > allRequests( totalWords );
+      MpiWrapper::allgatherv( requests.data(), static_cast< int >( requests.size() ),
+                              allRequests.data(), counts.data(), displacements.data(), MPI_COMM_GEOS );
+
+      // Build per-subregion owner-only ID maps once, not once per query.
+      stdVector< std::unordered_map< globalIndex, localIndex > > ownedLookup( subRegions.size() );
+      for( localIndex sr = 0; sr < static_cast< localIndex >( subRegions.size() ); ++sr )
+      {
+        ParticleSubRegion & subRegion = *subRegions[sr];
+        arrayView1d< int const > const owner = subRegion.getParticleRank();
+        arrayView1d< globalIndex const > const ids = subRegion.getParticleID();
+        arrayView1d< int const > const deleted = subRegion.getField< fields::mpm::particleDeleteFlag >();
+        for( localIndex p = 0; p < subRegion.size(); ++p )
+        {
+          if( owner[p] == rank && deleted[p] != 1 )
+          {
+            ownedLookup[sr].emplace( ids[p], p );
+          }
+        }
+      }
+
+      array1d< real64 > responsesLocal( totalWords / 2 );
+      array1d< real64 > responsesGlobal( totalWords / 2 );
+      array1d< int > ownersLocal( totalWords / 2 );
+      array1d< int > ownersGlobal( totalWords / 2 );
+      responsesLocal.zero();
+      ownersLocal.zero();
+      for( int i = 0; i < totalWords / 2; ++i )
+      {
+        globalIndex const srWord = allRequests[2*i];
+        if( srWord < 0 || srWord >= static_cast< globalIndex >( subRegions.size() ) )
+        {
+          continue;
+        }
+        localIndex const sr = static_cast< localIndex >( srWord );
+        auto const found = ownedLookup[sr].find( allRequests[2*i+1] );
+        if( found != ownedLookup[sr].end() )
+        {
+          arrayView1d< real64 const > const rawTrace =
+            subRegions[sr]->getField< fields::mpm::particleLBarRawTrace >();
+          responsesLocal[i] = rawTrace[found->second];
+          ownersLocal[i] = 1;
+        }
+      }
+      MpiWrapper::allReduce( responsesLocal, responsesGlobal, MpiWrapper::Reduction::Sum, MPI_COMM_GEOS );
+      MpiWrapper::allReduce( ownersLocal, ownersGlobal, MpiWrapper::Reduction::Sum, MPI_COMM_GEOS );
+
+      int const offset = displacements[rank] / 2;
+      for( localIndex i = 0; i < static_cast< localIndex >( ghostLocations.size() ); ++i )
+      {
+        GEOS_ERROR_IF( ownersGlobal[offset+i] != 1,
+                       "LBar ghost trace exchange found zero or multiple owners for one particle. "
+                       "Check particle global IDs and subregion ordering across ranks." );
+        GhostLocation const location = ghostLocations[i];
+        arrayView1d< real64 > const rawTrace =
+          subRegions[location.subRegion]->getField< fields::mpm::particleLBarRawTrace >();
+        rawTrace[location.particle] = responsesGlobal[offset+i];
+      }
+    }
+  }
+
+  // The nested particle views follow the region/subregion IDs stored by
+  // OrderedVariableToManyParticleRelation. They are read-only during pass 2.
+  auto const traceAccessor = particleManager.constructArrayViewAccessor< real64, 1 >( "particleLBarRawTrace" );
+  auto const volumeAccessor = particleManager.constructArrayViewAccessor< real64, 1 >( "particleVolume" );
+  auto const positionAccessor = particleManager.constructArrayViewAccessor< real64, 2 >( "particleCenter" );
+  auto const groupAccessor = particleManager.constructArrayViewAccessor< int, 1 >( "particleGroup" );
+  auto const materialAccessor = particleManager.constructArrayViewAccessor< int, 1 >( "particleMaterialType" );
+  auto const surfaceAccessor = particleManager.constructArrayViewAccessor< integer, 1 >( "particleSurfaceFlag" );
+  auto const deleteAccessor = particleManager.constructArrayViewAccessor< int, 1 >( "particleDeleteFlag" );
+  auto const traceView = traceAccessor.toNestedViewConst();
+  auto const volumeView = volumeAccessor.toNestedViewConst();
+  auto const positionView = positionAccessor.toNestedViewConst();
+  auto const groupView = groupAccessor.toNestedViewConst();
+  auto const materialView = materialAccessor.toNestedViewConst();
+  auto const surfaceView = surfaceAccessor.toNestedViewConst();
+  auto const deleteView = deleteAccessor.toNestedViewConst();
+
+  for( ParticleSubRegion * const subRegionPtr : subRegions )
+  {
+    ParticleSubRegion & subRegion = *subRegionPtr;
+    OrderedVariableToManyParticleRelation & neighbors = subRegion.neighborList();
+    neighbors.m_numParticles.move( hostMemorySpace, true );
+    auto regionMutable = neighbors.m_toParticleRegion.toView();
+    auto subRegionMutable = neighbors.m_toParticleSubRegion.toView();
+    auto particleMutable = neighbors.m_toParticleIndex.toView();
+    regionMutable.move( hostMemorySpace );
+    subRegionMutable.move( hostMemorySpace );
+    particleMutable.move( hostMemorySpace );
+
+    arrayView1d< localIndex const > const neighborCounts = neighbors.m_numParticles.toViewConst();
+    auto const neighborRegions = neighbors.m_toParticleRegion.toViewConst();
+    auto const neighborSubRegions = neighbors.m_toParticleSubRegion.toViewConst();
+    auto const neighborParticles = neighbors.m_toParticleIndex.toViewConst();
+    arrayView3d< real64 > const gradient = subRegion.getField< fields::mpm::particleVelocityGradient >();
+    arrayView1d< real64 const > const rawTrace = subRegion.getField< fields::mpm::particleLBarRawTrace >();
+    arrayView1d< real64 > const smoothedTrace = subRegion.getField< fields::mpm::particleLBarSmoothedTrace >();
+    arrayView1d< int const > const groups = subRegion.getParticleGroup();
+    arrayView1d< int const > const materials = subRegion.getField< fields::mpm::particleMaterialType >();
+    arrayView1d< integer const > const surfaceFlags = subRegion.getParticleSurfaceFlag();
+    arrayView2d< real64 const > const positions = subRegion.getParticleCenter();
+    SortedArrayView< localIndex const > const active = subRegion.activeParticleIndices();
+    active.move( hostMemorySpace );
+    GEOS_ERROR_IF( neighborCounts.size() != active.size(),
+                   "LBar neighbor rows must match active particle ordinals." );
+
+    for( localIndex pp = 0; pp < active.size(); ++pp )
+    {
+      localIndex const p = active[pp];
+      real64 const originalTrace = rawTrace[p];
+      // Never average across existing damaged/cohesive interface surfaces.
+      if( surfaceFlags[p] == mpm::toInteger( mpm::SurfaceFlag::FullyDamaged ) ||
+          surfaceFlags[p] == mpm::toInteger( mpm::SurfaceFlag::Cohesive ) ||
+          surfaceFlags[p] == mpm::toInteger( mpm::SurfaceFlag::DamagedCohesive ) )
+      {
+        continue;
+      }
+
+      real64 numerator = 0.0;
+      real64 denominator = 0.0;
+      for( localIndex n = 0; n < neighborCounts[pp]; ++n )
+      {
+        localIndex const regionIndex = neighborRegions[pp][n];
+        localIndex const subRegionIndex = neighborSubRegions[pp][n];
+        localIndex const q = neighborParticles[pp][n];
+        if( deleteView[regionIndex][subRegionIndex][q] == 1 ||
+            groupView[regionIndex][subRegionIndex][q] != groups[p] ||
+            materialView[regionIndex][subRegionIndex][q] != materials[p] )
+        {
+          continue;
+        }
+        integer const neighborSurfaceFlag = surfaceView[regionIndex][subRegionIndex][q];
+        if( neighborSurfaceFlag == mpm::toInteger( mpm::SurfaceFlag::FullyDamaged ) ||
+            neighborSurfaceFlag == mpm::toInteger( mpm::SurfaceFlag::Cohesive ) ||
+            neighborSurfaceFlag == mpm::toInteger( mpm::SurfaceFlag::DamagedCohesive ) )
+        {
+          continue;
+        }
+        real64 const volume = volumeView[regionIndex][subRegionIndex][q];
+        if( !( volume > 0.0 ) || !std::isfinite( volume ) )
+        {
+          continue;
+        }
+        real64 distanceSquared = 0.0;
+        for( int d = 0; d < ( isPlane ? 2 : 3 ); ++d )
+        {
+          real64 const dx = positions[p][d] - positionView[regionIndex][subRegionIndex][q][d];
+          distanceSquared += dx * dx;
+        }
+        real64 const distance = std::sqrt( distanceSquared );
+        real64 const kernelWeight = mpmLBar::neighborhoodWeight( m_LBar, distance, radius );
+        real64 const weight = volume * kernelWeight;
+        if( weight > 0.0 && std::isfinite( weight ) )
+        {
+          numerator += weight * traceView[regionIndex][subRegionIndex][q];
+          denominator += weight;
+        }
+      }
+
+      real64 const averagedTrace = denominator > 0.0 ? numerator / denominator : originalTrace;
+      real64 const blendedTrace = mpmLBar::blendedTrace( originalTrace, averagedTrace, scale );
+      GEOS_ERROR_IF( !std::isfinite( blendedTrace ), "LBar produced a nonfinite volumetric velocity-gradient trace." );
+      mpmLBar::replaceTrace( gradient[p], activeDimensions, originalTrace, blendedTrace );
+      smoothedTrace[p] = blendedTrace;
+    }
+  }
+
+#ifdef GEOS_USE_DEVICE
+  // The next deformation update runs on the device. Restore the modified
+  // L and the particle geometry/identity fields that host-side smoothing read.
+  for( ParticleSubRegion * const subRegion : subRegions )
+  {
+    subRegion->getWrapperBase( fields::mpm::particleVelocityGradient::key() ).move( parallelDeviceMemorySpace, true );
+    subRegion->getWrapperBase( ParticleSubRegion::viewKeyStruct::particleCenterString() ).move( parallelDeviceMemorySpace );
+    subRegion->getWrapperBase( ParticleSubRegion::viewKeyStruct::particleVolumeString() ).move( parallelDeviceMemorySpace );
+    subRegion->getWrapperBase( ParticleSubRegion::viewKeyStruct::particleGroupString() ).move( parallelDeviceMemorySpace );
+    subRegion->getWrapperBase( ParticleSubRegion::viewKeyStruct::particleSurfaceFlagString() ).move( parallelDeviceMemorySpace );
+    subRegion->getWrapperBase( fields::mpm::particleMaterialType::key() ).move( parallelDeviceMemorySpace );
+    subRegion->getWrapperBase( fields::mpm::particleDeleteFlag::key() ).move( parallelDeviceMemorySpace );
+    subRegion->getWrapperBase( ParticleSubRegion::viewKeyStruct::particleRankString() ).move( parallelDeviceMemorySpace );
+    subRegion->getWrapperBase( ParticleSubRegion::viewKeyStruct::particleIDString() ).move( parallelDeviceMemorySpace );
+
+    // Later optional SPH/damage/overlap kernels may still use this step's
+    // neighbor relation. Restore its device views after host-side filtering.
+    SortedArrayView< localIndex const > const active = subRegion->activeParticleIndices();
+    active.move( parallelDeviceMemorySpace );
+    OrderedVariableToManyParticleRelation & neighbors = subRegion->neighborList();
+    neighbors.m_numParticles.move( parallelDeviceMemorySpace );
+    neighbors.m_toParticleRegion.move( parallelDeviceMemorySpace );
+    neighbors.m_toParticleSubRegion.move( parallelDeviceMemorySpace );
+    neighbors.m_toParticleIndex.move( parallelDeviceMemorySpace );
+  }
+#endif
 }
 
 /**

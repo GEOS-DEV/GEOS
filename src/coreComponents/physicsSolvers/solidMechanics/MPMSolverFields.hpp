@@ -359,6 +359,24 @@ namespace mpm
                  WRITE_AND_READ,
                  "Step-secant deformation-gradient rate (F_{n+1}-F_n)/dt retained for compatibility." );
 
+  /** Raw volumetric velocity-gradient trace before optional L-bar smoothing. */
+  DECLARE_FIELD( particleLBarRawTrace,
+                 "particleLBarRawTrace",
+                 array1d< real64 >,
+                 0.0,
+                 LEVEL_1,
+                 NO_WRITE,
+                 "Unsmoothed volumetric velocity-gradient trace, including the hoop term in axisymmetry [1/s]." );
+
+  /** Trace used by the mechanical deformation/constitutive update after L-bar. */
+  DECLARE_FIELD( particleLBarSmoothedTrace,
+                 "particleLBarSmoothedTrace",
+                 array1d< real64 >,
+                 0.0,
+                 LEVEL_1,
+                 NO_WRITE,
+                 "L-bar volumetric velocity-gradient trace after blending [1/s]." );
+
   /**
    * @brief Particle spatial velocity gradient L, stored as [particle][3][3].
    * The inactive Cartesian 2D components are handled by the formulation; axisymmetry can supply a hoop

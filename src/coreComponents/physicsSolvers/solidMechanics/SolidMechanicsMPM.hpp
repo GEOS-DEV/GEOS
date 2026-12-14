@@ -833,6 +833,9 @@ public:
   void computeParticleFieldMappings( ParticleManager & particleManager,
                                      NodeManager & nodeManager );
 
+  /// @brief Smooths only tr(L) using same-material/contact particle neighborhoods.
+  void applyLBarSmoothing( ParticleManager & particleManager );
+
   /// @brief Advances particle deformation gradients using the reconstructed velocity gradient.
   void updateDeformationGradient( real64 dt,
                                   ParticleManager & particleManager );
