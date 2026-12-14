@@ -74,7 +74,8 @@
         type="injector"
         control="totalVolRate"
         useSurfaceConditions="1"
-        surfacePressure="101325">
+        surfacePressure="101325"
+        surfaceTemperature="288.71">
         <MaximumBHPConstraint
           name="maxbhp"
           targetBHP="5e7"
