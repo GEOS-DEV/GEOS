@@ -141,7 +141,7 @@ private:
   array1d< real64 > m_injectionStream;
 
   /// Temperature at the injector
-  real64 m_injectionTemperature;
+  real64 m_injectionTemperature = -1.0;
 
 };
 

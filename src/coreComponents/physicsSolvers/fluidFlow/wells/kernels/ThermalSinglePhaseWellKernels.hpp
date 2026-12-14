@@ -657,7 +657,7 @@ protected:
   /// Controls
   ConstraintTypeId const m_currentControl;
   real64 const m_constraintValue;
-  real64 m_targetBHP;
+  real64 m_targetBHP = 0.0;
 
   /// View on the volume
   arrayView1d< real64 const > const m_volume;
