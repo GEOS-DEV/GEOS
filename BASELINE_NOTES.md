@@ -5,6 +5,10 @@ This file is designed to track changes to the integrated test baselines.
 Any developer who updates the baseline ID in the .integrated_tests.yaml file is expected to create an entry in this file with the pull request number, date, and their justification for rebaselining.
 These notes should be in reverse-chronological order, and use the following time format: (YYYY-MM-DD).
 
+PR #4212 (2026-12-14) <https://storage.googleapis.com/geosx/integratedTests/baseline_integratedTests-pr4212-18142-a6a8039.tar.gz>
+=====================
+Default maxSubSteps raised from 10 to 100. Only the restart files change (the new default is written in them), no result changes.
+
 PR #4146 (2026-12-03) <https://storage.googleapis.com/geosx/integratedTests/baseline_integratedTests-pr4146-18104-f093e3f.tar.gz>
 =====================
 Add integrated test for single-phase thermal wells, and allow a perforation in the top well element of thermal wells
