@@ -339,7 +339,7 @@ protected:
     return out;
   }
 
-  /// Box cell of size DX, DY, DZ around its centre
+  /// Box cell of size DX, DY, DZ around its center
   static real64 chordBox( PerfInfo const & p, real64 const (&dir)[3] )
   {
     return chordBetweenPlanes( p.point, dir, { { 1, 0, 0, p.center[0] - DX / 2, p.center[0] + DX / 2 },
@@ -384,7 +384,7 @@ TEST_F( WellIndexProjectionTest, verticalAndSlantedWells )
     EXPECT_DOUBLE_EQ( p.trans, peaceman( DX, DY, DZ, k.kx, k.ky ) );
   }
 
-  // slanted through cell centres: chord dz / cos(60) = 4 m, far below the old h = dx = 20 m
+  // slanted through cell centers: chord dz / cos(60) = 4 m, far below the old h = dx = 20 m
   real64 const dir[3] = { SIN60, 0, -COS60 };
   checkWell( 2, dir, k, chordBox, 2 );
   for( PerfInfo const & p : perforations( 2 ) )
@@ -410,7 +410,7 @@ TEST_F( WellIndexProjectionTest, horizontalWells )
     EXPECT_DOUBLE_EQ( p.trans, peaceman( DX, DZ, DY, k.kx, k.kz ) );
   }
 
-  // diagonal through cell centres: chord 20 sqrt(2) m, so 20 m along x and along y
+  // diagonal through cell centers: chord 20 sqrt(2) m, so 20 m along x and along y
   real64 const diag[3] = { 1 / std::sqrt( 2.0 ), 1 / std::sqrt( 2.0 ), 0 };
   checkWell( 2, diag, k, chordBox, 2 );
   for( PerfInfo const & p : perforations( 2 ) )
@@ -419,11 +419,11 @@ TEST_F( WellIndexProjectionTest, horizontalWells )
   }
 }
 
-/// Anisotropic permeability with a well slanted in x, y and z, and a perforation off the cell centre
-TEST_F( WellIndexProjectionTest, anisotropicAndOffCentre )
+/// Anisotropic permeability with a well slanted in x, y and z, and a perforation off the cell center
+TEST_F( WellIndexProjectionTest, anisotropicAndOffCenter )
 {
   Perm const k{ 1.0e-13, 4.0e-14, 1.0e-14 };
-  // well 1: 60 degrees from the vertical, azimuth 30 degrees from x, through the cell centre (30, 30, 13)
+  // well 1: 60 degrees from the vertical, azimuth 30 degrees from x, through the cell center (30, 30, 13)
   real64 const dir1[3] = { SIN60 * SIN60, SIN60 * COS60, -COS60 };
   real64 const head1[3] = { 30 - 18 * dir1[0], 30 - 18 * dir1[1], 22 };
   real64 const tail1[3] = { 30 + 26 * dir1[0], 30 + 26 * dir1[1], 0 };
@@ -433,7 +433,7 @@ TEST_F( WellIndexProjectionTest, anisotropicAndOffCentre )
   real64 const tail2[3] = { 39 + 26 * SIN60, 10, 0 };
   setup( problem( internalMesh( "C3D8" ), "</InternalMesh>",
                   well( "azimuth", 1, head1, tail1, 18, 39 ) +
-                  well( "offCentre", 2, head2, tail2, 18, 39 ), k ) );
+                  well( "offCenter", 2, head2, tail2, 18, 39 ), k ) );
 
   checkWell( 1, dir1, k, chordBox, 2 );
   checkWell( 2, dir2, k, chordBox, 2 );

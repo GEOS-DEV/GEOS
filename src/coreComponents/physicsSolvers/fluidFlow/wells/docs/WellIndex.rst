@@ -15,7 +15,7 @@ In the perforation terms of the :ref:`CompositionalMultiphaseWell`, the rate of 
 
 where :math:`\lambda_{\ell}` is the phase mobility and :math:`\Delta \Phi` is the potential difference between the well segment and the reservoir element.
 The well index :math:`WI` carries the geometry only.
-It has the units of a permeability times a length, square metres times metres.
+It has the units of a permeability times a length, square meters times meters.
 
 A reservoir element is much larger than the wellbore, so the pressure of the element is not the pressure near the well.
 Peaceman showed that the element pressure equals the steady radial pressure at an equivalent radius :math:`r_{eq}` from the well [1]_ [2]_.
@@ -125,14 +125,14 @@ The method has three known limits.
 - The chord is the length of the whole well line inside the element.
   When several perforations fall in the same element, each of them gets the full chord, so the element is counted more than once.
 - The Peaceman formulas assume steady radial flow far from the ends of the well.
-  End effects near the toe and the heel, and the interaction between neighbouring wells, are not modelled.
+  End effects near the toe and the heel, and the interaction between neighboring wells, are not modeled.
 
 The first limit matters most on unstructured meshes.
 On tetrahedra, wedges and pyramids the chord is exact, but the transverse sizes, and with them the equivalent radius, are approximate.
 The well index on these elements is therefore an approximation, better than the axis method for deviated wells but not as accurate as on box-shaped elements.
 
 Two extensions address these limits.
-Aavatsmark and Klausen derived a seminumerical well index for wells in any direction that also takes the neighbouring elements into account, for a homogeneous medium with diagonal permeability [4]_.
+Aavatsmark and Klausen derived a seminumerical well index for wells in any direction that also takes the neighboring elements into account, for a homogeneous medium with diagonal permeability [4]_.
 Their method applies to any grid.
 Wolfsteiner, Durlofsky and Aziz computed well indices on arbitrary grids from a semianalytical reference solution built on Green's functions, which also covers curved and multilateral wells and end effects [5]_.
 Both compute the index from a local numerical solution around the well, which is the planned extension for unstructured meshes.
@@ -179,9 +179,9 @@ The table gives the median error over the elements away from the top and bottom,
      - 158 %
      - 10.6 %
 
-The axis method underestimates the index up to 45 degrees, where it treats the well as vertical with the element height as its length, and overestimates it beyond, where it uses the full horizontal element size for a well that runs only a few metres inside the element.
+The axis method underestimates the index up to 45 degrees, where it treats the well as vertical with the element height as its length, and overestimates it beyond, where it uses the full horizontal element size for a well that runs only a few meters inside the element.
 The projection method stays within 11 % at every angle.
-The unit test ``testWellIndexProjection`` checks the implementation against the formulas of this page for vertical, horizontal, deviated, anisotropic, off-centre, dipping and tetrahedral cases.
+The unit test ``testWellIndexProjection`` checks the implementation against the formulas of this page for vertical, horizontal, deviated, anisotropic, off-center, dipping and tetrahedral cases.
 
 Example
 ========
@@ -199,7 +199,7 @@ Giving the well index in the input
 
 Each ``Perforation`` element of a well accepts two optional attributes.
 
-- ``transmissibility`` sets the well index :math:`WI` of that perforation directly, in square metres times metres.
+- ``transmissibility`` sets the well index :math:`WI` of that perforation directly, in square meters times meters.
   When it is given, GEOS uses it as is and skips the computation above.
   A value of zero closes the perforation.
 - ``skinFactor`` sets the dimensionless skin factor :math:`s` used in the computed index.
