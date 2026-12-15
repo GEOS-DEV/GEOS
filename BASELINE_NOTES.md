@@ -5,6 +5,10 @@ This file is designed to track changes to the integrated test baselines.
 Any developer who updates the baseline ID in the .integrated_tests.yaml file is expected to create an entry in this file with the pull request number, date, and their justification for rebaselining.
 These notes should be in reverse-chronological order, and use the following time format: (YYYY-MM-DD).
 
+PR #4211 (2026-12-14) <https://storage.googleapis.com/geosx/integratedTests/baseline_integratedTests-pr4211-18153-ccdbd8f.tar.gz>
+=====================
+Well estimator on by default (estimateWellSolution 0 to 1). The restart files of the well tests change, since the estimator now runs in them.
+
 PR #4146 (2026-12-03) <https://storage.googleapis.com/geosx/integratedTests/baseline_integratedTests-pr4146-18104-f093e3f.tar.gz>
 =====================
 Add integrated test for single-phase thermal wells, and allow a perforation in the top well element of thermal wells
