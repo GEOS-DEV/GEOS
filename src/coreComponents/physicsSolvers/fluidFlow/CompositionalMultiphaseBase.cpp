@@ -2615,7 +2615,7 @@ real64 CompositionalMultiphaseBase::setNextDtBasedOnStateChange( real64 const & 
       nextDtTemperature = currentDt * ( 1.0 + m_solutionChangeScalingFactor ) * m_targetRelativeTempChange
                           / std::max( eps, maxRelativeTempChange + m_solutionChangeScalingFactor * m_targetRelativeTempChange );
       if( m_nonlinearSolverParameters.getLogLevel() > 0 )
-        GEOS_LOG_RANK_0( GEOS_FMT( "{}: next time step based on temperature change = {}", getName(), nextDtPhaseVolFrac ));
+        GEOS_LOG_RANK_0( GEOS_FMT( "{}: next time step based on temperature change = {}", getName(), nextDtTemperature ));
     }
 
     return std::min( std::min( nextDtPressure, std::min( nextDtPhaseVolFrac, nextDtCompFrac ) ), nextDtTemperature );
@@ -2741,7 +2741,7 @@ real64 CompositionalMultiphaseBase::setNextDtBasedOnStateChange( real64 const & 
       nextDtTemperature = currentDt * ( 1.0 + m_solutionChangeScalingFactor ) * m_targetRelativeTempChange
                           / std::max( eps, maxRelativeTempChange + m_solutionChangeScalingFactor * m_targetRelativeTempChange );
       GEOS_LOG_LEVEL_RANK_0_ON_GROUP( logInfo::TimeStep,
-                                      GEOS_FMT( "{}: next time step based on temperature change = {}", getName(), nextDtPhaseVolFrac ),
+                                      GEOS_FMT( "{}: next time step based on temperature change = {}", getName(), nextDtTemperature ),
                                       m_nonlinearSolverParameters );
     }
 

@@ -19,6 +19,8 @@
 #include "functions/FunctionManager.hpp"
 #include "functions/FunctionBase.hpp"
 #include "functions/TableFunction.hpp"
+#include "common/format/table/TableFormatter.hpp"
+#include "common/format/StringUtilities.hpp"
 #include "functions/MultivariableTableFunction.hpp"
 #include "functions/MultivariableTableFunctionKernels.hpp"
 //#include "mainInterface/GeosxState.hpp"
@@ -296,6 +298,72 @@ TEST( FunctionTests, 2DTable )
   }
 }
 
+
+
+TEST( FunctionTests, 2DTable_csvOutput )
+{
+  FunctionManager * functionManager = &FunctionManager::getInstance();
+
+  // f(x, y) = x + 10*y on a 3 x 2 grid, values in Fortran order (x fastest).
+  // A transposed writer would put f(x_j, y_i) in place of f(x_i, y_j).
+  array1d< array1d< real64 > > coordinates;
+  coordinates.resize( 2 );
+  coordinates[0].resize( 3 );
+  coordinates[0][0] = 1.0;
+  coordinates[0][1] = 2.0;
+  coordinates[0][2] = 3.0;
+  coordinates[1].resize( 2 );
+  coordinates[1][0] = 10.0;
+  coordinates[1][1] = 20.0;
+
+  array1d< real64 > values( 6 );
+  for( localIndex j = 0; j < 2; ++j )
+  {
+    for( localIndex i = 0; i < 3; ++i )
+    {
+      values[i + 3 * j] = coordinates[0][i] + 10.0 * coordinates[1][j];
+    }
+  }
+
+  TableFunction & table = dynamicCast< TableFunction & >( *functionManager->createChild( "TableFunction", "table_csv" ) );
+  table.setTableCoordinates( coordinates );
+  table.setTableValues( values );
+  table.reInitializeFunction();
+
+  string const csv = TableCSVFormatter().toString( table );
+
+  // Expected layout: a header with the first coordinate per column, then one row per value of the second coordinate.
+  auto const valueAfterEqual = []( string const & cell ) { return std::stod( cell.substr( cell.find( '=' ) + 1 ) ); };
+  std::istringstream lines( csv );
+  string line;
+  ASSERT_TRUE( static_cast< bool >( std::getline( lines, line ) ) );
+  stdVector< string > header = stringutilities::tokenize( line, "," );
+  ASSERT_EQ( header.size(), 4 );
+  for( localIndex i = 0; i < 3; ++i )
+  {
+    EXPECT_NE( header[i + 1].find( 'x' ), string::npos );
+    EXPECT_DOUBLE_EQ( valueAfterEqual( header[i + 1] ), coordinates[0][i] );
+  }
+  localIndex numRows = 0;
+  while( std::getline( lines, line ) )
+  {
+    if( line.empty() )
+    {
+      continue;
+    }
+    stdVector< string > cells = stringutilities::tokenize( line, "," );
+    ASSERT_EQ( cells.size(), 4 );
+    EXPECT_NE( cells[0].find( 'y' ), string::npos );
+    real64 const y = valueAfterEqual( cells[0] );
+    EXPECT_DOUBLE_EQ( y, coordinates[1][numRows] );
+    for( localIndex i = 0; i < 3; ++i )
+    {
+      EXPECT_DOUBLE_EQ( std::stod( cells[i + 1] ), coordinates[0][i] + 10.0 * y );
+    }
+    ++numRows;
+  }
+  EXPECT_EQ( numRows, 2 );
+}
 
 TEST( FunctionTests, 4DTable_multipleInputs )
 {
