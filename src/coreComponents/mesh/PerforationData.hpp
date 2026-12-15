@@ -343,6 +343,25 @@ private:
                                       localIndex const er, localIndex const esr, localIndex const ei,
                                       real64 & dx, real64 & dy, real64 & dz ) const;
 
+  /**
+   * @brief Compute the length of the well line inside the reservoir element containing a perforation.
+   *        The line goes through the perforation along the well direction, and the element is assumed convex:
+   *        the chord is bounded by the planes of the element faces.
+   * @param[in] mesh target mesh level
+   * @param[in] er  index of the element region containing the reservoir element
+   * @param[in] esr  index of the element subRegion containing the reservoir element
+   * @param[in] ei  index of the reservoir element
+   * @param[in] point location of the perforation
+   * @param[in] direction unit vector along the well
+   * @param[out] chord length of the well line inside the element
+   * @return true if the chord could be computed (cell element, finite positive length), false otherwise
+   */
+  bool getChordInReservoirElement( MeshLevel const & mesh,
+                                   localIndex const er, localIndex const esr, localIndex const ei,
+                                   arraySlice1d< real64 const > const & point,
+                                   real64 const (&direction)[3],
+                                   real64 & chord ) const;
+
   ///@}
 
 

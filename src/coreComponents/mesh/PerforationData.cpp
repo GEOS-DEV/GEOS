@@ -174,12 +174,6 @@ void PerforationData::computeWellTransmissibility( MeshLevel const & mesh,
                   InputError, getDataContext() );
     }
 
-    real64 d1 = 0;
-    real64 d2 = 0;
-    real64 h  = 0;
-    real64 k1 = 0;
-    real64 k2 = 0;
-
     // get the index of the well element, and of the neighboring well nodes
     localIndex const wellElemIndex = m_wellElementIndex[iperf];
     localIndex const topNode = elemToNodeMap[wellElemIndex][LineBlockABC::NodeLocation::TOP];
@@ -192,50 +186,81 @@ void PerforationData::computeWellTransmissibility( MeshLevel const & mesh,
     LvArray::tensorOps::subtract< 3 >( topToBottomVec, X[topNode] );
     LvArray::tensorOps::normalize< 3 >( topToBottomVec );
 
-    // check if this is a vertical well or a horizontal well
-    // assign d1, d2, h, k1, and k2 accordingly
-    decideWellDirection( topToBottomVec,
-                         dx, dy, dz, perm[er][esr][ei][0],
-                         d1, d2, h, k1, k2 );
-
-    real64 const k21 = k1 > 0
-                     ? k2 / k1
-                     : 0;
-    real64 const k12 = k2 > 0
-                     ? k1 / k2
-                     : 0;
-
-    // compute the equivalent radius
-    real64 const num = 0.28 * sqrt( d1*d1 * sqrt( k21 ) + d2*d2 * sqrt( k12 ) );
-    real64 const den = std::pow( k12, 0.25 ) + std::pow( k21, 0.25 );
-    real64 const rEq = (den > 0)
-                     ? num / den
-                     : 0.0;
-
-    real64 const kh = h * sqrt( k1 * k2 );
-
-    arrayView1d< real64 const > const & wellElemRadius =
+    arrayView1d< real64 const > const wellElemRadius =
       wellElemSubRegion.getReference< array1d< real64 > >( WellElementSubRegion::viewKeyStruct::radiusString() );
+    real64 const rw = wellElemRadius[wellElemIndex];
 
-    if( rEq < wellElemRadius[wellElemIndex] )
+    // Peaceman index of the well along one direction, for a well length h in the element
+    auto const peacemanIndex = [&]( real64 const d1, real64 const d2, real64 const h, real64 const k1, real64 const k2 )
     {
-      WellElementRegion const & wellRegion = dynamicCast< WellElementRegion const & >( wellElemSubRegion.getParent().getParent() );
-      GEOS_THROW( GEOS_FMT( "The equivalent radius r_eq = {} is smaller than the well radius (r = {}) in {}",
-                            rEq,
-                            wellElemRadius[wellElemIndex],
-                            wellRegion.getWellGeneratorName() ),
-                  InputError, getDataContext() );
+      real64 const k21 = k1 > 0
+                       ? k2 / k1
+                       : 0;
+      real64 const k12 = k2 > 0
+                       ? k1 / k2
+                       : 0;
+
+      // compute the equivalent radius
+      real64 const num = 0.28 * sqrt( d1*d1 * sqrt( k21 ) + d2*d2 * sqrt( k12 ) );
+      real64 const den = std::pow( k12, 0.25 ) + std::pow( k21, 0.25 );
+      real64 const rEq = (den > 0)
+                       ? num / den
+                       : 0.0;
+
+      real64 const kh = h * sqrt( k1 * k2 );
+
+      if( rEq < rw )
+      {
+        WellElementRegion const & wellRegion = dynamicCast< WellElementRegion const & >( wellElemSubRegion.getParent().getParent() );
+        GEOS_THROW( GEOS_FMT( "The equivalent radius r_eq = {} is smaller than the well radius (r = {}) in {}",
+                              rEq,
+                              rw,
+                              wellRegion.getWellGeneratorName() ),
+                    InputError, getDataContext() );
+      }
+
+      // compute the well Peaceman index
+      real64 const wellIndex = 2 * M_PI * kh / ( std::log( rEq / rw ) + m_wellSkinFactor[iperf] );
+
+      if( wellIndex <= 0 )
+      {
+        WellElementRegion const & wellRegion = dynamicCast< WellElementRegion const & >( wellElemSubRegion.getParent().getParent() );
+        GEOS_THROW( GEOS_FMT( "The well index is negative or equal to zero in {}",
+                              wellRegion.getWellGeneratorName() ),
+                    InputError, getDataContext() );
+      }
+      return wellIndex;
+    };
+
+    auto const elemPerm = perm[er][esr][ei][0];
+
+    // length of the well line inside the reservoir element (chord through the perforation along the well direction)
+    real64 chord = 0;
+    if( getChordInReservoirElement( mesh, er, esr, ei, m_location[iperf], topToBottomVec, chord ) )
+    {
+      // projection method: one Peaceman index per axis for the projections of the chord, combined in quadrature.
+      // For a well along an axis, this is the Peaceman index of that axis with h equal to the element size.
+      real64 const hx = chord * fabs( topToBottomVec[0] );
+      real64 const hy = chord * fabs( topToBottomVec[1] );
+      real64 const hz = chord * fabs( topToBottomVec[2] );
+      real64 const minLength = 1e-6 * chord;
+      real64 const wix = ( hx > minLength ) ? peacemanIndex( dy, dz, hx, elemPerm[1], elemPerm[2] ) : 0.0;
+      real64 const wiy = ( hy > minLength ) ? peacemanIndex( dx, dz, hy, elemPerm[0], elemPerm[2] ) : 0.0;
+      real64 const wiz = ( hz > minLength ) ? peacemanIndex( dx, dy, hz, elemPerm[0], elemPerm[1] ) : 0.0;
+      m_wellTransmissibility[iperf] = sqrt( wix * wix + wiy * wiy + wiz * wiz );
     }
-
-    // compute the well Peaceman index
-    m_wellTransmissibility[iperf] = 2 * M_PI * kh / ( std::log( rEq / wellElemRadius[wellElemIndex] ) + m_wellSkinFactor[iperf] );
-
-    if( m_wellTransmissibility[iperf] <= 0 )
+    else
     {
-      WellElementRegion const & wellRegion = dynamicCast< WellElementRegion const & >( wellElemSubRegion.getParent().getParent() );
-      GEOS_THROW( GEOS_FMT( "The well index is negative or equal to zero in {}",
-                            wellRegion.getWellGeneratorName() ),
-                  InputError, getDataContext() );
+      // fallback: snap the well to its dominant axis and use the element size along that axis
+      real64 d1 = 0;
+      real64 d2 = 0;
+      real64 h  = 0;
+      real64 k1 = 0;
+      real64 k2 = 0;
+      decideWellDirection( topToBottomVec,
+                           dx, dy, dz, elemPerm,
+                           d1, d2, h, k1, k2 );
+      m_wellTransmissibility[iperf] = peacemanIndex( d1, d2, h, k1, k2 );
     }
   }
 }
@@ -281,6 +306,68 @@ void PerforationData::getReservoirElementDimensions( MeshLevel const & mesh,
       dz /= dx * dy;
     }
   } );
+}
+
+bool PerforationData::getChordInReservoirElement( MeshLevel const & mesh,
+                                                  localIndex const er, localIndex const esr, localIndex const ei,
+                                                  arraySlice1d< real64 const > const & point,
+                                                  real64 const (&direction)[3],
+                                                  real64 & chord ) const
+{
+  chord = 0;
+  ElementRegionManager const & elemManager = mesh.getElemManager();
+  ElementRegionBase const & region = elemManager.getRegion< ElementRegionBase >( er );
+  ElementSubRegionBase const & subRegionBase = region.getSubRegion< ElementSubRegionBase >( esr );
+  CellElementSubRegion const * const subRegion = dynamic_cast< CellElementSubRegion const * >( &subRegionBase );
+  if( subRegion == nullptr )
+  {
+    return false;
+  }
+
+  FaceManager const & faceManager = mesh.getFaceManager();
+  arrayView2d< real64 const > const faceCenter = faceManager.faceCenter();
+  arrayView2d< real64 const > const faceNormal = faceManager.faceNormal();
+  arrayView2d< real64 const > const elemCenter = subRegion->getElementCenter();
+  arrayView2d< localIndex const > const elemToFaces = subRegion->faceList().toViewConst();
+
+  // the line is point + t * direction; each face plane bounds t from below (entering) or from above (exiting)
+  real64 tMin = -LvArray::NumericLimits< real64 >::max;
+  real64 tMax = LvArray::NumericLimits< real64 >::max;
+  for( localIndex kf = 0; kf < elemToFaces.size( 1 ); ++kf )
+  {
+    localIndex const iface = elemToFaces[ei][kf];
+    if( iface < 0 )
+    {
+      continue;
+    }
+    real64 normal[3] = { faceNormal[iface][0], faceNormal[iface][1], faceNormal[iface][2] };
+    real64 toFace[3] = { faceCenter[iface][0] - elemCenter[ei][0],
+                         faceCenter[iface][1] - elemCenter[ei][1],
+                         faceCenter[iface][2] - elemCenter[ei][2] };
+    if( LvArray::tensorOps::AiBi< 3 >( normal, toFace ) < 0 )
+    {
+      LvArray::tensorOps::scale< 3 >( normal, -1.0 );   // outward normal
+    }
+    real64 const normalDotDir = LvArray::tensorOps::AiBi< 3 >( normal, direction );
+    if( fabs( normalDotDir ) < 1e-12 )
+    {
+      continue;   // face parallel to the well
+    }
+    real64 const t = ( normal[0] * ( faceCenter[iface][0] - point[0] )
+                       + normal[1] * ( faceCenter[iface][1] - point[1] )
+                       + normal[2] * ( faceCenter[iface][2] - point[2] ) ) / normalDotDir;
+    if( normalDotDir > 0 )
+    {
+      tMax = LvArray::math::min( tMax, t );
+    }
+    else
+    {
+      tMin = LvArray::math::max( tMin, t );
+    }
+  }
+
+  chord = tMax - tMin;
+  return std::isfinite( chord ) && chord > 0 && tMax < LvArray::NumericLimits< real64 >::max && tMin > -LvArray::NumericLimits< real64 >::max;
 }
 
 void PerforationData::connectToWellElements( LineBlockABC const & lineBlock,
