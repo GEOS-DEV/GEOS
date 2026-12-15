@@ -663,8 +663,14 @@ TEST_F( CompositionalMultiphaseReservoirSolverTest, constraintAtReferenceRegionH
       arraySlice1d< real64 const > const vals = jacobian.getEntries( row );
       for( localIndex k = 0; k < jacobian.numNonZeros( row ); ++k )
       {
-        if( cols[k] == colP ) { dP = vals[k]; }
-        if( cols[k] == colQ ) { dQ = vals[k]; }
+        if( cols[k] == colP )
+        {
+          dP = vals[k];
+        }
+        if( cols[k] == colQ )
+        {
+          dQ = vals[k];
+        }
       }
       EXPECT_NE( dQ, 0.0 );
       EXPECT_EQ( dP, 0.0 ) << "rate equation derivative with respect to the well pressure, dQ entry " << dQ;
