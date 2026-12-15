@@ -660,6 +660,18 @@ public:
   void setRegionAverageTemperature( real64 regionAverageTemperature ) { m_regionAverageTemperature = regionAverageTemperature; }
 
   /**
+   * @brief Whether the separator flash for the rate constraints uses the pressure and temperature of the
+   *        reference well element, so that the volumetric rates depend on them.
+   * @note Surface conditions and a valid reference-region average are fixed during the Newton loop, so their
+   *       pressure and temperature derivatives are zero. The test matches getReferenceConditions().
+   * @return true when the constraint equations need the pressure and temperature derivatives of the flash
+   */
+  bool flashUsesSegmentConditions() const
+  {
+    return m_useSurfaceConditions == 0 && !( m_regionAveragePressure > 0.0 && m_regionAverageTemperature > 0.0 );
+  }
+
+  /**
    * @brief Set well status from time and internal action, eg. all perfs closed
    * @param[in] currentTime the current time
    * @param[in] status

@@ -77,7 +77,8 @@ char const * xmlInput =
       <CompositionalMultiphaseWell
         name="wellControls2"
         control="totalVolRate"
-        type="injector">
+        type="injector"
+        referenceReservoirRegion="Region1">
         <MaximumBHPConstraint
           name="maxbhp"
           targetBHP="6e7"
@@ -605,6 +606,72 @@ TEST_F( CompositionalMultiphaseReservoirSolverTest, jacobianNumericalCheck_Press
       } );
     } );
   } );
+}
+
+// The injector's rate constraint is evaluated at the average conditions of Region1, which do not depend on the well
+// unknowns within a Newton iteration: its row in the Jacobian must not carry a well pressure derivative. Checked
+// directly, because the wrong entry (rate over density times the density's pressure derivative) is below the absolute
+// tolerance of the finite-difference comparison for the small rate of this deck.
+TEST_F( CompositionalMultiphaseReservoirSolverTest, constraintAtReferenceRegionHasNoPressureDerivative )
+{
+  DomainPartition & domain = state.getProblemManager().getDomainPartition();
+  WellManager & wellSolver = *solver->wellSolver();
+  CompositionalMultiphaseFVM & flowSolver = dynamicCast< CompositionalMultiphaseFVM & >( *solver->reservoirSolver() );
+  integer const NC = flowSolver.numFluidComponents();
+  DofManager const & dofManager = solver->getDofManager();
+  string const wellDofKey = dofManager.getKey( wellSolver.wellElementDofName() );
+
+  CRSMatrix< real64, globalIndex > const & jacobian = solver->getLocalMatrix();
+  array1d< real64 > residual( jacobian.numRows() );
+  solver->resetStateToBeginningOfStep( domain );
+
+  integer numChecked = 0;
+  wellSolver.forDiscretizationOnMeshTargets( domain.getMeshBodies(), [&]( string const &,
+                                                                          MeshLevel & meshLevel,
+                                                                          string_array const & regionNames )
+  {
+    meshLevel.getElemManager().forElementSubRegions< WellElementSubRegion >( regionNames,
+                                                                             [&]( localIndex const,
+                                                                                  WellElementSubRegion & subRegion )
+    {
+      WellControls & wellControls = wellSolver.getWellControls( subRegion );
+      if( wellControls.getName() != "wellControls2" || !subRegion.isLocallyOwned() )
+      {
+        return;
+      }
+      localIndex const iwelemRef = subRegion.getTopWellElementIndex();
+
+      // a sizable injection rate, so that a pressure derivative of the rate equation would show
+      arrayView1d< real64 > const connRate = subRegion.getField< fields::well::connectionRate >();
+      connRate.move( hostMemorySpace, true );
+      connRate[iwelemRef] = 1.0;
+      wellSolver.updateState( domain );
+
+      EXPECT_GT( wellControls.getRegionAveragePressure(), 0.0 );
+
+      jacobian.zero();
+      residual.zero();
+      wellControls.assembleWellConstraintTerms( time, dt, subRegion, dofManager, jacobian.toViewConstSizes(), residual.toView() );
+
+      jacobian.move( hostMemorySpace );
+      arrayView1d< globalIndex const > const dofNumber = subRegion.getReference< array1d< globalIndex > >( wellDofKey );
+      localIndex const row = dofNumber[iwelemRef] + compositionalMultiphaseWellKernels::RowOffset::CONTROL - dofManager.rankOffset();
+      globalIndex const colP = dofNumber[iwelemRef] + compositionalMultiphaseWellKernels::ColOffset::DPRES;
+      globalIndex const colQ = dofNumber[iwelemRef] + compositionalMultiphaseWellKernels::ColOffset::DCOMP + NC;
+      real64 dP = 0.0, dQ = 0.0;
+      arraySlice1d< globalIndex const > const cols = jacobian.getColumns( row );
+      arraySlice1d< real64 const > const vals = jacobian.getEntries( row );
+      for( localIndex k = 0; k < jacobian.numNonZeros( row ); ++k )
+      {
+        if( cols[k] == colP ) { dP = vals[k]; }
+        if( cols[k] == colQ ) { dQ = vals[k]; }
+      }
+      EXPECT_NE( dQ, 0.0 );
+      EXPECT_EQ( dP, 0.0 ) << "rate equation derivative with respect to the well pressure, dQ entry " << dQ;
+      ++numChecked;
+    } );
+  } );
+  EXPECT_EQ( numChecked, 1 );
 }
 
 int main( int argc, char * * argv )
