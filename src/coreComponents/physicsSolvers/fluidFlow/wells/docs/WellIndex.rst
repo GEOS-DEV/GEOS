@@ -21,7 +21,8 @@ A reservoir element is much larger than the wellbore, so the pressure of the ele
 Peaceman showed that the element pressure equals the steady radial pressure at an equivalent radius :math:`r_{eq}` from the well [1]_ [2]_.
 The well index follows from the radial flow solution between the wellbore radius :math:`r_w` and :math:`r_{eq}`.
 
-GEOS computes the well index for each perforation at the first time step from the element geometry, the element permeability, the well radius and the well direction.
+GEOS computes the well index of each perforation once, during the setup of the first time step, after the permeability has been initialized.
+It uses the element geometry, the element permeability, the well radius and the well direction.
 The user can also give it directly in the XML input, as explained at the end of this page.
 
 Peaceman well index for a well along an axis
@@ -126,8 +127,72 @@ The method has three known limits.
 - The Peaceman formulas assume steady radial flow far from the ends of the well.
   End effects near the toe and the heel, and the interaction between neighbouring wells, are not modelled.
 
-Aavatsmark and Klausen derived well indices for wells that are not aligned with the grid from the analytical flow field around a slanted well [4]_.
-Their approach handles end effects and full permeability tensors, and is a possible extension.
+The first limit matters most on unstructured meshes.
+On tetrahedra, wedges and pyramids the chord is exact, but the transverse sizes, and with them the equivalent radius, are approximate.
+The well index on these elements is therefore an approximation, better than the axis method for deviated wells but not as accurate as on box-shaped elements.
+
+Two extensions address these limits.
+Aavatsmark and Klausen derived a seminumerical well index for wells in any direction that also takes the neighbouring elements into account, for a homogeneous medium with diagonal permeability [4]_.
+Their method applies to any grid.
+Wolfsteiner, Durlofsky and Aziz computed well indices on arbitrary grids from a semianalytical reference solution built on Green's functions, which also covers curved and multilateral wells and end effects [5]_.
+Both compute the index from a local numerical solution around the well, which is the planned extension for unstructured meshes.
+
+Verification
+=============
+
+The projection method was compared with the exact pressure of a straight well with a uniform rate along its length, in a homogeneous slab 100 m thick with closed top and bottom.
+The reservoir is discretized with box-shaped elements of 20 m by 20 m by 2 m and a two-point flux approximation, with the exact pressure imposed on the outer elements.
+For each element crossed by the well, the reference well index is the one that makes the computed well pressure equal to the exact one.
+The table gives the median error over the elements away from the top and bottom, for wells at several angles from the vertical.
+
+.. list-table:: Median error of the well index per element
+   :header-rows: 1
+
+   * - Angle from the vertical
+     - Axis method, isotropic
+     - Projection, isotropic
+     - Axis method, :math:`k_z = k_x / 10`
+     - Projection, :math:`k_z = k_x / 10`
+   * - 0 degrees
+     - 0.1 %
+     - 0.1 %
+     - 0.1 %
+     - 0.1 %
+   * - 30 degrees
+     - 12.7 %
+     - 5.0 %
+     - 3.7 %
+     - 1.2 %
+   * - 45 degrees
+     - 27.6 %
+     - 7.8 %
+     - 6.6 %
+     - 2.0 %
+   * - 60 degrees
+     - 457 %
+     - 8.8 %
+     - 273 %
+     - 6.6 %
+   * - 75 degrees
+     - 183 %
+     - 5.8 %
+     - 158 %
+     - 10.6 %
+
+The axis method underestimates the index up to 45 degrees, where it treats the well as vertical with the element height as its length, and overestimates it beyond, where it uses the full horizontal element size for a well that runs only a few metres inside the element.
+The projection method stays within 11 % at every angle.
+The unit test ``testWellIndexProjection`` checks the implementation against the formulas of this page for vertical, horizontal, deviated, anisotropic, off-centre, dipping and tetrahedral cases.
+
+Example
+========
+
+The integrated test ``dead_oil_deviated_wells_3d.xml`` holds a deviated injector, 60 degrees from the vertical on an azimuth of 30 degrees, and a horizontal producer on the same azimuth.
+The injector needs no input beyond its trajectory and its perforations: GEOS computes the projection index of each perforation.
+
+.. literalinclude:: ../../../../../../inputFiles/compositionalMultiphaseWell/dead_oil_deviated_wells_3d.xml
+  :language: xml
+  :start-after: <!-- SPHINX_WELL_INDEX_DEVIATED -->
+  :end-before: <!-- SPHINX_WELL_INDEX_DEVIATED_END -->
 
 Giving the well index in the input
 ===================================
@@ -163,3 +228,6 @@ References
 
 .. [4] I. Aavatsmark and R. A. Klausen, "Well index in reservoir simulation for slanted and slightly curved wells in 3D grids",
    SPE Journal 8(1), 41-48, 2003.
+
+.. [5] C. Wolfsteiner, L. J. Durlofsky and K. Aziz, "Calculation of well index for nonconventional wells on arbitrary grids",
+   Computational Geosciences 7, 61-82, 2003.

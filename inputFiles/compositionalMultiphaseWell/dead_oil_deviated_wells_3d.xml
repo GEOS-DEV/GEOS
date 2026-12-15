@@ -81,6 +81,7 @@
       ny="{ 10 }"
       nz="{ 10 }"
       cellBlockNames="{ cb1 }">
+      <!-- SPHINX_WELL_INDEX_DEVIATED -->
       <!-- deviated injector: 60 degrees from the vertical, azimuth 30 degrees from x -->
       <InternalWell
         name="well_injector1"
@@ -110,6 +111,7 @@
           name="injector1_perf6"
           distanceFromHead="42"/>
       </InternalWell>
+      <!-- SPHINX_WELL_INDEX_DEVIATED_END -->
       <!-- horizontal producer along the azimuth 30 degrees from x, at mid-depth, below a 1 m vertical top segment -->
       <InternalWell
         name="well_producer1"
