@@ -38,6 +38,14 @@ decks = [
         check_step=100,
         restartcheck_params=RestartcheckParameters(**restartcheck_params)),
     TestDeck(
+        name="dead_oil_deviated_wells_3d",
+        description=
+        "Dead oil well test (3D, 3-phase dead-oil, deviated injector and off-axis horizontal producer, projection well index)",
+        partitions=[(1, 1, 1), (2, 2, 1)],
+        restart_step=5,
+        check_step=10,
+        restartcheck_params=RestartcheckParameters(**restartcheck_params)),
+    TestDeck(
         name="dead_oil_wells_hybrid_2d",
         description=
         "Dead oil well test (2D displacement, hybrid FVM, 3-phase dead-oil, 3 wells)",
