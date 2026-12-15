@@ -5,6 +5,10 @@ This file is designed to track changes to the integrated test baselines.
 Any developer who updates the baseline ID in the .integrated_tests.yaml file is expected to create an entry in this file with the pull request number, date, and their justification for rebaselining.
 These notes should be in reverse-chronological order, and use the following time format: (YYYY-MM-DD).
 
+PR #4216 (2026-12-15) <https://storage.googleapis.com/geosx/integratedTests/baseline_integratedTests-pr4216-18163-075aa60.tar.gz>
+=====================
+surfacePressure and surfaceTemperature are now required with useSurfaceConditions. The test decks that relied on the defaults or used non-physical values are corrected, and their restart files change.
+
 PR #4146 (2026-12-03) <https://storage.googleapis.com/geosx/integratedTests/baseline_integratedTests-pr4146-18104-f093e3f.tar.gz>
 =====================
 Add integrated test for single-phase thermal wells, and allow a perforation in the top well element of thermal wells
