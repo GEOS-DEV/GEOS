@@ -128,6 +128,58 @@ Cell hexahedron()
     { { 0, 3, 2, 1 }, { 4, 5, 6, 7 }, { 0, 1, 5, 4 }, { 1, 2, 6, 5 }, { 2, 3, 7, 6 }, { 3, 0, 4, 7 } } };
 }
 
+/// Widths along x, y and z of a hexahedral cell, from its face centers as in the well index
+bool widths( Cell const & cell, real64 (& d)[3] )
+{
+  localIndex const numNodes = LvArray::integerConversion< localIndex >( cell.nodes.size() );
+  array2d< real64, nodes::REFERENCE_POSITION_PERM > coords( numNodes, 3 );
+  for( localIndex i = 0; i < numNodes; ++i )
+  {
+    for( int j = 0; j < 3; ++j )
+    {
+      coords( i, j ) = cell.nodes[i][j];
+    }
+  }
+  real64 centers[6][3];
+  if( cell.faces.size() != 6 )
+  {
+    return false;
+  }
+  for( int f = 0; f < 6; ++f )
+  {
+    array1d< localIndex > indices;
+    for( localIndex const i : cell.faces[f] )
+    {
+      indices.emplace_back( i );
+    }
+    real64 normal[3];
+    computationalGeometry::centroid_3DPolygon( indices.toSliceConst(), coords.toViewConst(), centers[f], normal );
+  }
+  return PerforationData::hexahedronWidths( centers, d );
+}
+
+/// Rotate every node of a cell about the vertical axis through the origin
+Cell rotateAboutZ( Cell cell, real64 const angle )
+{
+  real64 const c = std::cos( angle );
+  real64 const s = std::sin( angle );
+  for( stdVector< real64 > & n : cell.nodes )
+  {
+    real64 const x = n[0];
+    real64 const y = n[1];
+    n[0] = c * x - s * y;
+    n[1] = s * x + c * y;
+  }
+  return cell;
+}
+
+/// Box cell [0,a] x [0,b] x [0,c]
+Cell box( real64 const a, real64 const b, real64 const c )
+{
+  return { { { 0, 0, 0 }, { a, 0, 0 }, { a, b, 0 }, { 0, b, 0 }, { 0, 0, c }, { a, 0, c }, { a, b, c }, { 0, b, c } },
+    { { 0, 3, 2, 1 }, { 4, 5, 6, 7 }, { 0, 1, 5, 4 }, { 1, 2, 6, 5 }, { 2, 3, 7, 6 }, { 3, 0, 4, 7 } } };
+}
+
 real64 const SIN60 = std::sqrt( 3.0 ) / 2;
 real64 const COS60 = 0.5;
 real64 const SQRT2 = std::sqrt( 2.0 );
@@ -215,6 +267,62 @@ TEST( WellChord, perforationOnAFace )
 {
   // the perforation sits on the top face of the wedge: the chord is unchanged
   EXPECT_NEAR( chord( wedge(), { 1, 1, 2 }, { 0, 0, 1 } ), 2.0, TOL );
+}
+
+TEST( HexahedronWidths, boxCell )
+{
+  // a box keeps its edge lengths, as with the bounding box
+  real64 d[3];
+  ASSERT_TRUE( widths( box( 20, 10, 2 ), d ) );
+  EXPECT_NEAR( d[0], 20.0, TOL );
+  EXPECT_NEAR( d[1], 10.0, TOL );
+  EXPECT_NEAR( d[2], 2.0, TOL );
+
+  // the order of the faces does not matter
+  Cell shuffled = box( 20, 10, 2 );
+  std::reverse( shuffled.faces.begin(), shuffled.faces.end() );
+  ASSERT_TRUE( widths( shuffled, d ) );
+  EXPECT_NEAR( d[0], 20.0, TOL );
+  EXPECT_NEAR( d[1], 10.0, TOL );
+  EXPECT_NEAR( d[2], 2.0, TOL );
+}
+
+TEST( HexahedronWidths, rotatedCell )
+{
+  // a 20 x 20 x 2 m cell turned 45 degrees: the bounding box would give 28.3 x 28.3 x 1 m with dz = volume / ( dx dy )
+  real64 d[3];
+  ASSERT_TRUE( widths( rotateAboutZ( box( 20, 20, 2 ), M_PI / 4 ), d ) );
+  EXPECT_NEAR( d[0], 20.0, 1e-10 );
+  EXPECT_NEAR( d[1], 20.0, 1e-10 );
+  EXPECT_NEAR( d[2], 2.0, 1e-10 );
+
+  // a 40 x 10 x 2 m cell turned 30 degrees: its long side stays on x
+  ASSERT_TRUE( widths( rotateAboutZ( box( 40, 10, 2 ), M_PI / 6 ), d ) );
+  EXPECT_NEAR( d[0], 40.0, 1e-10 );
+  EXPECT_NEAR( d[1], 10.0, 1e-10 );
+  EXPECT_NEAR( d[2], 2.0, 1e-10 );
+}
+
+TEST( HexahedronWidths, dippingCell )
+{
+  // a 20 x 20 x 2 m cell in a layer dipping with slope 0.2 along x: the bounding box is 20 x 20 x 6 m, the widths are
+  // the length along the layer sqrt( 20^2 + 4^2 ), the width across it 20 m and the vertical thickness 2 m
+  Cell cell = box( 20, 20, 2 );
+  for( stdVector< real64 > & n : cell.nodes )
+  {
+    n[2] += 0.2 * n[0];
+  }
+  real64 d[3];
+  ASSERT_TRUE( widths( cell, d ) );
+  EXPECT_NEAR( d[0], std::sqrt( 416.0 ), 1e-10 );
+  EXPECT_NEAR( d[1], 20.0, 1e-10 );
+  EXPECT_NEAR( d[2], 2.0, 1e-10 );
+}
+
+TEST( HexahedronWidths, notAHexahedron )
+{
+  real64 d[3];
+  EXPECT_FALSE( widths( wedge(), d ) );
 }
 
 int main( int argc, char * * argv )

@@ -166,6 +166,9 @@ void PerforationData::computeWellTransmissibility( MeshLevel const & mesh,
     // this is done by computing a bounding box
     getReservoirElementDimensions( mesh, er, esr, ei, dx, dy, dz );
 
+    // for a hexahedron, use the distances between opposite faces instead, right for rotated and dipping cells
+    getHexahedronWidths( mesh, er, esr, ei, dx, dy, dz );
+
     if( dx <= 0 || dy <= 0 || dz <= 0 )
     {
       WellElementRegion const & wellRegion = dynamicCast< WellElementRegion const & >( wellElemSubRegion.getParent().getParent() );
@@ -306,6 +309,160 @@ void PerforationData::getReservoirElementDimensions( MeshLevel const & mesh,
       dz /= dx * dy;
     }
   } );
+}
+
+bool PerforationData::getHexahedronWidths( MeshLevel const & mesh,
+                                           localIndex const er, localIndex const esr, localIndex const ei,
+                                           real64 & dx, real64 & dy, real64 & dz ) const
+{
+  ElementRegionBase const & region = mesh.getElemManager().getRegion< ElementRegionBase >( er );
+  CellElementSubRegion const * const subRegion =
+    dynamic_cast< CellElementSubRegion const * >( &region.getSubRegion< ElementSubRegionBase >( esr ) );
+  if( subRegion == nullptr || subRegion->getElementType() != ElementType::Hexahedron )
+  {
+    return false;
+  }
+  arrayView2d< localIndex const > const elemToFaces = subRegion->faceList().toViewConst();
+  if( elemToFaces.size( 1 ) != 6 )
+  {
+    return false;
+  }
+  arrayView2d< real64 const > const faceCenter = mesh.getFaceManager().faceCenter();
+  real64 centers[6][3];
+  for( localIndex kf = 0; kf < 6; ++kf )
+  {
+    localIndex const iface = elemToFaces[ei][kf];
+    if( iface < 0 )
+    {
+      return false;
+    }
+    for( int i = 0; i < 3; ++i )
+    {
+      centers[kf][i] = faceCenter[iface][i];
+    }
+  }
+  real64 d[3];
+  if( !hexahedronWidths( centers, d ) )
+  {
+    return false;
+  }
+  dx = d[0];
+  dy = d[1];
+  dz = d[2];
+  return true;
+}
+
+bool PerforationData::hexahedronWidths( real64 const (&faceCenters)[6][3], real64 (& widths)[3] )
+{
+  real64 center[3] = { 0, 0, 0 };
+  for( int f = 0; f < 6; ++f )
+  {
+    for( int i = 0; i < 3; ++i )
+    {
+      center[i] += faceCenters[f][i] / 6;
+    }
+  }
+
+  // directions from the cell center to the face centers
+  real64 dir[6][3];
+  for( int f = 0; f < 6; ++f )
+  {
+    real64 norm2 = 0;
+    for( int i = 0; i < 3; ++i )
+    {
+      dir[f][i] = faceCenters[f][i] - center[i];
+      norm2 += dir[f][i] * dir[f][i];
+    }
+    if( !( norm2 > 0 ) )
+    {
+      return false;
+    }
+    for( int i = 0; i < 3; ++i )
+    {
+      dir[f][i] /= sqrt( norm2 );
+    }
+  }
+
+  // pair each face with the face whose center lies in the most opposite direction, seen from the cell center
+  // (directions, not distances: in a flat cell the faces across the thickness are much closer to the center)
+  int partner[6];
+  for( int f = 0; f < 6; ++f )
+  {
+    real64 best = LvArray::NumericLimits< real64 >::max;
+    partner[f] = -1;
+    for( int g = 0; g < 6; ++g )
+    {
+      if( g == f )
+      {
+        continue;
+      }
+      real64 const cosine = dir[f][0] * dir[g][0] + dir[f][1] * dir[g][1] + dir[f][2] * dir[g][2];
+      if( cosine < best )
+      {
+        best = cosine;
+        partner[f] = g;
+      }
+    }
+  }
+
+  // three mutual pairs, each giving the vector between the two face centers
+  real64 pairVec[3][3];
+  real64 pairLength[3];
+  int numPairs = 0;
+  for( int f = 0; f < 6; ++f )
+  {
+    int const g = partner[f];
+    if( g < 0 || partner[g] != f )
+    {
+      return false;
+    }
+    if( f < g )
+    {
+      if( numPairs == 3 )
+      {
+        return false;
+      }
+      real64 length2 = 0;
+      for( int i = 0; i < 3; ++i )
+      {
+        pairVec[numPairs][i] = faceCenters[g][i] - faceCenters[f][i];
+        length2 += pairVec[numPairs][i] * pairVec[numPairs][i];
+      }
+      pairLength[numPairs] = sqrt( length2 );
+      if( !( pairLength[numPairs] > 0 ) )
+      {
+        return false;
+      }
+      ++numPairs;
+    }
+  }
+  if( numPairs != 3 )
+  {
+    return false;
+  }
+
+  // give each pair to an axis, choosing among the six assignments the one where the pairs line up best with their axes
+  int constexpr perms[6][3] = { { 0, 1, 2 }, { 0, 2, 1 }, { 1, 0, 2 }, { 1, 2, 0 }, { 2, 0, 1 }, { 2, 1, 0 } };
+  int bestPerm = 0;
+  real64 bestScore = -1;
+  for( int ip = 0; ip < 6; ++ip )
+  {
+    real64 score = 0;
+    for( int p = 0; p < 3; ++p )
+    {
+      score += fabs( pairVec[p][perms[ip][p]] ) / pairLength[p];
+    }
+    if( score > bestScore + 1e-12 )
+    {
+      bestScore = score;
+      bestPerm = ip;
+    }
+  }
+  for( int p = 0; p < 3; ++p )
+  {
+    widths[perms[bestPerm][p]] = pairLength[p];
+  }
+  return true;
 }
 
 bool PerforationData::getChordInReservoirElement( MeshLevel const & mesh,

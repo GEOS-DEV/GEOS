@@ -323,6 +323,17 @@ public:
                                    real64 & tMin,
                                    real64 & tMax );
 
+  /**
+   * @brief Widths of a hexahedron along x, y and z from the centers of its six faces.
+   *        Each face is paired with the face most opposite to it, the width of a pair is the distance between
+   *        the two face centers, and each pair goes to the axis it lines up with best.
+   *        For a box cell this gives its edge lengths; for a dipping or rotated cell, its widths in its own frame.
+   * @param[in] faceCenters centers of the six faces, in any order
+   * @param[out] widths widths assigned to x, y and z
+   * @return true if the faces form three opposite pairs, false otherwise
+   */
+  static bool hexahedronWidths( real64 const (&faceCenters)[6][3], real64 ( &widths )[3] );
+
   ///@}
 
   /**
@@ -362,6 +373,21 @@ private:
   void getReservoirElementDimensions( MeshLevel const & mesh,
                                       localIndex const er, localIndex const esr, localIndex const ei,
                                       real64 & dx, real64 & dy, real64 & dz ) const;
+
+  /**
+   * @brief Replace dx, dy and dz by the widths of a hexahedral reservoir element between its opposite faces.
+   * @param[in] mesh target mesh level
+   * @param[in] er  index of the element region containing the reservoir element
+   * @param[in] esr  index of the element subRegion containing the reservoir element
+   * @param[in] ei  index of the reservoir element
+   * @param[inout] dx width along x, unchanged if the element is not a hexahedron
+   * @param[inout] dy width along y, unchanged if the element is not a hexahedron
+   * @param[inout] dz width along z, unchanged if the element is not a hexahedron
+   * @return true if the widths were replaced
+   */
+  bool getHexahedronWidths( MeshLevel const & mesh,
+                            localIndex const er, localIndex const esr, localIndex const ei,
+                            real64 & dx, real64 & dy, real64 & dz ) const;
 
   /**
    * @brief Compute the length of the well line inside the reservoir element containing a perforation.
