@@ -18,3 +18,5 @@ Faults & fractures
    stableVerticalFault/Example
 
    slippedVerticalFault/Example
+
+   inclinedFault/Example
