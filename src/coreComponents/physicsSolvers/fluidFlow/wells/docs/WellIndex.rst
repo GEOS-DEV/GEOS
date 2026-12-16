@@ -45,7 +45,11 @@ A well along :math:`x` or :math:`y` uses the same formulas with the axes permute
 In general, the well index along axis :math:`i` uses the two transverse sizes :math:`d_1, d_2`, the two transverse permeabilities :math:`k_1, k_2` and a length :math:`h_i` along :math:`i`.
 We write it :math:`WI_i = WI(d_1, d_2, k_1, k_2, h_i)`.
 
-GEOS computes the element sizes from the bounding box of the element nodes.
+For a hexahedron, GEOS takes the element sizes from the centers of its six faces.
+Each face is paired with the face opposite to it, the size of a pair is the distance between the two face centers, and each pair goes to the axis it lines up with best.
+For a box-shaped element these are its edge lengths.
+For an element in a dipping layer or in a grid rotated about the vertical, they are the sizes of the element in its own frame: a 20 m by 20 m element turned 45 degrees keeps sizes of 20 m.
+For other elements, GEOS takes the sizes from the bounding box of the element nodes.
 The size :math:`\Delta z` is then set to :math:`V / (\Delta x \, \Delta y)`, where :math:`V` is the element volume, so that the three sizes give the right volume.
 
 Well index of a deviated well: projection method
@@ -120,8 +124,8 @@ Limits of the method
 
 The method has three known limits.
 
-- The transverse sizes :math:`d_1, d_2` come from the bounding box of the element.
-  For a strongly distorted element, the bounding box overestimates them and the equivalent radius.
+- On tetrahedra, wedges and pyramids, the transverse sizes :math:`d_1, d_2` come from the bounding box of the element, which overestimates them and the equivalent radius.
+  On hexahedra they come from the face centers, which assumes that opposite faces are roughly parallel.
 - The chord is the length of the whole well line inside the element.
   When several perforations fall in the same element, each of them gets the full chord, so the element is counted more than once.
 - The Peaceman formulas assume steady radial flow far from the ends of the well.

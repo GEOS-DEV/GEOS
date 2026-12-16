@@ -353,10 +353,10 @@ protected:
   /// Check every local perforation of a well against the projection formula with the given chord
   void checkWell( int const iwell, real64 const (&dir)[3], Perm const & k,
                   std::function< real64( PerfInfo const &, real64 const (&)[3] ) > const & chord,
-                  localIndex const expectedCount )
+                  localIndex const expectedCount, std::array< real64, 3 > const & sizes = { DX, DY, DZ } )
   {
     localIndex numChecked = 0;
-    real64 const d[3] = { DX, DY, DZ };
+    real64 const d[3] = { sizes[0], sizes[1], sizes[2] };
     for( PerfInfo const & p : perforations( iwell ) )
     {
       real64 const expected = projectionIndex( chord( p, dir ), dir, d, k );
@@ -470,14 +470,16 @@ TEST_F( WellIndexProjectionTest, dippingHexahedra )
                                  { -DIP / norm, 0, 1 / norm, c - DZ / 2 / norm, c + DZ / 2 / norm } } );
   };
 
-  // the bounding box of a dipping cell is 20 x 20 x 6 m, but GEOS takes dz as volume / (dx dy) = 2 m
+  // the bounding box of a dipping cell is 20 x 20 x 6 m; GEOS takes the distances between opposite face centers:
+  // along the layer sqrt( 20^2 + 4^2 ) = 20.4 m, across it 20 m, and the vertical thickness 2 m
+  std::array< real64, 3 > const sizes = { DX * std::sqrt( 1 + DIP * DIP ), DY, DZ };
   real64 const down[3] = { 0, 0, -1 };
-  checkWell( 1, down, k, chordDipping, 2 );
+  checkWell( 1, down, k, chordDipping, 2, sizes );
   for( PerfInfo const & p : perforations( 1 ) )
   {
-    EXPECT_NEAR( p.trans, peaceman( DX, DY, DZ, k.kx, k.ky ), 1e-10 * p.trans );   // vertical thickness is still 2 m
+    EXPECT_NEAR( p.trans, peaceman( sizes[0], DY, DZ, k.kx, k.ky ), 1e-10 * p.trans );   // vertical thickness is still 2 m
   }
-  checkWell( 2, dir2, k, chordDipping, 2 );
+  checkWell( 2, dir2, k, chordDipping, 2, sizes );
   for( PerfInfo const & p : perforations( 2 ) )
   {
     if( std::fabs( p.point[0] - 30 ) < 1e-9 )
