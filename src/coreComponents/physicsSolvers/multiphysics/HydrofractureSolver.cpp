@@ -812,8 +812,9 @@ assembleFluidLeakSource( real64 const time,
           dofIndices[idof] = presDofNumber[kfe] + idof;
         // Leak-off over the step before the cap, as a volume per unit area: the exact integral of
         // leakoffCoefficient / sqrt( t - t0 ) from time to time + dt, plus the leak-off deferred from earlier steps.
-        // Summed over steps it gives 2 * leakoffCoefficient * sqrt( t - t0 ) for any step sizes, and it is finite in
-        // the step in which the element is created.
+        // Summed over steps it gives 2 * leakoffCoefficient * sqrt( t - t0 ) for any step sizes. An element created
+        // during a step does not leak in that step; its first increment is deferred to the next step
+        // (updateDeferredCarterLeakoff).
         real64 const exposureTime = LvArray::math::max( time - fractureCreationTime[kfe], 0.0 );
         real64 const uncappedLeakoffPerArea =
           2.0 * m_leakoffCoefficient * ( LvArray::math::sqrt( exposureTime + dt ) - LvArray::math::sqrt( exposureTime ) )
@@ -1086,12 +1087,20 @@ void HydrofractureSolver< POROMECHANICS_SOLVER >::updateDeferredCarterLeakoff( r
       // Repeat the leak-off of assembleFluidLeakSource to compute deferredLeakoff for the next step.
       forAll< serialPolicy >( subRegion.size(), [&] ( localIndex const kfe )
       {
-        if( elemGhostRank[kfe] >= 0 || oldFractureState[kfe] != fields::contact::FractureState::Open )
+        if( elemGhostRank[kfe] >= 0 )
           return;
         real64 const exposureTime = LvArray::math::max( time_n - fractureCreationTime[kfe], 0.0 );
         real64 const uncappedLeakoffPerArea =
           2.0 * m_leakoffCoefficient * ( LvArray::math::sqrt( exposureTime + dt ) - LvArray::math::sqrt( exposureTime ) )
           + deferredLeakoff[kfe];
+        if( oldFractureState[kfe] != fields::contact::FractureState::Open )
+        {
+          // An element created in this step did not leak in it (it was not open at the start of the step): its first
+          // increment is carried over to the next step. Other elements not open keep their deferred leak-off.
+          if( fractureCreationTime[kfe] >= time_n )
+            deferredLeakoff[kfe] = uncappedLeakoffPerArea;
+          return;
+        }
         real64 const areaDensity = area[kfe] * dens[kfe][0];
         real64 const maxLeakableMass = LvArray::math::max( mass_n[kfe] - areaDensity * residualAperture, 0.0 );
         real64 const leakedPerArea = LvArray::math::min( uncappedLeakoffPerArea, maxLeakableMass / areaDensity );
