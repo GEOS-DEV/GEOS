@@ -49,7 +49,7 @@ public:
   /// Default move constructor
   FrictionBaseUpdates( FrictionBaseUpdates && ) = default;
 
-  /// Deleted default constructor
+  /// Default constructor
   FrictionBaseUpdates() = default;
 
   /// Deleted copy assignment operator
@@ -59,11 +59,14 @@ public:
   FrictionBaseUpdates & operator=( FrictionBaseUpdates && ) =  delete;
 
   /**
-   * @brief Evaluate the traction vector and its derivatives wrt to pressure and jump
+   * @brief Evaluate the tangential components of the traction vector and their derivatives wrt the jump
+   * @param[in] k the element index
+   * @param[in] oldDispJump the displacement jump at the beginning of the time step
    * @param[in] dispJump the displacement jump
    * @param[in] fractureState the fracture state
-   * @param[out] tractionVector the traction vector
-   * @param[out] dTractionVector_dJump the derivative of the traction vector wrt displacement jump
+   * @param[inout] tractionVector the traction vector; the normal component is read, the tangential ones are set
+   * @param[inout] dTractionVector_dJump the derivative of the traction vector wrt displacement jump; the normal
+   *               derivative is read, the derivatives of the tangential components are set
    */
   GEOS_HOST_DEVICE
   inline
@@ -76,8 +79,8 @@ public:
   {GEOS_UNUSED_VAR( k, oldDispJump, dispJump, tractionVector, dTractionVector_dJump, fractureState );}
 
   /**
-   * @brief Evaluate the traction vector and its derivatives wrt to pressure and jump
-   * @param[in] k the cell index
+   * @brief Update the fracture state from the displacement jump and the traction vector
+   * @param[in] k the element index
    * @param[in] dispJump the displacement jump
    * @param[in] tractionVector the traction vector
    * @param[out] fractureState the fracture state
@@ -96,7 +99,7 @@ public:
    * @param[in] dispJump the displacement jump
    * @param[in] oldDispJump the previous displacement jump
    * @param[in] tractionVector the traction vector
-   * @param[out] fractureState the fracture state
+   * @param[in] fractureState the fracture state
    */
   GEOS_HOST_DEVICE
   inline
@@ -168,9 +171,12 @@ public:
    * @param[in] deltaDispJump the delta displacement jump of the current time step
    * @param[in] tractionVector the traction vector
    * @param[in] trialNormalTraction the normal traction updated from the current displacement jump
-   * @param[in] fractureState the fracture check
-   * @param[in] tolerance the tolerance
-   * @param[out] condConv flag indicating the result of the check
+   * @param[in] fractureState the fracture state
+   * @param[in] normalTractionTolerance tolerance on the normal traction (if tn >= tol => fracture is open)
+   * @param[in] normalDisplacementTolerance tolerance on the normal displacement jump of a closed element
+   * @param[in] slidingTolerance tolerance on the slip increment of a stick element
+   * @param[in] slidingCheckTolerance relative tolerance on the tangential traction limit
+   * @param[out] condConv flag indicating the result of the check, 0 if the constraints are satisfied
    */
   GEOS_HOST_DEVICE
   inline
@@ -211,7 +217,7 @@ public:
 
 protected:
 
-  /// A threshold valued to determine whether a fracture is open or not.
+  /// Threshold on the normal displacement jump used by updateFractureState to decide whether an element is open.
   real64 m_displacementJumpThreshold;
 
 };
@@ -256,7 +262,7 @@ public:
 
 protected:
 
-  /// A threshold valued to determine whether a fracture is open or not.
+  /// Threshold on the normal displacement jump used by updateFractureState to decide whether an element is open.
   real64 m_displacementJumpThreshold;
 
 };

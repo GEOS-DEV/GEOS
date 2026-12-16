@@ -33,8 +33,9 @@ public:
                                    Group * const parent );
 
   /**
-   * @brief name of the node manager in the object catalog
-   * @return string that contains the catalog name to generate a new NodeManager object through the object catalog.
+   * @brief name of the solver in the object catalog
+   * @return string that contains the catalog name to generate a new SolidMechanicsEmbeddedFractures object through the object
+   * catalog.
    */
   static string catalogName()
   {
@@ -101,7 +102,7 @@ public:
                                arrayView1d< localIndex > const & rowLengths ) const;
 
   /**
-   * @Brief add the sparsity pattern induced by the coupling
+   * @brief add the sparsity pattern induced by the coupling
    * @param domain the physical domain object
    * @param dofManager degree-of-freedom manager associated with the linear system
    * @param pattern the sparsity pattern
@@ -121,8 +122,10 @@ public:
 
   struct viewKeyStruct : ContactSolverBase::viewKeyStruct
   {
+    /// @return string key for the static condensation flag
     constexpr static char const * useStaticCondensationString() { return "useStaticCondensation"; }
 
+    /// @return string key for the penalty stiffness, same key as in SolidMechanicsLagrangianFEM which registers it
     constexpr static char const * contactPenaltyStiffnessString() { return "contactPenaltyStiffness"; }
   };
 
@@ -143,6 +146,8 @@ private:
   /// decide whether to use static condensation or not
   integer m_useStaticCondensation;
 
+  // The penalty stiffness is the member m_contactPenaltyStiffness of SolidMechanicsLagrangianFEM, made a required
+  // input in the constructor of this solver.
   // TODO: activate when solidMechanicsPenalty contact is used and this is removed from base solver.
   // real64 m_contactPenaltyStiffness;
 

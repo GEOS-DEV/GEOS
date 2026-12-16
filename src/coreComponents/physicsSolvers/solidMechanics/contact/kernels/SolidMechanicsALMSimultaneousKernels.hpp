@@ -416,10 +416,11 @@ struct ComputeTractionSimultaneousKernel
 {
 
   /**
-   * @brief Launch the kernel function to comute traction
+   * @brief Launch the kernel function to compute traction
    * @tparam POLICY the type of policy used in the kernel launch
    * @param[in] size the size of the subregion
-   * @param[in] penalty the array containing the tangential penalty matrix
+   * @param[in] penalty the array containing the penalty coefficients: column 0 normal, columns 2 to 4 the
+   *            entries (1,1), (2,2) and (1,2) of the tangential penalty matrix
    * @param[in] traction the array containing the current traction
    * @param[in] dispJump the array containing the displacement jump
    * @param[in] deltaDispJump the array containing the delta displacement jump

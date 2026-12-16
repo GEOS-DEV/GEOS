@@ -30,12 +30,10 @@ namespace constitutive
 {
 
 /**
- * @class RateAndStateFrictionUpdates
+ * @class RateAndStateFrictionBase
  *
- * This class is used for in-kernel contact relation updates
+ * Empty tag class used to select the rate-and-state friction models in ConstitutivePassThru.
  */
-
-
 class RateAndStateFrictionBase {};
 
 /**
@@ -100,7 +98,7 @@ public:
     static constexpr char const * defaultBCoefficientString() { return "defaultB"; }
     /// string/key for the default value of Rate and State characteristic length
     static constexpr char const * defaultDcCoefficientString() { return "defaultDc"; }
-    /// string/key for the default value ofreference slip rate
+    /// string/key for the default value of reference slip rate
     static constexpr char const * defaultReferenceVelocityString() { return "defaultReferenceVelocity"; }
     /// string/key for the default value of reference friction coefficient
     static constexpr char const * defaultReferenceFrictionCoefficientString() { return "defaultReferenceFrictionCoefficient"; }
@@ -204,6 +202,7 @@ private:
     /// Rate and State reference friction coefficient
     arrayView1d< real64 const > m_mu0;
 
+    /// State evolution law type, never set nor read: the law is selected by the template parameter USE_SLIP_LAW
     StateEvolutionLawType m_stateEvolutionLawType;
   };
 

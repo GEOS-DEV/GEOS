@@ -28,9 +28,11 @@ namespace rateAndStateKernels
 /**
  * @class ImplicitFixedStressRateAndStateKernel
  *
- * @brief
+ * @brief Kernel that solves the rate-and-state equations of each fracture element at fixed tractions.
  *
- * @details
+ * @details For each element, Newton's method solves two equations for the slip rate V and the state variable theta:
+ * the scalar force balance |tau| - shearImpedance * V - normalTraction * f( V, theta ) = 0, and the backward Euler
+ * discretization of the state evolution law of the friction model.
  */
 template< typename FRICTION_LAW_TYPE >
 class ImplicitFixedStressRateAndStateKernel
@@ -81,7 +83,7 @@ public:
     real64 const dFriction[2] = { -normalTraction * m_frictionLaw.dFrictionCoefficient_dStateVariable( k, m_slipRate[k], m_stateVariable[k] ),
                                   -m_shearImpedance - normalTraction * m_frictionLaw.dFrictionCoefficient_dSlipRate( k, m_slipRate[k], m_stateVariable[k] ) };
 
-    // Eq 2: slip law
+    // Eq 2: state evolution law, discretized with backward Euler
     stack.rhs[1] = (m_stateVariable[k] - m_stateVariable_n[k]) / dt - m_frictionLaw.stateEvolution( k, m_slipRate[k], m_stateVariable[k] );
     real64 const dStateEvolutionLaw[2] = { 1.0 / dt - m_frictionLaw.dStateEvolution_dStateVariable( k, m_slipRate[k], m_stateVariable[k] ),
                                            -m_frictionLaw.dStateEvolution_dSlipRate( k, m_slipRate[k], m_stateVariable[k] ) };

@@ -32,13 +32,11 @@ namespace solidMechanicsEFEMKernels
 {
 
 /**
- * @brief Implements kernels for solving quasi-static equilibrium.
+ * @brief Base class of the kernels for the quasi-static equilibrium of a solid with embedded fractures.
  * @copydoc geos::finiteElement::ImplicitKernelBase
- * @tparam NUM_NODES_PER_ELEM The number of nodes per element for the
- *                            @p SUBREGION_TYPE.
- * @tparam UNUSED An unused parameter since we are assuming that the test and
- *                trial space have the same number of support points.
- *
+ * @tparam SUBREGION_TYPE The type of the cell subregion.
+ * @tparam CONSTITUTIVE_TYPE The type of the solid constitutive model.
+ * @tparam FE_TYPE The type of the finite element.
  */
 template< typename SUBREGION_TYPE,
           typename CONSTITUTIVE_TYPE,
@@ -202,7 +200,7 @@ public:
   /**
    * @copydoc ::geos::finiteElement::KernelBase::kernelLaunch
    *
-   * @detail it uses the kernelLaunch interface of KernelBase but it only launches the kernel
+   * @details it uses the kernelLaunch interface of KernelBase but it only launches the kernel
    * on the set of fractured elements within the subregion.
    *
    */

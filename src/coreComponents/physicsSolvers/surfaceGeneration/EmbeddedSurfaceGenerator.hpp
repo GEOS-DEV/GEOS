@@ -35,9 +35,10 @@ class ElementRegionManager;
 class ElementRegionBase;
 
 /**
- * @class SurfaceGenerator
+ * @class EmbeddedSurfaceGenerator
  *
- * This solver manages the mesh topology splitting methods.
+ * This solver creates the embedded surface elements where the cells of the target regions intersect the
+ * geometric objects listed in targetObjects, and places them in the fracture region.
  *
  */
 class EmbeddedSurfaceGenerator : public PhysicsSolverBase

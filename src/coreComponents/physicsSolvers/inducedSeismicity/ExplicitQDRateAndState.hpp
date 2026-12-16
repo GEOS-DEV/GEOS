@@ -42,7 +42,7 @@ public:
 
   struct viewKeyStruct : public QDRateAndStateBase::viewKeyStruct
   {
-    /// target slip increment
+    /// time step tolerance string (not registered as an input)
     constexpr static char const * timeStepTol() { return "timeStepTol"; }
   };
 

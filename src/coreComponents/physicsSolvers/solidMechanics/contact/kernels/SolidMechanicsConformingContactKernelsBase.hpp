@@ -31,7 +31,8 @@ namespace solidMechanicsConformingContactKernels
 {
 
 /**
- * @brief Implements kernels for ALM.
+ * @brief Base class of the conforming contact kernels, used by the Lagrange multiplier, bubble stabilization and
+ * augmented Lagrangian contact solvers.
  * @copydoc geos::finiteElement::InterfaceKernelBase
  *
  */
@@ -258,7 +259,7 @@ protected:
   /// The array containing the displacement jump.
   arrayView2d< real64 > const m_dispJump;
 
-  /// The array containing the displacement jump of previus time step.
+  /// The array containing the displacement jump of previous time step.
   arrayView2d< real64 const > const m_oldDispJump;
 };
 
@@ -270,12 +271,17 @@ struct ComputeRotationMatricesKernel
 {
 
   /**
-   * @brief Launch the kernel function to comute rotation matrices
+   * @brief Launch the kernel function to compute rotation matrices
+   * @details The normal of a fracture element is the normalized difference between the normals of its first and
+   * second faces. The rotation matrix has this normal as its first column and two tangent vectors as its other columns.
    * @tparam POLICY the type of policy used in the kernel launch
    * @param[in] size the size of the subregion
-   * @param[in] faceNormal the array of array containing the face to nodes map
+   * @param[in] faceNormal the array containing the face normals
    * @param[in] elemsToFaces the array of array containing the element to faces map
    * @param[out] rotationMatrix the array containing the rotation matrices
+   * @param[out] unitNormal the array containing the unit normal of each element
+   * @param[out] unitTangent1 the array containing the first unit tangent of each element
+   * @param[out] unitTangent2 the array containing the second unit tangent of each element
    */
   template< typename POLICY >
   static void

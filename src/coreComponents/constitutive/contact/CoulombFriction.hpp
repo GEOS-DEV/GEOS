@@ -152,6 +152,7 @@ private:
   /// The friction coefficient for each upper level dimension (i.e. cell) of *this
   arrayView1d< real64 const > m_frictionCoefficient;
 
+  /// The elastic slip for each upper level dimension (i.e. cell) of *this
   arrayView2d< real64 > m_elasticSlip;
 };
 
@@ -404,7 +405,7 @@ inline void CoulombFrictionUpdates::updateTraction( localIndex const k,
                           tractionTrial[2] };
   real64 const tractionTrialNorm = LvArray::tensorOps::l2Norm< 2 >( tau );
 
-  // If normal tangential trial is positive (opening)
+  // If the normal trial traction is above the tolerance (opening)
   fractureState = FractureState::Stick;
   if( tractionTrial[ 0 ] > normalTractionTolerance )
   {

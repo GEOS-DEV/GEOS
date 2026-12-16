@@ -531,10 +531,10 @@ public:
 protected:
 
   /**
-   * @Brief add the nnz induced by the flux-aperture coupling
+   * @brief add the nnz induced by the flux-aperture coupling
    * @param domain the physical domain object
    * @param dofManager degree-of-freedom manager associated with the linear system
-   * @param rowLenghts the nnz in each row
+   * @param rowLengths the nnz in each row
    */
   void addTransmissibilityCouplingNNZ( DomainPartition const & domain,
                                        DofManager const & dofManager,
@@ -923,7 +923,9 @@ protected:
   {
     GEOS_UNUSED_VAR( time_n, dt );
 
-    /// 3. assemble Force Residual w.r.t. pressure and Flow mass residual w.r.t. displacement
+    /// Assemble the element-based poromechanics terms of the matrix cells, the flow accumulation of the
+    /// fracture elements and the contact terms. The pressure-displacement couplings of the fractures are
+    /// assembled later, in assembleCouplingTerms.
 
     Base::assembleElementBasedTerms( time_n, dt, domain, dofManager, localMatrix, localRhs );
     // the bulk kernel has just recomputed the porosity from the nodal strain, discarding any enrichment increment
@@ -983,7 +985,7 @@ protected:
                                                                    arrayView1d< real64 > const & localRhs ) = 0;
 
   /**
-   * @Brief assemble the contribution of matrix cell pressure on bubble DOFs
+   * @brief assemble the contribution of matrix cell pressure on bubble DOFs
    * with full Jacobian for fully-implicit coupling.
    * @param dt the time step size
    * @param domain the physical domain object

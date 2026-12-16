@@ -34,7 +34,7 @@ namespace constitutive
 /**
  * @class HydraulicApertureTableUpdates
  *
- * This class is used for in-kernel contact relation updates
+ * This class is used for in-kernel hydraulic aperture updates
  */
 class HydraulicApertureTableUpdates
 {
@@ -52,7 +52,7 @@ public:
   /// Default move constructor
   HydraulicApertureTableUpdates( HydraulicApertureTableUpdates && ) = default;
 
-  /// Deleted default constructor
+  /// Default constructor
   HydraulicApertureTableUpdates() = default;
 
   /// Deleted copy assignment operator
@@ -62,10 +62,13 @@ public:
   HydraulicApertureTableUpdates & operator=( HydraulicApertureTableUpdates && ) =  delete;
 
   /**
-   * @brief Evaluate the effective aperture, and its derivative wrt aperture
-   * @param[in] aperture the model aperture/gap
-   * @param[out] dHydraulicAperture_dAperture the derivative of the effective aperture wrt aperture
-   * @return The hydraulic aperture that is always > 0
+   * @brief Evaluate the hydraulic aperture from the table, and its derivative wrt aperture
+   * @param[in] aperture the model aperture/gap, i.e. the normal displacement jump
+   * @param[in] normalTraction the normal traction (unused)
+   * @param[in] fractureState the fracture state (unused)
+   * @param[out] dHydraulicAperture_daperture the derivative of the hydraulic aperture wrt aperture
+   * @param[out] dHydraulicAperture_dNormalStress the derivative of the hydraulic aperture wrt normal traction (not set)
+   * @return The hydraulic aperture
    */
   GEOS_HOST_DEVICE
   real64 computeHydraulicAperture( real64 const aperture,
@@ -87,9 +90,9 @@ protected:
 /**
  * @class HydraulicApertureTable
  *
- * This class serves as the interface for implementing contact enforcement constitutive relations.
- * This does not include the actual enforcement algorithm, but only the constitutive relations that
- * govern the behavior of the contact. So things like penalty, or friction, or kinematic constraint.
+ * Hydraulic aperture model given by a 1D table function of the normal displacement jump. The last coordinate of
+ * the table must be zero and the slope of its last segment must be below 1. The table is extended beyond zero up
+ * to the jump at which the hydraulic aperture equals the jump.
  */
 class HydraulicApertureTable : public HydraulicApertureBase
 {

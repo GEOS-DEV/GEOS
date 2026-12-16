@@ -188,7 +188,7 @@ public:
   /**
    * @copydoc ::geos::finiteElement::KernelBase::kernelLaunch
    *
-   * @detail it uses the kernelLaunch interface of KernelBase but it only launches the kernel
+   * @details it uses the kernelLaunch interface of KernelBase but it only launches the kernel
    * on the set of elements that have bubble dof within the subregion.
    *
    */
@@ -438,7 +438,7 @@ using FaceBubbleFactory = finiteElement::KernelFactory< FaceBubbleKernels,
  * @brief Adds the face bubble enrichment to the cell-averaged strain and stress of the bubble elements.
  * @copydoc geos::finiteElement::KernelBase
  *
- * @detail The bubble enters the equilibrium as the enhanced strain B_b * b, but the constitutive stress
+ * @details The bubble enters the equilibrium as the enhanced strain B_b * b, but the constitutive stress
  * (and averageStrain/averageStress, computed from it and from the nodal displacement) only carry the
  * nodal part. This kernel adds (1/V) * int( B_b * b ) and (1/V) * int( D * B_b * b ) to the averages.
  * It is an output-only correction: the constitutive stress is left untouched, as FaceBubbleKernels
@@ -540,7 +540,7 @@ public:
   /**
    * @copydoc ::geos::finiteElement::KernelBase::kernelLaunch
    *
-   * @detail it only launches the kernel on the set of elements that have bubble dof within the subregion.
+   * @details it only launches the kernel on the set of elements that have bubble dof within the subregion.
    */
   template< typename POLICY,
             typename KERNEL_TYPE >

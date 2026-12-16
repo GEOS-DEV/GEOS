@@ -40,6 +40,8 @@ struct ConstraintCheckKernel
    * @tparam POLICY the type of policy used in the kernel launch
    * @tparam CONTACT_WRAPPER the type of contact wrapper doing the fracture traction updates
    * @param[in] size the size of the subregion
+   * @param[in] contactWrapper the wrapper of the contact law that performs the check
+   * @param[in] ghostRank the ghost rank of the elements; only locally owned elements are checked
    * @param[in] traction the array containing the current traction
    * @param[in] trialTraction the array containing the traction updated from the current displacement jump
    * @param[in] dispJump the array containing the displacement jump
@@ -47,15 +49,16 @@ struct ConstraintCheckKernel
    * @param[in] normalTractionTolerance Check tolerance (normal traction)
    * @param[in] normalDisplacementTolerance Check tolerance (compenetration)
    * @param[in] slidingTolerance Check tolerance (sliding)
-   * @param[in] slidingCheckTolerance Check tolerance (if shear strass exceeds tauLim)
-   * @param[in] area interface element area
+   * @param[in] slidingCheckTolerance Check tolerance (if shear stress exceeds tauLim)
    * @param[in] fractureState the array containing the fracture state
-   * @param[out] condConv the array containing the convergence flag:
+   * @param[out] condConv the array containing the convergence flag, as set by the contact law
+   *                      (see CoulombFrictionUpdates::constraintCheck):
    *                      0: Constraint conditions satisfied
-   *                      1: Open
-   *                      2: Compenetration
-   *                      3: Slip exceeds sliding tolerance
-   *                      4: Shear stress exceeds tauLim
+   *                      1: Element should open: tensile normal traction on an element that is not open,
+   *                         or positive normal jump beyond tolerance on a closed element
+   *                      2: Compenetration: negative normal jump beyond tolerance
+   *                      3: Stick element whose slip increment exceeds the sliding tolerance
+   *                      4: Shear stress exceeds tauLim, enlarged by slidingCheckTolerance
    */
   template< typename POLICY, typename CONTACT_WRAPPER >
   static void
@@ -96,23 +99,30 @@ struct ConstraintCheckKernel
 };
 
 /**
- * @brief A struct to check for constraint satisfaction
+ * @brief A struct to update the traction, the tangential penalty terms and the fracture state
  */
 struct UpdateStateKernel
 {
 
   /**
-   * @brief Launch the kernel function to check the constraint satisfaction
+   * @brief Launch the kernel function that updates the traction, the tangential penalty terms and the fracture state
+   * @details For each element, the contact law computes a new traction from the current traction and the penalized
+   * displacement jump, and the resulting fracture state. An open element gets a zero traction. A closed element whose
+   * normal traction is below normalTractionTolerance in absolute value is set to slip if its tangential traction
+   * exceeds the limit given by the contact law. The traction is overwritten with the new value, and columns 2 to 4 of
+   * the penalty array receive the tangential terms of the traction derivative with respect to the jump, with opposite
+   * sign.
    * @tparam POLICY the type of policy used in the kernel launch
    * @tparam CONTACT_WRAPPER the type of contact wrapper doing the fracture traction updates
    * @param[in] size the size of the subregion
+   * @param[in] contactWrapper the wrapper of the contact law that computes the traction
    * @param[in] oldDispJump the array containing the old displacement jump (previous time step)
    * @param[in] dispJump the array containing the displacement jump
-   * @param[in] penalty the array containing the penalty coefficients
+   * @param[inout] penalty the array containing the penalty coefficients; columns 2 to 4 are updated
    * @param[in] symmetric flag to compute symmetric penalty matrix
    * @param[in] normalTractionTolerance Check tolerance (normal traction)
-   * @param[in] traction the array containing the current traction
-   * @param[in] fractureState the array containing the fracture state
+   * @param[inout] traction the array containing the current traction, replaced by the updated traction
+   * @param[out] fractureState the array containing the fracture state
    */
   template< typename POLICY, typename CONTACT_WRAPPER >
   static void

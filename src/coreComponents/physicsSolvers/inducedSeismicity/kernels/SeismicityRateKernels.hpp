@@ -27,16 +27,14 @@ namespace geos
 namespace seismicityRateKernels
 {
 /**
- * @class DieterichSeismicityRate
+ * @class SeismicityRateKernel
  *
- * @brief Solving the ODE for seismicity rate from Dieterich, 1994
+ * @brief Kernel solving the ODE for seismicity rate from Dieterich, 1994
  *
- * @details This solver finds a solution R(x, t) - the seismicity rate - to the ordinary differential equation (ODE)
- * formulated by Dieterich, 1994 given a certain stressing history. The stressing history can consist
- * of mechanical stresses and pore pressure. The solver class includes a member variable
- * pointing to the stress solver that is specified in the XML file. SolverStep for the
- * stress solver is then called in the SolverStep function for the seismicity rate, to take
- * the updated stress history as the input.
+ * @details This kernel finds a solution R(x, t) - the seismicity rate - to the ordinary differential equation (ODE)
+ * formulated by Dieterich, 1994 given a certain stressing history. The stressing history is given by the normal and
+ * shear tractions projected on the fault orientation at the initial time, the beginning of the time step and the end
+ * of the time step, which the SeismicityRate solver computes from its stress solver before calling this kernel.
  *
  * Solving the ODE is currently implemented by computing the closed-form integral solution
  * to the ODE which involves numerical calculation of an integral of a stress functional.

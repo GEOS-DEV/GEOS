@@ -40,7 +40,7 @@ public:
   ~SinglePhasePoromechanicsEmbeddedFractures() override;
 
   /**
-   * @brief name of the node manager in the object catalog
+   * @brief name of the solver in the object catalog
    * @return string that contains the catalog name to generate a new SinglePhasePoromechanicsEmbeddedFractures object through the object
    * catalog.
    */
@@ -70,7 +70,7 @@ public:
                   arrayView1d< real64 > const & localRhs ) override;
 
   /**
-   * @Brief add extra nnz to each row induced by the coupling
+   * @brief add extra nnz to each row induced by the coupling
    * @param domain the physical domain object
    * @param dofManager degree-of-freedom manager associated with the linear system
    * @param rowLengths the number of NNZ of each row
@@ -80,7 +80,7 @@ public:
                                arrayView1d< localIndex > const & rowLengths ) const;
 
   /**
-   * @Brief add the sparsity pattern induced by the coupling
+   * @brief add the sparsity pattern induced by the coupling
    * @param domain the physical domain object
    * @param dofManager degree-of-freedom manager associated with the linear system
    * @param pattern the sparsity pattern

@@ -38,15 +38,16 @@ public:
   ~SolidMechanicsLagrangeContactBubbleStab() override;
 
   /**
-   * @brief name of the node manager in the object catalog
-   * @return string that contains the catalog name to generate a new NodeManager object through the object catalog.
+   * @brief name of the solver in the object catalog
+   * @return string that contains the catalog name to generate a new SolidMechanicsLagrangeContactBubbleStab object through the object
+   * catalog.
    */
   static string catalogName()
   {
     return "SolidMechanicsLagrangeContactBubbleStab";
   }
   /**
-   * @copydoc SolverBase::getCatalogName()
+   * @copydoc PhysicsSolverBase::getCatalogName()
    */
   string getCatalogName() const override { return catalogName(); }
 
@@ -222,7 +223,7 @@ private:
                                arrayView1d< localIndex > const & rowLengths ) const;
 
   /**
-   * @Brief add the sparsity pattern induced by the coupling
+   * @brief add the sparsity pattern induced by the coupling
    * @param domain the physical domain object
    * @param dofManager degree-of-freedom manager associated with the linear system
    * @param pattern the sparsity pattern

@@ -140,11 +140,11 @@ public:
     GEOS_HOST_DEVICE
     StackVariables( localIndex const size, localIndex numElems )
       : Base::StackVariables( size, numElems ),
-      // TODO
       dFlux_dAperture( numComp, numElems, size )
     {}
 
-    // TODO
+    /// Derivatives of the component flux residuals of each element of the connection wrt the aperture of each
+    /// element of the stencil, indexed by component, element and stencil element
     stackArray3d< real64, numEqn * maxNumElems * maxStencilSize > dFlux_dAperture;
   };
 
@@ -288,7 +288,7 @@ public:
     Base::complete( iconn, stack, [&] ( integer const i,
                                         localIndex const localRow )
     {
-      // TODO
+      // add the flux derivatives wrt aperture of element i of the connection to its rows of m_dR_dAper
       localIndex const ei = LvArray::integerConversion< localIndex >( m_sei( iconn, i ) );
       for( integer ic = 0; ic < numComp; ++ic )
       {

@@ -144,13 +144,16 @@ protected:
 
 private:
 
+  /// Derivative of fracture permeability w.r.t. aperture (neither registered nor used)
   array3d< real64 > m_dPerm_dAperture;
 
   /// Derivative of fracture permeability w.r.t. displacement jump
   array4d< real64 > m_dPerm_dDispJump;
 
+  /// Permeability normal to the fracture plane (third component), or -1 if it is updated with the aperture
   real64 m_transversalPermeability;
 
+  /// Flag to update the third permeability component with the aperture, false if transversalPermeability is given
   bool m_updateTransversalComponent;
 
 };

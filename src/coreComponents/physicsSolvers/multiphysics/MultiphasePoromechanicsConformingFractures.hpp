@@ -53,8 +53,8 @@ public:
   ~MultiphasePoromechanicsConformingFractures() override {}
 
   /**
-   * @brief name of the node manager in the object catalog
-   * @return string that contains the catalog name to generate a new SinglePhasePoromechanicsConformingFractures object through the object
+   * @brief name of the solver in the object catalog
+   * @return string that contains the catalog name to generate a new MultiphasePoromechanicsConformingFractures object through the object
    * catalog.
    */
   static string catalogName()

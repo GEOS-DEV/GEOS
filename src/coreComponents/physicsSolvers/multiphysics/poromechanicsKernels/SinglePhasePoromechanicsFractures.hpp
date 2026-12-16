@@ -36,19 +36,22 @@ struct StateUpdateKernel
   /**
    * @brief Launch the kernel function doing volume, aperture and fracture traction updates
    * @tparam POLICY the type of policy used in the kernel launch
-   * @tparam HYDRAULIC_APERTURE_WRAPPER the type of hydraulic aperture model wrapper doing the fracture traction updates
+   * @tparam POROUS_WRAPPER the type of porous material wrapper updating porosity and permeability
+   * @tparam HYDRAULIC_APERTURE_WRAPPER the type of hydraulic aperture model wrapper
    * @param[in] size the size of the subregion
-   * @param[in] contactWrapper the wrapper implementing the contact relationship
+   * @param[in] porousMaterialWrapper the wrapper of the porous material of the fracture
+   * @param[in] contactWrapper the wrapper of the hydraulic aperture model
    * @param[in] dispJump the displacement jump
    * @param[in] pressure the pressure
    * @param[in] area the area
    * @param[in] volume the volume
    * @param[out] deltaVolume the change in volume
-   * @param[out] aperture the aperture
+   * @param[out] aperture the aperture, set to the normal displacement jump
    * @param[in] oldHydraulicAperture the old hydraulic aperture
-   * @param[out] hydraulicAperture the effecture aperture
+   * @param[out] hydraulicAperture the hydraulic aperture
    * @param[out] dHydraulicAperture_dNormalJump the derivative of the hydraulic aperture wrt the normal jump
    * @param[in] fractureTraction the fracture traction
+   * @param[in] fractureState the fracture state
    */
   template< typename POLICY, typename POROUS_WRAPPER, typename HYDRAULIC_APERTURE_WRAPPER >
   static void

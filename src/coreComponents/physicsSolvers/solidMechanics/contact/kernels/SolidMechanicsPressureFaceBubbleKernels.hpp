@@ -168,7 +168,7 @@ public:
   /**
    * @copydoc ::geos::finiteElement::KernelBase::kernelLaunch
    *
-   * @detail it uses the kernelLaunch interface of KernelBase but it only launches the kernel
+   * @details it uses the kernelLaunch interface of KernelBase but it only launches the kernel
    * on the set of elements that have bubble dof within the subregion.
    *
    */

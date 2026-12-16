@@ -41,7 +41,7 @@ ImplicitQDRateAndState::ImplicitQDRateAndState( const string & name,
   this->registerWrapper( viewKeyStruct::targetSlipIncrementString(), &m_targetSlipIncrement ).
     setInputFlag( InputFlags::OPTIONAL ).
     setApplyDefaultValue( 1.0e-7 ).
-    setDescription( "Target slip incrmeent for timestep size selction" );
+    setDescription( "Target slip increment for timestep size selection" );
 
   addLogLevel< logInfo::SolverSteps >();
 }

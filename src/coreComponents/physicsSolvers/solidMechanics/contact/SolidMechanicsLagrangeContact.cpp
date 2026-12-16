@@ -68,7 +68,7 @@ SolidMechanicsLagrangeContact::SolidMechanicsLagrangeContact( const string & nam
   registerWrapper( viewKeyStruct::stabilizationScalingCoefficientString(), &m_stabilizationScalingCoefficient ).
     setInputFlag( InputFlags::OPTIONAL ).
     setApplyDefaultValue( 1.0 ).
-    setDescription( "It be used to increase the scale of the stabilization entries. A value < 1.0 results in larger entries in the stabilization matrix." );
+    setDescription( "It can be used to increase the scale of the stabilization entries. A value < 1.0 results in larger entries in the stabilization matrix." );
 
   registerWrapper( viewKeyStruct::useLocalYieldAccelerationString(), &m_useLocalYieldAcceleration ).
     setInputFlag( InputFlags::OPTIONAL ).

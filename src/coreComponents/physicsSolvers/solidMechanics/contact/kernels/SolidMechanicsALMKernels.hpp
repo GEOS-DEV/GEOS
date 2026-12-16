@@ -166,7 +166,7 @@ public:
     /// C-array storage for the element local AbtAtu matrix.
     real64 localAbtAtu[numBdofs][numUdofs];
 
-    /// C-array storage for the element local AbtAtu matrix.
+    /// C-array storage for the element local AutAtb matrix.
     real64 localAutAtb[numUdofs][numBdofs];
 
     /// Stack storage for the element local lagrange multiplier vector
@@ -402,10 +402,12 @@ struct ComputeTractionKernel
    * @tparam POLICY the type of policy used in the kernel launch
    * @tparam CONTACT_WRAPPER the type of contact wrapper doing the fracture traction updates
    * @param[in] size the size of the subregion
-   * @param[in] penalty the array containing the tangential penalty matrix
+   * @param[in] contactWrapper the wrapper of the contact law that computes the traction
+   * @param[in] penalty the array containing the penalty coefficients (column 0 normal, column 1 tangential)
    * @param[in] traction the array containing the current traction
    * @param[in] dispJump the array containing the displacement jump
    * @param[in] deltaDispJump the array containing the delta displacement jump
+   * @param[in] fractureState the array containing the fracture state; open elements get a zero traction
    * @param[out] tractionNew the array containing the new traction
    */
   template< typename POLICY, typename CONTACT_WRAPPER >

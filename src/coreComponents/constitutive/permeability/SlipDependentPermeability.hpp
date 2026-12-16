@@ -171,4 +171,4 @@ void SlipDependentPermeabilityUpdate::compute( real64 const ( &dispJump )[3],
 
 } /* namespace geos */
 
-#endif //GEOS_CONSTITUTIVE_PERMEABILITY_FRACTUREPERMEABILITY_HPP_
+#endif //GEOS_CONSTITUTIVE_PERMEABILITY_SLIPDEPENDENTPERMEABILITY_HPP_

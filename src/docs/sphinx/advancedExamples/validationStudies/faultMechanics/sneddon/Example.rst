@@ -84,7 +84,7 @@ Additionally, we need to specify another solver of type, ``EmbeddedSurfaceGenera
 
 To setup a coupling between rock and fracture deformations in LagrangianContact solver, we define two different solvers:
 
-- For solving the frictional contact and rock deformations, we define a Lagrangian contact solver, called here ``lagrangiancontact``. In this solver, we specify ``targetRegions`` that include both the continuum region ``Region`` and the discontinuum region ``Fracture``  where the solver is applied to couple rock and fracture deformations. The contact constitutive law used for the fracture elements is named ``frictionLaw``,  and is defined later in the ``Constitutive`` section. 
+- For solving the frictional contact and rock deformations, we define a Lagrangian contact solver, called here ``lagrangiancontact``. In this solver, we specify ``targetRegions`` that include both the continuum region ``Region`` and the discontinuum region ``Fracture``  where the solver is applied to couple rock and fracture deformations. The solver does not name the contact constitutive law: it uses the law listed in the ``materialList`` of the region ``Fracture``, here the ``Coulomb`` law ``frictionLaw`` defined in the ``Constitutive`` section. The attribute ``stabilizationName`` is required and names the finite volume discretization, here ``TPFAstabilization``, used to stabilize the traction field.
 
 - The solver ``SurfaceGenerator`` defines the fracture region and rock toughness.
 

@@ -41,7 +41,7 @@ public:
   {
     /// Friction law name string
     constexpr static char const * frictionLawNameString() { return "frictionLawName"; }
-    /// Friction law name string
+    /// Shear impedance string
     constexpr static char const * shearImpedanceString() { return "shearImpedance"; }
   };
 

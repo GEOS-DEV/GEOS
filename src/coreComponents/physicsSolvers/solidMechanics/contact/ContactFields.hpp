@@ -48,7 +48,7 @@ DECLARE_FIELD( incrementalBubbleDisplacement,
                0,
                LEVEL_3,
                WRITE_AND_READ,
-               "Incremental bubble displacements for the current time step on the nodes" );
+               "Incremental bubble displacements for the current time step at the faces" );
 
 DECLARE_FIELD( iterativePenalty,
                "iterativePenalty",
@@ -80,7 +80,7 @@ DECLARE_FIELD( dispJump_n,
                0,
                NOPLOT,
                WRITE_AND_READ,
-               "Displacement jump vector in the local reference system at the current time-step" );
+               "Displacement jump vector in the local reference system at the beginning of the current time step" );
 
 DECLARE_FIELD( slip,
                "slip",

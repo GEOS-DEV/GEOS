@@ -86,11 +86,14 @@ public:
   void saveOldState( ElementSubRegionBase & subRegion ) const;
 
   /**
-   * @brief
-   * @param biotCoefficient
-   * @param pres
-   * @param sig
-   * @param tau
+   * @brief Add the contribution of the pore pressure, -biotCoefficient * pres * I, to the normal and shear tractions
+   *   projected on the fault, to obtain the total tractions
+   * @param biotCoefficient the Biot coefficient of each element
+   * @param pres the pressure of each element
+   * @param faultNormalProjectionTensor the tensor, in Voigt notation, that projects a stress on the fault normal
+   * @param faultShearProjectionTensor the tensor, in Voigt notation, that projects a stress on the fault shear direction
+   * @param sig the normal traction on the fault, updated in place
+   * @param tau the shear traction on the fault, updated in place
    */
   void computeTotalStressOnFault( arrayView1d< real64 const > const & biotCoefficient,
                                   arrayView1d< real64 const > const & pres,
