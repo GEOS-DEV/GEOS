@@ -1,0 +1,114 @@
+<?xml version="1.0" ?>
+
+<!-- Fracture state sequence of a Lagrange-multiplier fault, one state change per load phase:
+       step 1 (t = 0 to 1): the front face is pushed in by 0.02 with no tangential motion -> stick
+       step 2 (t = 1 to 2): the front face is moved by 0.2 along z, far beyond the Coulomb limit -> slip
+       step 3 (t = 2 to 3): another 0.2 along z -> slip
+       step 4 (t = 3 to 4): the front face is pulled out to +0.02 -> open
+     scripts/fractureStateSequence.py checks this sequence on the time history. -->
+<Problem>
+  <Included>
+    <File
+      name="./FractureStateSequence_base.xml"/>
+  </Included>
+
+  <Solvers
+    gravityVector="{ 0.0, 0.0, 0.0 }">
+    <SolidMechanicsLagrangeContact
+      name="lagrangiancontact"
+      stabilizationName="TPFAstabilization"
+      discretization="FE1"
+      targetRegions="{ Region, Fracture }"
+      logLevel="1">
+      <NonlinearSolverParameters
+        newtonTol="1.0e-8"
+        logLevel="2"
+        newtonMaxIter="20"
+        maxNumConfigurationAttempts="10"
+        lineSearchAction="None"/>
+      <LinearSolverParameters
+        directParallel="0"/>
+    </SolidMechanicsLagrangeContact>
+  </Solvers>
+
+  <Functions>
+    <TableFunction
+      name="normalDisplacementFunction"
+      inputVarNames="{ time }"
+      coordinates="{ 0.0, 1.0, 3.0, 4.0 }"
+      values="{ 0.0, -0.02, -0.02, 0.02 }"/>
+
+    <TableFunction
+      name="shearDisplacementFunction"
+      inputVarNames="{ time }"
+      coordinates="{ 0.0, 1.0, 3.0, 4.0 }"
+      values="{ 0.0, 0.0, 0.4, 0.4 }"/>
+  </Functions>
+
+  <Tasks>
+    <PackCollection
+      name="fractureStateCollection"
+      objectPath="ElementRegions/Fracture/faceElementSubRegion"
+      fieldName="fractureState"/>
+
+    <PackCollection
+      name="tractionCollection"
+      objectPath="ElementRegions/Fracture/faceElementSubRegion"
+      fieldName="traction"/>
+
+    <PackCollection
+      name="displacementJumpCollection"
+      objectPath="ElementRegions/Fracture/faceElementSubRegion"
+      fieldName="displacementJump"/>
+  </Tasks>
+
+  <Outputs>
+    <TimeHistory
+      name="historyOutput"
+      sources="{ /Tasks/fractureStateCollection, /Tasks/tractionCollection, /Tasks/displacementJumpCollection }"
+      filename="fractureStateSequence"/>
+  </Outputs>
+
+  <!-- The collections run after the solver in each cycle, so each history row holds the state
+       at the end of a step and is stamped with the start time of that step. -->
+  <Events
+    maxTime="4.0">
+    <SoloEvent
+      name="preFracture"
+      target="/Solvers/SurfaceGen"/>
+
+    <PeriodicEvent
+      name="solverApplications"
+      beginTime="0.0"
+      forceDt="1.0"
+      target="/Solvers/lagrangiancontact"/>
+
+    <PeriodicEvent
+      name="fractureStateCollection"
+      target="/Tasks/fractureStateCollection"/>
+
+    <PeriodicEvent
+      name="tractionCollection"
+      target="/Tasks/tractionCollection"/>
+
+    <PeriodicEvent
+      name="displacementJumpCollection"
+      target="/Tasks/displacementJumpCollection"/>
+
+    <PeriodicEvent
+      name="historyOutput"
+      target="/Outputs/historyOutput"/>
+
+    <PeriodicEvent
+      name="outputs"
+      timeFrequency="1"
+      targetExactTimestep="0"
+      target="/Outputs/vtkOutput"/>
+
+    <PeriodicEvent
+      name="restarts"
+      timeFrequency="2.0"
+      targetExactTimestep="0"
+      target="/Outputs/restartOutput"/>
+  </Events>
+</Problem>

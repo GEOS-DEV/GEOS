@@ -45,7 +45,7 @@ Coupled solvers combine single-physics solvers, which they reference by name
        :ref:`SolidMechanicsEmbeddedFractures <XML_SolidMechanicsEmbeddedFractures>`,
        :ref:`SurfaceGenerator <XML_SurfaceGenerator>`,
        :ref:`EmbeddedSurfaceGenerator <XML_EmbeddedSurfaceGenerator>`
-     - :ref:`ContactMechanicsSolver`, :ref:`ValidationStudiesFaultMechanics`
+     - :ref:`ContactMechanicsSolver`, :ref:`FaultModeling`, :ref:`ValidationStudiesFaultMechanics`
    * - Poromechanics
      - :ref:`SinglePhasePoromechanics <XML_SinglePhasePoromechanics>`,
        :ref:`MultiphasePoromechanics <XML_MultiphasePoromechanics>`,
@@ -66,7 +66,7 @@ Coupled solvers combine single-physics solvers, which they reference by name
        :ref:`CompositionalMultiphaseReservoirPoromechanicsConformingFracturesALM <XML_CompositionalMultiphaseReservoirPoromechanicsConformingFracturesALM>`,
        :ref:`SinglePhasePoromechanicsEmbeddedFractures <XML_SinglePhasePoromechanicsEmbeddedFractures>`,
        :ref:`OneWayCoupledFractureFlowContactMechanics <XML_OneWayCoupledFractureFlowContactMechanics>`
-     - :ref:`ValidationStudiesFaultMechanics`
+     - :ref:`PoromechanicsFractures`, :ref:`ValidationStudiesFaultMechanics`
    * - Hydraulic fracturing and proppant
      - :ref:`Hydrofracture <XML_Hydrofracture>`,
        :ref:`ProppantTransport <XML_ProppantTransport>`,
@@ -88,7 +88,7 @@ Coupled solvers combine single-physics solvers, which they reference by name
      - :ref:`SeismicityRate <XML_SeismicityRate>`,
        :ref:`ExplicitSpringSlider <XML_ExplicitSpringSlider>`, :ref:`ImplicitSpringSlider <XML_ImplicitSpringSlider>`,
        :ref:`ExplicitQuasiDynamicEQ <XML_ExplicitQuasiDynamicEQ>`, :ref:`ImplicitQuasiDynamicEQ <XML_ImplicitQuasiDynamicEQ>`
-     - Datastructure pages only
+     - :ref:`InducedSeismicity`
    * - Reactive transport
      - :ref:`SinglePhaseReactiveTransport <XML_SinglePhaseReactiveTransport>`
      - Datastructure pages only

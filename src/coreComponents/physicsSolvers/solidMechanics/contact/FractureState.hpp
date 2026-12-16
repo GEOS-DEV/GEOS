@@ -38,15 +38,23 @@ namespace contact
  */
 struct FractureState
 {
+  /// Contact state of a fracture element.
   enum State : integer
   {
-    Stick = 0,   ///< element is closed: no jump across the discontinuity.
-    NewSlip = 1, ///< element just starts sliding: no normal jump across the discontinuity, but sliding is allowed.
-    Slip = 2,    ///< element is sliding: no normal jump across the discontinuity, but sliding is allowed.
+    /// element is closed and does not slide: no normal jump, and no tangential jump other than the elastic slip
+    /// that some contact laws allow (e.g. the Coulomb law through its shear stiffness).
+    Stick = 0,
+    /// element has just started sliding: it was in the stick state at the previous configuration check
+    /// (set by the Lagrange multiplier solver). No normal jump across the discontinuity, but sliding is allowed.
+    NewSlip = 1,
+    /// element is sliding: no normal jump across the discontinuity, but sliding is allowed. The Lagrange
+    /// multiplier solver uses NewSlip instead for elements that were in the stick state at the previous check.
+    Slip = 2,
     Open = 3     ///< element is open: no constraints are imposed.
   };
 };
 
+/// Declare strings associated with the fracture state values.
 ENUM_STRINGS( FractureState::State, "stick", "new_slip", "slip", "open" );
 
 }

@@ -41,7 +41,8 @@ ImplicitQDRateAndState::ImplicitQDRateAndState( const string & name,
   this->registerWrapper( viewKeyStruct::targetSlipIncrementString(), &m_targetSlipIncrement ).
     setInputFlag( InputFlags::OPTIONAL ).
     setApplyDefaultValue( 1.0e-7 ).
-    setDescription( "Target slip incrmeent for timestep size selction" );
+    setDescription( "Target slip increment [m] for the time step size selection: the next time step is this value divided "
+                    "by the maximum slip rate over the fault." );
 
   addLogLevel< logInfo::SolverSteps >();
 }

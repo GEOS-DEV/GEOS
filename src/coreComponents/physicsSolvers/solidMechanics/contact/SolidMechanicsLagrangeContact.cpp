@@ -63,22 +63,28 @@ SolidMechanicsLagrangeContact::SolidMechanicsLagrangeContact( const string & nam
   registerWrapper( viewKeyStruct::stabilizationNameString(), &m_stabilizationName ).
     setRTTypeName( rtTypes::CustomTypes::groupNameRef ).
     setInputFlag( InputFlags::REQUIRED ).
-    setDescription( "Name of the stabilization to use in the lagrangian contact solver" );
+    setDescription( "Name of the finite volume discretization, e.g. a TwoPointFluxApproximation, whose connections between "
+                    "neighboring fracture elements are used to stabilize the traction field." );
 
   registerWrapper( viewKeyStruct::stabilizationScalingCoefficientString(), &m_stabilizationScalingCoefficient ).
     setInputFlag( InputFlags::OPTIONAL ).
     setApplyDefaultValue( 1.0 ).
-    setDescription( "It be used to increase the scale of the stabilization entries. A value < 1.0 results in larger entries in the stabilization matrix." );
+    setDescription( "Scaling factor [-] of the cell stiffness estimate used to build the stabilization. The stabilization "
+                    "entries are proportional to the inverse of this estimate, so a value < 1.0 results in larger entries "
+                    "in the stabilization matrix." );
 
   registerWrapper( viewKeyStruct::useLocalYieldAccelerationString(), &m_useLocalYieldAcceleration ).
     setInputFlag( InputFlags::OPTIONAL ).
     setApplyDefaultValue( 0 ).
-    setDescription( "Flag to enable local acceleration for yield (to accelerate configuration loop convergence)." );
+    setDescription( "Flag (0 or 1) to enable a local acceleration of the shear yield check of stick elements, to accelerate "
+                    "the convergence of the configuration loop." );
 
   registerWrapper( viewKeyStruct::localYieldAccelerationBufferString(), &m_localYieldAccelerationBuffer ).
     setInputFlag( InputFlags::OPTIONAL ).
     setApplyDefaultValue( 0.1 ).
-    setDescription( "Buffer parameter for local yield acceleration." );
+    setDescription( "Buffer [-] for the local yield acceleration: the acceleration is applied to a stick element only when "
+                    "the gap between the limit and the current tangential traction, relative to the limit, is at most this "
+                    "value divided by (configuration iteration - 1). Used only when useLocalYieldAcceleration is 1." );
 }
 
 void SolidMechanicsLagrangeContact::postInputInitialization()
@@ -232,6 +238,25 @@ void SolidMechanicsLagrangeContact::implicitStepSetup( real64 const & time_n,
   computeRotationMatrices( domain );
   computeTolerances( domain );
   computeFaceDisplacementJump( domain );
+
+  // Store the fracture state at the beginning of the step, used by resetStateToBeginningOfStep when the step is cut.
+  // implicitStepComplete also stores it, but oldFractureState is not written to restart files, so after a restart
+  // it would still hold its default value (Stick) during the first step.
+  forDiscretizationOnMeshTargets( domain.getMeshBodies(), [&] ( string const &,
+                                                                MeshLevel & mesh,
+                                                                string_array const & )
+  {
+    mesh.getElemManager().forElementSubRegions< FaceElementSubRegion >( [&]( FaceElementSubRegion & subRegion )
+    {
+      arrayView1d< integer const > const fractureState = subRegion.getField< contact::fractureState >();
+      arrayView1d< integer > const oldFractureState = subRegion.getField< contact::oldFractureState >();
+
+      forAll< parallelHostPolicy >( subRegion.size(), [=] ( localIndex const kfe )
+      {
+        oldFractureState[kfe] = fractureState[kfe];
+      } );
+    } );
+  } );
 
   SolidMechanicsLagrangianFEM::implicitStepSetup( time_n, dt, domain );
 }
@@ -429,6 +454,8 @@ void SolidMechanicsLagrangeContact::computeTolerances( DomainPartition & domain 
 
             // Finally, compute tolerances for the given fracture element
 
+            // The factors 1 / 2e7 here and 1 / 2 below are hard-coded; their origin is not documented in the code.
+            // averageBoxSize0 is the extent of the cells along x only.
             normalDisplacementTolerance[kfe] = rotatedInvStiffApprox[ 0 ][ 0 ] * averageYoungModulus / 2.e+7;
             minSubRegionNormalDisplacementTolerance.min( normalDisplacementTolerance[kfe] );
             maxSubRegionNormalDisplacementTolerance.max( normalDisplacementTolerance[kfe] );
@@ -1192,6 +1219,9 @@ void SolidMechanicsLagrangeContact::
           stackArray2d< real64, 2 * 3 * ContactSolverBase::m_maxFaceNodes * 3 > dRdU( 3, 2 * 3 * ContactSolverBase::m_maxFaceNodes );
           stackArray2d< real64, 3 * 3 > dRdT( 3, 3 );
 
+          // Traction residual by state, scaled by the element area Ja (see the class description):
+          //   Stick: Ja g_N and Ja ( g_T - gOld_T ); Slip/NewSlip: Ja g_N and Ja ( t_T - tau_lim s/|s| ); Open: Ja t.
+          // dRdU uses d g / d u = -+ nodalArea R^T for the first (kf = 0) and second (kf = 1) face.
           switch( fractureState[kfe] )
           {
             case contact::FractureState::Stick:
@@ -1949,6 +1979,9 @@ bool SolidMechanicsLagrangeContact::updateConfiguration( DomainPartition & domai
         {
           if( ghostRank[kfe] < 0 )
           {
+            // State transitions (see the class description): Open -> Stick on a closing jump, any -> Open on a
+            // tensile traction, otherwise Stick/NewSlip/Slip from the friction limit with a hysteresis of relative
+            // width m_slidingCheckTolerance around tau_lim.
             integer const originalFractureState = fractureState[kfe];
             if( originalFractureState == FractureState::Open )
             {

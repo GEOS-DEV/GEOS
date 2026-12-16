@@ -159,17 +159,20 @@ SurfaceGenerator::SurfaceGenerator( const string & name,
 
   registerWrapper( viewKeyStruct::initialRockToughnessString(), &m_initialRockToughness ).
     setInputFlag( InputFlags::REQUIRED ).
-    setDescription( "Initial rock toughness of the solid material" );
+    setDescription( "Initial rock toughness of the solid material, assigned to every face when non-negative. A face can be "
+                    "split by propagation only when the stress intensity factor on it exceeds its toughness, so a very large "
+                    "value keeps pre-existing fractures from propagating." );
 
   registerWrapper( viewKeyStruct::toughnessScalingFactorString(), &m_toughnessScalingFactor ).
     setApplyDefaultValue( 0.0 ).
     setInputFlag( InputFlags::OPTIONAL ).
-    setDescription( "Scaling factor for the rock toughness of the solid material" );
+    setDescription( "Toughness scaling factor f [m^-0.5]. When positive, the toughness of each face is multiplied by "
+                    "( 1 + f * sqrt( d ) ), d being the distance from the face center to fractureOrigin." );
 
   registerWrapper( viewKeyStruct::fractureOriginString(), &m_fractureOrigin ).
     setDefaultValue( m_fractureOrigin ).
     setInputFlag( InputFlags::OPTIONAL ).
-    setDescription( "Coordinate of fracture origin" );
+    setDescription( "Coordinates of the fracture origin [m], used only by the toughness scaling (toughnessScalingFactor)." );
 
   registerWrapper( viewKeyStruct::nodeBasedSIFString(), &m_nodeBasedSIF ).
     setInputFlag( InputFlags::OPTIONAL ).
@@ -186,7 +189,8 @@ SurfaceGenerator::SurfaceGenerator( const string & name,
   registerWrapper( viewKeyStruct::fractureRegionNameString(), &m_fractureRegionName ).
     setRTTypeName( rtTypes::CustomTypes::groupNameRef ).
     setInputFlag( dataRepository::InputFlags::OPTIONAL ).
-    setApplyDefaultValue( "Fracture" );
+    setApplyDefaultValue( "Fracture" ).
+    setDescription( "Name of the SurfaceElementRegion that receives the fracture elements created when faces are split." );
 
   registerWrapper( viewKeyStruct::tipNodesString(), &m_tipNodes ).
     setDescription( "Set containing all the nodes at the fracture tip" );

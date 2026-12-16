@@ -32,13 +32,22 @@ namespace constitutive
 
 /**
  * @class FrictionBaseUpdates
+ * @brief In-kernel interface of the friction laws used by the contact solvers.
  *
- * This class is used for in-kernel contact relation updates
+ * Conventions shared by all friction laws and contact solvers. Vectors are expressed in the local frame of the
+ * fracture element: component 0 is normal to the fracture, components 1 and 2 are tangential. The normal traction
+ * t_N is negative in compression, the normal displacement jump g_N is positive in opening. The tangential traction
+ * t_T is bounded by the limit tangential traction norm returned by computeLimitTangentialTractionNorm, which is
+ * positive under compression. The fracture states are those of fields::contact::FractureState.
  */
 class FrictionBaseUpdates
 {
 public:
 
+  /**
+   * @brief Constructor.
+   * @param displacementJumpThreshold threshold on the normal displacement jump above which an element is open [m]
+   */
   FrictionBaseUpdates( real64 const & displacementJumpThreshold )
     : m_displacementJumpThreshold( displacementJumpThreshold )
   {}
@@ -49,7 +58,7 @@ public:
   /// Default move constructor
   FrictionBaseUpdates( FrictionBaseUpdates && ) = default;
 
-  /// Deleted default constructor
+  /// Default constructor
   FrictionBaseUpdates() = default;
 
   /// Deleted copy assignment operator
@@ -59,11 +68,14 @@ public:
   FrictionBaseUpdates & operator=( FrictionBaseUpdates && ) =  delete;
 
   /**
-   * @brief Evaluate the traction vector and its derivatives wrt to pressure and jump
+   * @brief Evaluate the tangential components of the traction vector and their derivatives wrt the jump
+   * @param[in] k the element index
+   * @param[in] oldDispJump the displacement jump at the beginning of the time step
    * @param[in] dispJump the displacement jump
    * @param[in] fractureState the fracture state
-   * @param[out] tractionVector the traction vector
-   * @param[out] dTractionVector_dJump the derivative of the traction vector wrt displacement jump
+   * @param[inout] tractionVector the traction vector; the normal component is read, the tangential ones are set
+   * @param[inout] dTractionVector_dJump the derivative of the traction vector wrt displacement jump; the normal
+   *               derivative is read, the derivatives of the tangential components are set
    */
   GEOS_HOST_DEVICE
   inline
@@ -76,8 +88,8 @@ public:
   {GEOS_UNUSED_VAR( k, oldDispJump, dispJump, tractionVector, dTractionVector_dJump, fractureState );}
 
   /**
-   * @brief Evaluate the traction vector and its derivatives wrt to pressure and jump
-   * @param[in] k the cell index
+   * @brief Update the fracture state from the displacement jump and the traction vector
+   * @param[in] k the element index
    * @param[in] dispJump the displacement jump
    * @param[in] tractionVector the traction vector
    * @param[out] fractureState the fracture state
@@ -96,7 +108,7 @@ public:
    * @param[in] dispJump the displacement jump
    * @param[in] oldDispJump the previous displacement jump
    * @param[in] tractionVector the traction vector
-   * @param[out] fractureState the fracture state
+   * @param[in] fractureState the fracture state
    */
   GEOS_HOST_DEVICE
   inline
@@ -168,9 +180,12 @@ public:
    * @param[in] deltaDispJump the delta displacement jump of the current time step
    * @param[in] tractionVector the traction vector
    * @param[in] trialNormalTraction the normal traction updated from the current displacement jump
-   * @param[in] fractureState the fracture check
-   * @param[in] tolerance the tolerance
-   * @param[out] condConv flag indicating the result of the check
+   * @param[in] fractureState the fracture state
+   * @param[in] normalTractionTolerance tolerance on the normal traction (if tn >= tol => fracture is open)
+   * @param[in] normalDisplacementTolerance tolerance on the normal displacement jump of a closed element
+   * @param[in] slidingTolerance tolerance on the slip increment of a stick element
+   * @param[in] slidingCheckTolerance relative tolerance on the tangential traction limit
+   * @param[out] condConv flag indicating the result of the check, 0 if the constraints are satisfied
    */
   GEOS_HOST_DEVICE
   inline
@@ -211,7 +226,7 @@ public:
 
 protected:
 
-  /// A threshold valued to determine whether a fracture is open or not.
+  /// Threshold on the normal displacement jump used by updateFractureState to decide whether an element is open.
   real64 m_displacementJumpThreshold;
 
 };
@@ -219,10 +234,11 @@ protected:
 
 /**
  * @class FrictionBase
+ * @brief Base class of the friction laws (frictionless, Coulomb, rate and state) of the contact solvers.
  *
- * This class serves as the interface for implementing contact enforcement constitutive relations.
- * This does not include the actual enforcement algorithm, but only the constitutive relations that
- * govern the behavior of the contact. So things like penalty, or friction, or kinematic constraint.
+ * The law gives the limit tangential traction, the fracture state and, for the augmented Lagrangian solver, the
+ * return mapping of the traction. The enforcement algorithm itself (Lagrange multipliers, augmented Lagrangian,
+ * penalty) is in the solvers. See FrictionBaseUpdates for the sign conventions.
  */
 class FrictionBase : public ConstitutiveBase
 {
@@ -246,17 +262,17 @@ public:
   KernelWrapper createKernelWrapper() const;
 
   /**
-   * @struct Structure to hold scoped key names
+   * @brief Structure to hold scoped key names
    */
   struct viewKeyStruct : public ConstitutiveBase::viewKeyStruct
   {
-    /// string/key for the displacement jump threshold value
+    /// @return string/key for the displacement jump threshold value
     static constexpr char const * displacementJumpThresholdString() { return "displacementJumpThreshold"; }
   };
 
 protected:
 
-  /// A threshold valued to determine whether a fracture is open or not.
+  /// Threshold on the normal displacement jump used by updateFractureState to decide whether an element is open.
   real64 m_displacementJumpThreshold;
 
 };

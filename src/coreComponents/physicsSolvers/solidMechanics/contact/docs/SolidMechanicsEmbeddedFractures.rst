@@ -9,12 +9,25 @@ Solid mechanics embedded fractures solver
 Introduction
 ============
 
+The ``SolidMechanicsEmbeddedFractures`` solver models the deformation of a solid that contains fractures cutting
+through its cells. The fractures do not need to conform to the mesh. Each cell crossed by a fracture holds one embedded
+fracture element, and the displacement jump across the fracture is constant over that element.
 
-Discretization & soltuion strategy
+The traction on a fracture element depends on its state. An open element carries no traction. In a closed element,
+the normal traction is the normal displacement jump multiplied by ``contactPenaltyStiffness``, and the shear traction
+is computed by the contact law assigned to the fracture region. As for the other contact solvers, only quasi-static
+time integration and a single fracture region are supported.
+
+
+Discretization & solution strategy
 ==================================
 
 The linear momentum balance equation is discretized using a low order finite element method. Moreover, to account for the influence of the fractures on the overall behavior, we utilize the enriched finite element method (EFEM)
-with a piece-wise constant enrichment. This method employs an element-local enrichment of the FE space using the concept of assumedenhanced strain [1-6].
+with a piece-wise constant enrichment. This method employs an element-local enrichment of the FE space using the concept of assumed enhanced strain [1-6].
+
+By default, the displacement jumps of the fracture elements are unknowns of the global linear system, next to the
+nodal displacements. With ``useStaticCondensation="1"``, the jumps are eliminated cell by cell before assembly, so the
+global system only contains the nodal displacements, and the jumps are recovered after each solve.
 
 
 Example
@@ -30,8 +43,13 @@ An example of a valid XML block is given here:
 Parameters
 =========================
 
-In the preceding XML block, The `SolidMechanicsEmbeddedFractures` is specified by the title of the subblock of the `Solvers` block. 
-Note that the `SolidMechanicsEmbeddedFractures` always relies on the existance of a
+In the preceding XML block, the ``SolidMechanicsEmbeddedFractures`` solver is specified by the title of the subblock of the ``Solvers`` block.
+Note that ``SolidMechanicsEmbeddedFractures`` always relies on the existence of an ``EmbeddedSurfaceGenerator`` solver.
+During initialization, this solver creates the embedded fracture elements in the ``SurfaceElementRegion`` named by its
+``fractureRegion`` attribute, where the cells intersect the geometric objects listed in ``targetObjects``. This
+fracture region must also be listed in the ``targetRegions`` of ``SolidMechanicsEmbeddedFractures``, and its
+``materialList`` must contain the contact law.
+
 The following attributes are supported in the input block for `SolidMechanicsEmbeddedFractures`:
 
 .. include:: /docs/sphinx/datastructure/SolidMechanicsEmbeddedFractures.rst

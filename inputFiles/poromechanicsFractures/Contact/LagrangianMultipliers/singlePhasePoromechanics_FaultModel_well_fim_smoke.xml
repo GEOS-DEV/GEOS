@@ -3,34 +3,27 @@
 <Problem>
   <Included>
     <File
-      name="./singlePhasePoromechanics_FaultModel_well_new_base.xml"/>
+      name="./singlePhasePoromechanics_FaultModel_well_base.xml"/>
   </Included>
 
   <Solvers
     gravityVector="{ 0.0, 0.0, 0.0 }">
-    <SinglePhasePoromechanicsConformingFracturesReservoir
+    <SinglePhaseReservoirPoromechanicsConformingFractures
       name="reservoirSolver"
-      targetRegions="{ Region, Fault, wellRegion1, wellRegion2 }"
+      targetRegions="{ Region, Fault }"
       initialDt="1e-3"
-      poromechanicsConformingFracturesSolverName="poroFractureSolver"
-      wellSolverName="singlePhaseWellSolver"
+      reservoirAndWellsSolverName="reservoirAndWellsSolver"
+      solidSolverName="fractureMechSolver"
       logLevel="1">
       <NonlinearSolverParameters
+        couplingType="FullyImplicit"
         lineSearchAction="None"
         maxTimeStepCuts="10"
         newtonTol="1e-3"
-        newtonMaxIter="20"
-        maxAllowedResidualNorm="1e+25"/>
+        newtonMaxIter="20"/>
       <LinearSolverParameters
         solverType="direct"/>
-    </SinglePhasePoromechanicsConformingFracturesReservoir>
-
-    <SinglePhasePoromechanicsConformingFractures
-      name="poroFractureSolver"
-      targetRegions="{ Region, Fault }"
-      flowSolverName="singlePhaseFlowSolver"
-      solidSolverName="fractureMechSolver"
-      logLevel="1"/>
+    </SinglePhaseReservoirPoromechanicsConformingFractures>
 
     <SolidMechanicsLagrangeContact
       name="fractureMechSolver"
@@ -39,10 +32,22 @@
       targetRegions="{ Region, Fault }"
       discretization="FE1"/>
 
+    <SinglePhaseReservoir
+      name="reservoirAndWellsSolver"
+      flowSolverName="singlePhaseFlowSolver"
+      wellSolverName="singlePhaseWellSolver"
+      logLevel="1"
+      targetRegions="{ Region, Fault, wellRegion1, wellRegion2 }">
+      <NonlinearSolverParameters
+        newtonMaxIter="40"
+        maxAllowedResidualNorm="1e+25"/>
+      <LinearSolverParameters
+        directParallel="0"/>
+    </SinglePhaseReservoir>
+
     <SinglePhaseFVM
       name="singlePhaseFlowSolver"
       logLevel="1"
-      allowNegativePressure="1"
       discretization="singlePhaseTPFA"
       targetRegions="{ Region, Fault }"/>
 
@@ -80,10 +85,10 @@
   </Solvers>
 
   <Tasks>
-    <SinglePhasePoromechanicsConformingFracturesInitialization
+    <SinglePhaseReservoirPoromechanicsConformingFracturesInitialization
       logLevel="1"
       name="SinglePhasePoroelasticityPreEquilibrationStep"
-      poromechanicsSolverName="poroFractureSolver"/>
+      poromechanicsSolverName="reservoirSolver"/>
   </Tasks>
 
   <Events

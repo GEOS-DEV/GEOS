@@ -1,0 +1,171 @@
+<?xml version="1.0" ?>
+
+<!-- Two blocks separated by a fault that spans the whole cross-section (x = 0).
+     The back face (x = -2) is fixed. The front face (x = 2) is moved as a rigid face:
+     its normal displacement (x) follows normalDisplacementFunction and its tangential
+     displacement (z) follows shearDisplacementFunction. Both functions are defined in
+     the decks that include this file. The problem is symmetric about the fault plane
+     when the tangential displacement is zero, so the fault carries no shear traction
+     under pure compression. All fault elements see the same load and change state together. -->
+<Problem>
+  <Solvers
+    gravityVector="{ 0.0, 0.0, 0.0 }">
+    <SurfaceGenerator
+      name="SurfaceGen"
+      targetRegions="{ Region }"
+      fractureRegion="Fracture"
+      initialRockToughness="1.0e6"
+      mpiCommOrder="1"/>
+  </Solvers>
+
+  <NumericalMethods>
+    <FiniteElements>
+      <FiniteElementSpace
+        name="FE1"
+        order="1"/>
+    </FiniteElements>
+
+    <FiniteVolume>
+      <TwoPointFluxApproximation
+        name="TPFAstabilization"/>
+    </FiniteVolume>
+  </NumericalMethods>
+
+  <Mesh>
+    <InternalMesh
+      name="mesh1"
+      elementTypes="{ C3D8 }"
+      xCoords="{ -2, 2 }"
+      yCoords="{ 0, 4 }"
+      zCoords="{ 0, 4 }"
+      nx="{ 4 }"
+      ny="{ 4 }"
+      nz="{ 4 }"
+      cellBlockNames="{ cb1 }"/>
+  </Mesh>
+
+  <Geometry>
+    <Box
+      name="fracture"
+      xMin="{ -0.01, -0.01, -0.01 }"
+      xMax="{ 0.01, 4.01, 4.01 }"/>
+
+    <Box
+      name="core"
+      xMin="{ -0.01, -0.01, -0.01 }"
+      xMax="{ 0.01, 4.01, 4.01 }"/>
+
+    <Box
+      name="back"
+      xMin="{ -2.01, -0.01, -0.01 }"
+      xMax="{ -1.99, 4.01, 4.01 }"/>
+
+    <Box
+      name="front"
+      xMin="{ 1.99, -0.01, -0.01 }"
+      xMax="{ 2.01, 4.01, 4.01 }"/>
+  </Geometry>
+
+  <ElementRegions>
+    <CellElementRegion
+      name="Region"
+      cellBlocks="{ cb1 }"
+      materialList="{ rock }"/>
+
+    <SurfaceElementRegion
+      name="Fracture"
+      faceBlock="faceElementSubRegion"
+      defaultAperture="1.0e-6"
+      materialList="{ frictionLaw }"/>
+  </ElementRegions>
+
+  <Constitutive>
+    <ElasticIsotropic
+      name="rock"
+      defaultDensity="2700"
+      defaultBulkModulus="3.33333333333333e3"
+      defaultShearModulus="2.0e3"/>
+
+    <Coulomb
+      name="frictionLaw"
+      defaultCohesion="0.0"
+      defaultFrictionCoefficient="0.577350269"/>
+  </Constitutive>
+
+  <FieldSpecifications>
+    <FieldSpecification
+      name="frac"
+      initialCondition="1"
+      setNames="{ fracture }"
+      objectPath="faceManager"
+      fieldName="ruptureState"
+      scale="1"/>
+
+    <FieldSpecification
+      name="separableFace"
+      initialCondition="1"
+      setNames="{ core }"
+      objectPath="faceManager"
+      fieldName="isFaceSeparable"
+      scale="1"/>
+
+    <FieldSpecification
+      name="xconstraintBack"
+      objectPath="nodeManager"
+      fieldName="totalDisplacement"
+      component="0"
+      scale="0.0"
+      setNames="{ back }"/>
+
+    <FieldSpecification
+      name="yconstraintBack"
+      objectPath="nodeManager"
+      fieldName="totalDisplacement"
+      component="1"
+      scale="0.0"
+      setNames="{ back }"/>
+
+    <FieldSpecification
+      name="zconstraintBack"
+      objectPath="nodeManager"
+      fieldName="totalDisplacement"
+      component="2"
+      scale="0.0"
+      setNames="{ back }"/>
+
+    <FieldSpecification
+      name="normalLoadFront"
+      objectPath="nodeManager"
+      fieldName="totalDisplacement"
+      component="0"
+      scale="1.0"
+      functionName="normalDisplacementFunction"
+      setNames="{ front }"/>
+
+    <FieldSpecification
+      name="yconstraintFront"
+      objectPath="nodeManager"
+      fieldName="totalDisplacement"
+      component="1"
+      scale="0.0"
+      setNames="{ front }"/>
+
+    <FieldSpecification
+      name="shearLoadFront"
+      objectPath="nodeManager"
+      fieldName="totalDisplacement"
+      component="2"
+      scale="1.0"
+      functionName="shearDisplacementFunction"
+      setNames="{ front }"/>
+  </FieldSpecifications>
+
+  <Outputs>
+    <VTK
+      name="vtkOutput"
+      plotLevel="2"/>
+
+    <Restart
+      name="restartOutput"/>
+  </Outputs>
+</Problem>

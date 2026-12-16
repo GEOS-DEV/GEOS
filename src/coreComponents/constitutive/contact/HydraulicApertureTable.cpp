@@ -47,7 +47,9 @@ HydraulicApertureTable::HydraulicApertureTable( string const & name,
   registerWrapper( viewKeyStruct::apertureTableNameString(), &m_apertureTableName ).
     setRTTypeName( rtTypes::CustomTypes::groupNameRef ).
     setInputFlag( InputFlags::REQUIRED ).
-    setDescription( "Name of the aperture table" );
+    setDescription( "Name of the 1D table function giving the hydraulic aperture [m] as a function of the normal "
+                    "displacement jump [m]. The last coordinate must be 0, the table needs at least two points, and the "
+                    "slope of its last segment must be below 1." );
 
   registerWrapper( viewKeyStruct::clampNegativeNormalJumpString(), &m_clampNegativeNormalJump ).
     setApplyDefaultValue( 0 ).

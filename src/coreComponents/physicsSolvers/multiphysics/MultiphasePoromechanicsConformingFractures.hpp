@@ -14,6 +14,7 @@
 
 /**
  * @file MultiphasePoromechanicsConformingFractures.hpp
+ * @brief Multiphase poromechanics with conforming fractures and Lagrange multiplier contact.
  */
 
 #ifndef GEOS_PHYSICSSOLVERS_MULTIPHYSICS_MULTIPHASEPOROMECHANICSCONFORMINGFRACTURES_HPP_
@@ -25,11 +26,18 @@
 namespace geos
 {
 
+/**
+ * @class MultiphasePoromechanicsConformingFractures
+ * @brief Compositional multiphase poromechanics solver with conforming fractures, using the Lagrange multiplier
+ *        contact solver. Thermal coupling is not supported.
+ * @tparam FLOW_SOLVER the compositional multiphase flow solver
+ */
 template< typename FLOW_SOLVER = CompositionalMultiphaseBase >
 class MultiphasePoromechanicsConformingFractures : public PoromechanicsConformingFractures< MultiphasePoromechanics, FLOW_SOLVER >
 {
 public:
 
+  /// Alias for the base class
   using Base = PoromechanicsConformingFractures< MultiphasePoromechanics, FLOW_SOLVER >;
   using Base::m_solvers;
   using Base::m_dofManager;
@@ -38,7 +46,10 @@ public:
   using Base::m_solution;
   using Base::m_maxFaceNodes;
 
-  /// String used to form the solverName used to register solvers in CoupledSolver
+  /**
+   * @brief String used to form the solverName used to register solvers in CoupledSolver
+   * @return the prefix
+   */
   static string coupledSolverAttributePrefix() { return "poromechanicsConformingFractures"; }
 
   /**
@@ -53,8 +64,8 @@ public:
   ~MultiphasePoromechanicsConformingFractures() override {}
 
   /**
-   * @brief name of the node manager in the object catalog
-   * @return string that contains the catalog name to generate a new SinglePhasePoromechanicsConformingFractures object through the object
+   * @brief name of the solver in the object catalog
+   * @return string that contains the catalog name to generate a new MultiphasePoromechanicsConformingFractures object through the object
    * catalog.
    */
   static string catalogName()
@@ -85,8 +96,20 @@ public:
 
 protected:
 
+  /**
+   * @brief Check the input before the sub-groups are initialized (thermal coupling is refused)
+   */
   virtual void initializePreSubGroups() override;
 
+  /**
+   * @brief Assemble the derivatives of the mechanics residual with respect to the fracture pressure
+   * @param meshName the name of the mesh
+   * @param mesh the mesh level
+   * @param regionNames the names of the target regions
+   * @param dofManager degree-of-freedom manager associated with the linear system
+   * @param localMatrix the local system matrix
+   * @param localRhs the local system right-hand side vector
+   */
   virtual void assembleForceResidualDerivativeWrtPressure( string const & meshName,
                                                            MeshLevel const & mesh,
                                                            string_array const & regionNames,
@@ -101,6 +124,10 @@ protected:
                                                                    CRSMatrixView< real64, globalIndex const > const & localMatrix,
                                                                    arrayView1d< real64 > const & localRhs ) override;
 
+  /**
+   * @brief Key of the flow degrees of freedom
+   * @return the key of the compositional multiphase element DOF field
+   */
   virtual string getFlowDofKey() const override { return CompositionalMultiphaseBase::viewKeyStruct::elemDofFieldString(); }
 
 };

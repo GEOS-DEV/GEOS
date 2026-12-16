@@ -32,9 +32,8 @@ namespace constitutive
 /**
  * @class HydraulicApertureBase
  *
- * This class serves as the interface for implementing contact enforcement constitutive relations.
- * This does not include the actual enforcement algorithm, but only the constitutive relations that
- * govern the behavior of the contact. So things like penalty, or friction, or kinematic constraint.
+ * This class serves as the base class of the hydraulic aperture models, which compute the hydraulic aperture
+ * of a fracture element from its normal displacement jump and, for some models, its normal traction.
  */
 class HydraulicApertureBase : public ConstitutiveBase
 {
@@ -50,9 +49,10 @@ public:
 
 protected:
 
+  /// Keys of the data registered by this model
   struct viewKeyStruct : public ConstitutiveBase::viewKeyStruct
   {
-    /// string/key for aperture under zero normal stress
+    /// @return string/key for aperture under zero normal stress
     static constexpr char const * apertureZeroString() { return "referenceAperture"; }
   };
 
@@ -64,4 +64,4 @@ protected:
 
 } /* namespace geos */
 
-#endif /* GEOS_CONSTITUTIVE_CONTACT_HYDRAULICAPERTURETABLE_HPP_ */
+#endif /* GEOS_CONSTITUTIVE_CONTACT_HYDRAULICAPERTUREBASE_HPP_ */

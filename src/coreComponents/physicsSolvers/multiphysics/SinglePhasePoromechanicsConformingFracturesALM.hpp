@@ -15,6 +15,7 @@
 
 /**
  * @file SinglePhasePoromechanicsConformingFracturesALM.hpp
+ * @brief Single-phase poromechanics with conforming fractures and augmented Lagrangian contact.
  */
 
 #ifndef GEOS_PHYSICSSOLVERS_MULTIPHYSICS_SINGLEPHASEPOROMECHANICSCONFORMINGFRACTURESALM_HPP_
@@ -28,11 +29,17 @@
 namespace geos
 {
 
+/**
+ * @class SinglePhasePoromechanicsConformingFracturesALM
+ * @brief Single-phase poromechanics solver with conforming fractures, using the augmented Lagrangian contact solver.
+ * @tparam FLOW_SOLVER the single-phase flow solver, SinglePhaseBase or SinglePhaseReservoirAndWells<>
+ */
 template< typename FLOW_SOLVER = SinglePhaseBase >
 class SinglePhasePoromechanicsConformingFracturesALM : public PoromechanicsConformingFractures< SinglePhasePoromechanics, FLOW_SOLVER, SolidMechanicsAugmentedLagrangianContact >
 {
 public:
 
+  /// Alias for the base class
   using Base = PoromechanicsConformingFractures< SinglePhasePoromechanics, FLOW_SOLVER, SolidMechanicsAugmentedLagrangianContact >;
   using Base::m_solvers;
   using Base::m_dofManager;
@@ -51,7 +58,10 @@ public:
                  "SinglePhaseReservoirAndWells<> flow solvers. Both setMGRStrategy and parent's assembleSystem branch "
                  "on hasWells, so a new instantiation must be handled in both places." );
 
-  /// String used to form the solverName used to register solvers in CoupledSolver
+  /**
+   * @brief String used to form the solverName used to register solvers in CoupledSolver
+   * @return the prefix
+   */
   static string coupledSolverAttributePrefix() { return "poromechanicsConformingFracturesALM"; }
 
   /**
@@ -66,7 +76,7 @@ public:
   ~SinglePhasePoromechanicsConformingFracturesALM() override {}
 
   /**
-   * @brief name of the node manager in the object catalog
+   * @brief name of the solver in the object catalog
    * @return string that contains the catalog name to generate a new SinglePhasePoromechanicsConformingFracturesALM object through the
    * object
    * catalog.
@@ -96,12 +106,23 @@ public:
   /**@{*/
 
 
+  /**
+   * @brief Build the sparsity pattern of the coupled system
+   * @param domain the physical domain object
+   * @param dofManager degree-of-freedom manager associated with the linear system
+   * @param localMatrix the local system matrix
+   * @param pattern the sparsity pattern to fill
+   */
   virtual void setSparsityPattern( DomainPartition & domain,
                                    DofManager & dofManager,
                                    CRSMatrix< real64, globalIndex > & localMatrix,
                                    SparsityPattern< globalIndex > & pattern ) override final;
 
 
+  /**
+   * @brief Select the MGR strategy for this solver (with or without wells) when the preconditioner is MGR.
+   *        MGR is not available with thermal coupling.
+   */
   virtual void setMGRStrategy() override final
   {
     LinearSolverParameters & linearSolverParameters = this->m_linearSolverParameters.get();

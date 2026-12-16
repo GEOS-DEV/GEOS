@@ -21,34 +21,57 @@
 namespace geos
 {
 
+/**
+ * @class ImplicitQDRateAndState
+ * @brief Quasi-dynamic rate-and-state solver with implicit (backward Euler) integration.
+ * @details At fixed tractions, the friction and state equations are solved locally per
+ * fault element with Newton iterations, and the time step is set from the maximum slip rate
+ * and the target slip increment.
+ */
 class ImplicitQDRateAndState : public QDRateAndStateBase
 {
 public:
   /// The default nullary constructor is disabled to avoid compiler auto-generation:
   ImplicitQDRateAndState() = delete;
 
-  /// The constructor needs a user-defined "name" and a parent Group (to place this instance in the tree structure of classes)
+  /**
+   * @brief Constructor
+   * @param name the name of this instantiation of the solver in the repository
+   * @param parent the parent group of the solver
+   */
   ImplicitQDRateAndState( const string & name,
                           Group * const parent );
 
   /// Destructor
   virtual ~ImplicitQDRateAndState() override;
 
+  /// @return the prefix added to the catalog name of solvers derived from this one
   static string derivedSolverPrefix() { return "Implicit";};
 
+  /// Keys of the data registered by this solver
   struct viewKeyStruct : public QDRateAndStateBase::viewKeyStruct
   {
-    /// target slip increment
+    /// @return target slip increment string
     constexpr static char const * targetSlipIncrementString() { return "targetSlipIncrement"; }
   };
 
+  /**
+   * @brief Compute the next time step from the slip rate
+   * @details nextDt = targetSlipIncrement / max( V ), with the maximum slip rate over all fault elements and ranks,
+   * so that the fastest element slips by about targetSlipIncrement in the next step.
+   * @param currentTime the current time (unused)
+   * @param currentDt the current time step (unused)
+   * @param domain the domain object
+   * @return the next time step
+   */
   virtual real64 setNextDt( real64 const & currentTime,
                             real64 const & currentDt,
                             DomainPartition & domain ) override final;
 
   /**
-   * @brief save the old state
-   * @param subRegion
+   * @brief Set the slip increment to slip velocity times dt
+   * @param subRegion the fault subregion
+   * @param dt the time step
    */
   void updateSlip( ElementSubRegionBase & subRegion, real64 const dt ) const;
 
@@ -58,6 +81,12 @@ public:
                              DomainPartition & domain ) override final;
 protected:
 
+  /**
+   * @brief Solve the local rate-and-state equations on every fault element, then update the slip
+   * @param time_n the time at the beginning of the step
+   * @param dt the time step
+   * @param domain the domain object
+   */
   void solveRateAndStateEquations( real64 const time_n,
                                    real64 const dt,
                                    DomainPartition & domain ) const;

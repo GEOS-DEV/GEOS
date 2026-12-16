@@ -1,20 +1,6 @@
 <?xml version="1.0" ?>
 
 <Problem>
-  <Geometry>
-    <Box
-      name="source"
-      xMin="{ -0.1, 4.4, -1.1 }"
-      xMax="{  1.1, 5.6,  1.1 }"/>
-    <Disc
-      name="FracturePlane"
-      normal="{ 0, 1, 0 }"
-      center="{ 0.0, 5.0, 0.0 }"
-      lengthVector="{ 1, 0, 0 }"
-      widthVector="{ 0, 0, 1 }"
-      radius="4.0"/>
-  </Geometry>
-
   <NumericalMethods>
     <FiniteElements>
       <FiniteElementSpace
@@ -171,7 +157,7 @@
 
     <SourceFlux
       name="sourceTerm"
-      objectPath="ElementRegions/Fracture"
+      objectPath="ElementRegions/Domain"
       scale="-1e-3"
       setNames="{ source }"/>
   </FieldSpecifications>

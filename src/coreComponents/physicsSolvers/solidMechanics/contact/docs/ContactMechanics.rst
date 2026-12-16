@@ -20,7 +20,8 @@ Where:
 * :math:`\mathbf{n}` is the outward unit normal to the surface,
 * :math:`[[\sigma]]` is the stress jump across the surface.
 
-On each fracture surface, a no-interpenetration constraint is enforced. Additionally, tangential tractions can also be generated, which are modeled using a regularized Coulomb model to describe frictional sliding.
+On each fracture surface, a no-interpenetration constraint is enforced. Additionally, tangential tractions can also be generated, which are limited by a friction law such as Coulomb friction (see :ref:`ContactModels`).
+The sign conventions and the choice of a solver are described in :ref:`FaultModeling`.
 
 Solvers
 --------------------------
@@ -32,6 +33,8 @@ been implemented in GEOS in the following solvers:
 .. toctree::
    :maxdepth: 1
 
+   FaultModeling
+
    SolidMechanicsConformingFractures
-   
+
    SolidMechanicsEmbeddedFractures

@@ -155,7 +155,9 @@ NonlinearSolverParameters::NonlinearSolverParameters( string const & name,
   registerWrapper( viewKeysStruct::configurationToleranceString(), &m_configurationTolerance ).
     setApplyDefaultValue( 0.0 ).
     setInputFlag( InputFlags::OPTIONAL ).
-    setDescription( "Configuration tolerance" );
+    setDescription( "Configuration tolerance [-]: the configuration loop of SolidMechanicsLagrangeContact is considered "
+                    "converged when the area of the fracture elements whose state changed, relative to the total fracture "
+                    "area, is at most this value. Not used by the other solvers." );
 
   /// GEOS mainly uses FIM coupling so let's define FIM as the default.
   registerWrapper( viewKeysStruct::couplingTypeString(), &m_couplingType ).

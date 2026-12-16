@@ -31,7 +31,19 @@ namespace solidMechanicsALMKernels
 {
 
 /**
- * @copydoc geos::finiteElement::ImplicitKernelBase
+ * @brief Augmented Lagrangian contact kernel with the return mapping at each assembly (simultaneous = 0).
+ * @details For each fracture element, the traction tNew is the return mapping of the trial traction
+ * (CoulombFrictionUpdates::updateTraction) evaluated from the multiplier t, the jump g and the penalty
+ * coefficients k_N, k_T (columns 0 and 1 of the penalty array), and its derivative D = -d tNew / d g is the
+ * consistent tangent of the return mapping.
+ * Residual sign convention: as in the solid mechanics kernels, the assembled residual is r = f_ext - f_int and the
+ * Jacobian is dr/du. The traction of the fracture enters r as -(R^T Atu)^T t on the nodal displacements and
+ * -(R^T Atb)^T t on the bubble displacements, so the nodes of the first face receive + N R t and those of the
+ * second face - N R t. With t_N < 0 in compression, the second face is pushed along +n, away from the first face.
+ * Consistently with g = R^T ( Atu u + Atb b ) / area, the Jacobian block of the nodal displacements is
+ * Atu^T R ( D / area ) R^T Atu, and similarly for the bubble blocks.
+ * @tparam CONSTITUTIVE_TYPE the friction law
+ * @tparam FE_TYPE the finite element of the fracture faces
  */
 template< typename CONSTITUTIVE_TYPE,
           typename FE_TYPE >
@@ -76,7 +88,21 @@ public:
 
   /**
    * @brief Constructor
-   * @copydoc geos::finiteElement::InterfaceKernelBase::InterfaceKernelBase
+   * @param nodeManager Reference to the NodeManager object.
+   * @param edgeManager Reference to the EdgeManager object.
+   * @param faceManager Reference to the FaceManager object.
+   * @param targetRegionIndex Index of the region the subregion belongs to.
+   * @param elementSubRegion Reference to the subregion on which the kernel operates.
+   * @param finiteElementSpace Placeholder for the finite element space object.
+   * @param inputConstitutiveType The constitutive object.
+   * @param uDofNumber The global dof numbers of the nodal displacements.
+   * @param bDofNumber The global dof numbers of the face bubble displacements.
+   * @param rankOffset dof index offset of current rank
+   * @param inputMatrix Reference to the Jacobian matrix.
+   * @param inputRhs Reference to the RHS vector.
+   * @param inputDt The timestep for the physics update.
+   * @param faceElementList The list of fracture elements of the same type processed by this kernel.
+   * @param isSymmetric Whether the non-symmetric terms of the traction derivative are dropped (symmetric input)
    */
   ALM( NodeManager const & nodeManager,
        EdgeManager const & edgeManager,
@@ -123,6 +149,7 @@ public:
 
 public:
 
+    /// Constructor.
     GEOS_HOST_DEVICE
     StackVariables():
       Base::StackVariables(),
@@ -166,7 +193,7 @@ public:
     /// C-array storage for the element local AbtAtu matrix.
     real64 localAbtAtu[numBdofs][numUdofs];
 
-    /// C-array storage for the element local AbtAtu matrix.
+    /// C-array storage for the element local AutAtb matrix.
     real64 localAutAtb[numUdofs][numBdofs];
 
     /// Stack storage for the element local lagrange multiplier vector
@@ -176,6 +203,9 @@ public:
 
   //***************************************************************************
 
+  /**
+   * @copydoc geos::solidMechanicsConformingContactKernels::ConformingContactKernelsBase::kernelLaunch
+   */
   //START_kernelLauncher
   template< typename POLICY,
             typename KERNEL_TYPE >
@@ -244,6 +274,16 @@ public:
     }
   }
 
+  /**
+   * @brief Compute the traction of the element with the contact law and assemble its contribution.
+   * @details The traction returned by updateTraction is applied through the jump operators: the residuals of the
+   *   nodal and bubble displacements receive -(R^T Atu)^T t and -(R^T Atb)^T t, with R the rotation matrix, and
+   *   the Jacobian receives the blocks Atu^T R D R^T Atu (and the bubble counterparts), with D the derivative of
+   *   the traction with respect to the jump divided by the face area.
+   * @param k The element index.
+   * @param stack The StackVariables object that hold the stack variables relevant to the kernel.
+   * @return 0
+   */
   GEOS_HOST_DEVICE
   inline
   real64 complete( localIndex const k,
@@ -261,6 +301,12 @@ public:
     real64 tractionNew[3];
 
     integer fractureState( fields::contact::FractureState::Stick );
+    // m_symmetric is passed both as symmetric and as fixedLimitTau. With symmetric = 1 the limit tau_lim = c - mu t_N
+    // is evaluated with the multiplier t_N of the outer iteration instead of the new normal traction, so it does not
+    // depend on the jump, and the terms d t_T / d g_N are not computed: the tangent D is then the exact derivative
+    // of this frozen-limit mapping and is symmetric. With symmetric = 0 the limit follows the new normal traction
+    // and D includes the non-symmetric terms. The normal and tangential tolerances are machine epsilon here: the
+    // element opens as soon as the trial normal traction is tensile. The state computed here is not stored.
     m_constitutiveUpdate.updateTraction( k,
                                          m_oldDispJump[k],
                                          m_dispJump[k],
@@ -370,13 +416,16 @@ public:
 
 protected:
 
+  /// The traction of each element (Lagrange multiplier estimate) in the local frame.
   arrayView2d< real64 const > const m_traction;
 
+  /// Whether the non-symmetric terms of the traction derivative are dropped.
   bool const m_symmetric;
 
   /// The array containing the penalty coefficients for each element.
   arrayView2d< real64 const > const m_penalty;
 
+  /// The area of each fracture element.
   arrayView1d< real64 const > const m_faceArea;
 };
 
@@ -402,10 +451,12 @@ struct ComputeTractionKernel
    * @tparam POLICY the type of policy used in the kernel launch
    * @tparam CONTACT_WRAPPER the type of contact wrapper doing the fracture traction updates
    * @param[in] size the size of the subregion
-   * @param[in] penalty the array containing the tangential penalty matrix
+   * @param[in] contactWrapper the wrapper of the contact law that computes the traction
+   * @param[in] penalty the array containing the penalty coefficients (column 0 normal, column 1 tangential)
    * @param[in] traction the array containing the current traction
    * @param[in] dispJump the array containing the displacement jump
    * @param[in] deltaDispJump the array containing the delta displacement jump
+   * @param[in] fractureState the array containing the fracture state; open elements get a zero traction
    * @param[out] tractionNew the array containing the new traction
    */
   template< typename POLICY, typename CONTACT_WRAPPER >

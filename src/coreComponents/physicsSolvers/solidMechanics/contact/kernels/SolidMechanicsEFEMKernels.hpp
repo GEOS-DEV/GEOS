@@ -30,13 +30,12 @@ namespace solidMechanicsEFEMKernels
 {
 
 /**
- * @brief Implements kernels for solving quasi-static equilibrium.
+ * @brief Implements kernels for the quasi-static equilibrium of a solid with embedded fractures, with the displacement
+ *   jump as a global unknown.
  * @copydoc geos::finiteElement::ImplicitKernelBase
- * @tparam NUM_NODES_PER_ELEM The number of nodes per element for the
- *                            @p SUBREGION_TYPE.
- * @tparam UNUSED An unused parameter since we are assuming that the test and
- *                trial space have the same number of support points.
- *
+ * @tparam SUBREGION_TYPE The type of the cell subregion.
+ * @tparam CONSTITUTIVE_TYPE The type of the solid constitutive model.
+ * @tparam FE_TYPE The type of the finite element.
  */
 template< typename SUBREGION_TYPE,
           typename CONSTITUTIVE_TYPE,
@@ -86,7 +85,20 @@ public:
 
   /**
    * @brief Constructor
-   * @copydoc geos::finiteElement::ImplicitKernelBase::ImplicitKernelBase
+   * @param nodeManager Reference to the NodeManager object.
+   * @param edgeManager Reference to the EdgeManager object.
+   * @param faceManager Reference to the FaceManager object.
+   * @param targetRegionIndex Index of the region the subregion belongs to.
+   * @param elementSubRegion Reference to the subregion on which the kernel operates.
+   * @param finiteElementSpace Placeholder for the finite element space object.
+   * @param inputConstitutiveType The constitutive object.
+   * @param embeddedSurfSubRegion Reference to the embedded surface subregion (the fracture elements).
+   * @param uDofNumber The global dof numbers of the nodal displacements.
+   * @param wDofNumber The global dof numbers of the displacement jumps of the embedded fracture elements.
+   * @param rankOffset dof index offset of current rank
+   * @param inputMatrix Reference to the Jacobian matrix.
+   * @param inputRhs Reference to the RHS vector.
+   * @param inputDt The timestep for the physics update.
    * @param inputGravityVector The gravity vector.
    */
   EFEM( NodeManager const & nodeManager,
@@ -269,6 +281,7 @@ public:
 
 protected:
 
+  /// The global dof numbers of the displacement jumps.
   arrayView1d< globalIndex const > const m_wDofNumber;
 
 };
@@ -295,9 +308,14 @@ struct StateUpdateKernel
    * @tparam FRICTION_WRAPPER the type of contact wrapper doing the fracture traction updates
    * @param[in] size the size of the subregion
    * @param[in] frictionWrapper the wrapper implementing the contact relationship
+   * @param[in] contactPenaltyStiffness the penalty stiffness: the normal traction is contactPenaltyStiffness times
+   *   the normal jump when the element is not open
+   * @param[in] oldJump the displacement jump at the beginning of the time step
    * @param[in] jump the displacement jump
    * @param[out] fractureTraction the fracture traction
    * @param[out] dFractureTraction_dJump the derivative of the fracture traction wrt displacement jump
+   * @param[in] fractureState the fracture state (the traction is zero in the open state)
+   * @param[out] slip the slip, norm of the tangential jump
    */
   template< typename POLICY, typename FRICTION_WRAPPER >
   static void

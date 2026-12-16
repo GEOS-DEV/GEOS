@@ -92,28 +92,32 @@ Refinement is necessary to conform with the fracture geometry specified in the `
 Solid mechanics solver
 ------------------------
 
-GEOS is a multiphysics simulation platform.
-Different combinations of
-physics solvers can be applied
-in different regions of the domain at different stages of the simulation.
-The ``Solvers`` tag in the XML file is used to list and parameterize these solvers.
+The ``Solvers`` tag in the XML file is used to list and parameterize the solvers.
 
-To specify a coupling between two different solvers, we define and characterize each single-physics solver separately.
-Then, we customize a *coupling solver* between these single-physics solvers as an additional solver.
-This approach allows for generality and flexibility in constructing multiphysics solvers.
-Each single-physics solver should be given a meaningful and distinct name, because GEOS recognizes these single-physics solvers
-by their given names to create the coupling.
+The rock and fracture deformations are solved together by a single solver, ``SolidMechanicsLagrangeContact``, called here
+``lagrangiancontact``. Its unknowns are the displacement of the rock and the traction on the fracture, which acts as the
+Lagrange multiplier of the contact constraint. Its ``targetRegions`` include both the continuum region ``Region`` and
+the discontinuum region ``Fracture``. The rock is discretized with the finite element space ``FE1``, defined in the
+``NumericalMethods`` section. The problem is quasi-static, which is the only time integration option accepted by the
+contact solvers.
 
-To setup a coupling between rock and fracture deformations, we define three different solvers:
+The solver does not name its constitutive models. The solid model of ``Region`` and the contact law of ``Fracture``
+are taken from the ``materialList`` of each region in the ``ElementRegions`` section, as described below.
 
-- For solving the frictional contact, we define a Lagrangian contact solver, called here ``lagrangiancontact``. In this solver, we specify ``targetRegions`` that include both the continuum region ``Region`` and the discontinuum region ``Fracture``  where the solver is applied to couple rock and fracture deformations. The contact constitutive law used for the fracture elements is named ``fractureMaterial``,  and is defined later in the ``Constitutive`` section. 
-
-- Rock deformations are handled by a solid mechanics solver ``SolidMechanicsLagrangianFEM``. This solid mechanics solver (see :ref:`SolidMechanicsLagrangianFEM <SolidMechanicsLagrangianFEM>`) is based on the Lagrangian finite element formulation. The problem runs in ``QuasiStatic`` mode without inertial effects. The computational domain is discretized by ``FE1``, which is defined in the ``NumericalMethods`` section. The solid material is named ``rock`` and its mechanical properties are specified later in the ``Constitutive`` section.
-
-- The solver ``SurfaceGenerator`` defines the fracture region and rock toughness.
-
+The attribute ``stabilizationName`` is required. It names a finite volume discretization, here the
+``TwoPointFluxApproximation`` called ``TPFAstabilization`` defined in the ``NumericalMethods`` section. The connections
+of its stencil between neighboring fracture elements are used to stabilize the traction field.
 
 .. literalinclude:: ../../../../../../../inputFiles/lagrangianContactMechanics/ContactMechanics_TFrac_benchmark.xml
+  :language: xml
+  :start-after: <!-- SPHINX_SOLVER -->
+  :end-before: <!-- SPHINX_SOLVER_END -->
+
+Before the first time step, the ``preFracture`` event runs the ``SurfaceGenerator`` solver, called here ``SurfaceGen``,
+once. It splits the mesh along the faces whose ``ruptureState`` is set to 1 in the ``FieldSpecifications`` section and
+creates the fracture elements of the region ``Fracture``.
+
+.. literalinclude:: ../../../../../../../inputFiles/lagrangianContactMechanics/TFrac_benchmark.xml
   :language: xml
   :start-after: <!-- SPHINX_SOLVER -->
   :end-before: <!-- SPHINX_SOLVER_END -->
@@ -126,7 +130,13 @@ Constitutive laws
 For this problem, we simulate the elastic deformation and fracture slippage caused by the uniaxial compression.
 A homogeneous and isotropic domain with one solid material is assumed, and its mechanical properties are specified in the ``Constitutive`` section. 
 
-Fracture surface slippage is assumed to be governed by the Coulomb failure criterion. The contact constitutive behavior is named ``fractureMaterial`` in the ``Coulomb`` block, where cohesion ``cohesion="0.0"`` and friction coefficient ``frictionCoefficient="0.577350269"`` are specified. 
+Fracture surface slippage is assumed to be governed by the Coulomb failure criterion. The contact constitutive law is
+the ``Coulomb`` block named ``frictionLaw``, with ``defaultCohesion="0.0"`` and
+``defaultFrictionCoefficient="0.577350269"``, which corresponds to a friction angle of 30 degrees.
+
+Each model is assigned to a region through the ``materialList`` attribute in the ``ElementRegions`` section:
+``rock`` is listed in the ``CellElementRegion`` named ``Region`` and ``frictionLaw`` in the ``SurfaceElementRegion``
+named ``Fracture``. The contact solver finds the contact law of the fracture elements in this list.
 
 .. literalinclude:: ../../../../../../../inputFiles/lagrangianContactMechanics/TFrac_base.xml
     :language: xml
@@ -134,9 +144,7 @@ Fracture surface slippage is assumed to be governed by the Coulomb failure crite
     :end-before: <!-- SPHINX_MATERIAL_END -->
 
 
-Recall that in the ``SolidMechanicsLagrangianFEM`` section, 
-``rock`` is the material of the computational domain. 
-Here, the isotropic elastic model ``ElasticIsotropic`` is used to simulate the mechanical behavior of ``rock``.
+The isotropic elastic model ``ElasticIsotropic`` is used to simulate the mechanical behavior of ``rock``.
 
 All constitutive parameters such as density, bulk modulus, and shear modulus are specified in the International System of Units.
 

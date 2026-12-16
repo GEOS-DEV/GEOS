@@ -44,14 +44,18 @@ class ConformingFracturesFluxKernelBase : public FLUX_KERNEL_BASE
 {
 public:
 
+  /// Type of the element-based views (ArrayViews accessed by region, subregion and element)
   template< typename VIEWTYPE >
   using ElementViewConst = ElementRegionManager::ElementViewConst< VIEWTYPE >;
 
+  /// Type of the accessors to the derivative of the fracture permeability wrt the displacement jump
   using FracturePermeabilityAccessors = StencilMaterialAccessors< constitutive::PermeabilityBase,
                                                                   fields::permeability::dPerm_dDispJump >;
+  /// Type of the accessors to the hydraulic aperture and its derivative wrt the normal jump
   using FractureApertureAccessors = StencilAccessors< fields::flow::hydraulicAperture,
                                                       fields::flow::dHydraulicAperture_dNormalJump >;
 
+  /// Alias for the base class
   using Base = FLUX_KERNEL_BASE;
   using Base::numDof;
   using Base::maxNumElems;
@@ -217,8 +221,9 @@ protected:
   /// View on the derivative of the fracture permeability wrt the displacement jump
   ElementViewConst< arrayView4d< real64 const > > const m_dPerm_dDispJump;
 
-  /// Views on the hydraulic aperture and its derivative wrt the normal jump
+  /// View on the hydraulic aperture
   ElementViewConst< arrayView1d< real64 const > > const m_hydraulicAperture;
+  /// View on the derivative of the hydraulic aperture wrt the normal jump
   ElementViewConst< arrayView1d< real64 const > > const m_dHydraulicAperture_dNormalJump;
 };
 

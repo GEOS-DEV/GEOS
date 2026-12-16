@@ -40,6 +40,9 @@ ExplicitQDRateAndState::ExplicitQDRateAndState( const string & name,
   m_butcherTable( BogackiShampine32Table()), // TODO: The butcher table should be specified in the XML input.
   m_successfulStep( false ),
   m_stepUpdateFactor( 1.0 ),
+  // PID controller exponents ( beta0, beta1, beta2 ) = ( 0.6, -0.2, 0 ), absolute and relative error tolerances 1e-6,
+  // and acceptance safety 0.81: a step is accepted when the update factor is at least 0.81. The origin of these
+  // values is not documented.
   m_controller( PIDController( { 0.6, -0.2, 0.0 },
                                1.0e-6, 1.0e-6, 0.81 )) // TODO: The control parameters should be specified in the XML input
 {

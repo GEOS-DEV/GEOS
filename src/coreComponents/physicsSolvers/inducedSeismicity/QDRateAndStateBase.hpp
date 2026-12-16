@@ -21,27 +21,41 @@
 namespace geos
 {
 
+/**
+ * @class QDRateAndStateBase
+ * @brief Base class of the quasi-dynamic rate-and-state fault solvers.
+ * @details Holds the fault slip, state and traction fields and the shear impedance
+ * (radiation damping) coefficient shared by the implicit and explicit solvers.
+ */
 class QDRateAndStateBase : public PhysicsSolverBase
 {
 public:
   /// The default nullary constructor is disabled to avoid compiler auto-generation:
   QDRateAndStateBase() = delete;
 
-  /// The constructor needs a user-defined "name" and a parent Group (to place this instance in the tree structure of classes)
+  /**
+   * @brief Constructor
+   * @param name the name of this instantiation of the solver in the repository
+   * @param parent the parent group of the solver
+   */
   QDRateAndStateBase( const string & name,
                       Group * const parent );
 
   /// Destructor
   virtual ~QDRateAndStateBase() override;
 
-  /// This method ties properties with their supporting mesh
+  /**
+   * @brief Register the fault fields on the mesh
+   * @param meshBodies the group containing the mesh bodies
+   */
   virtual void registerDataOnMesh( Group & meshBodies ) override;
 
+  /// Keys of the data registered by this solver
   struct viewKeyStruct : public PhysicsSolverBase::viewKeyStruct
   {
-    /// Friction law name string
+    /// @return Friction law name string
     constexpr static char const * frictionLawNameString() { return "frictionLawName"; }
-    /// Friction law name string
+    /// @return Shear impedance string
     constexpr static char const * shearImpedanceString() { return "shearImpedance"; }
   };
 
@@ -64,6 +78,7 @@ public:
    * @param dt the time step
    * @param cycleNumber the current cycle number
    * @param domain the domain object
+   * @return the time step size achieved by the stress update
    */
   virtual real64 updateStresses( real64 const & time_n,
                                  real64 const & dt,

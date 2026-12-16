@@ -15,6 +15,7 @@
 
 /**
  * @file OneWayCoupledFractureFlowContactMechanics.hpp
+ * @brief One-way sequential coupling of fracture flow and contact mechanics.
  */
 
 #ifndef GEOS_PHYSICSSOLVERS_MULTIPHYSICS_ONEWAYCOUPLEDFRACTUREFLOWCONTACTMECHANICS_HPP_
@@ -28,11 +29,18 @@
 namespace geos
 {
 
+/**
+ * @class OneWayCoupledFractureFlowContactMechanics
+ * @brief One-way, sequential coupling of a flow solver with the Lagrange multiplier contact solver with bubble
+ *        stabilization. Each solver takes its step, then the fracture pressure is added to the normal traction.
+ * @tparam FLOW_SOLVER the flow solver
+ */
 template< typename FLOW_SOLVER = SinglePhaseBase >
 class OneWayCoupledFractureFlowContactMechanics : public CoupledSolver< FLOW_SOLVER, SolidMechanicsLagrangeContactBubbleStab >
 {
 public:
 
+  /// Alias for the base class
   using Base = CoupledSolver< FLOW_SOLVER, SolidMechanicsLagrangeContactBubbleStab >;
   using Base::m_solvers;
   using Base::m_dofManager;
@@ -40,10 +48,11 @@ public:
   using Base::m_rhs;
   using Base::m_solution;
 
+  /// Index of each solver in the tuple of coupled solvers
   enum class SolverType : integer
   {
-    Flow = 0,
-    SolidMechanics = 1
+    Flow = 0,           ///< the flow solver
+    SolidMechanics = 1  ///< the contact mechanics solver
   };
 
   /**
@@ -58,7 +67,7 @@ public:
   ~OneWayCoupledFractureFlowContactMechanics() override {}
 
   /**
-   * @brief name of the node manager in the object catalog
+   * @brief name of the solver in the object catalog
    * @return string that contains the catalog name to generate a new OneWayCoupledFractureFlowContactMechanics object through the object
    * catalog.
    */
@@ -72,14 +81,24 @@ public:
    */
   string getCatalogName() const override { return catalogName(); }
 
+  /**
+   * @brief Take one step with each solver in turn, then add the fracture pressure to the normal traction
+   *        (component 0 of the traction field) of every surface element
+   * @param time_n the time at the beginning of the step
+   * @param dt the time step size
+   * @param cycleNumber the cycle number
+   * @param domain the physical domain object
+   * @return the time step size actually taken
+   */
   virtual real64 sequentiallyCoupledSolverStep( real64 const & time_n,
                                                 real64 const & dt,
                                                 int const cycleNumber,
                                                 DomainPartition & domain ) override final;
 
+  /**
+   * @brief Check that the coupling type is sequential, then initialize the base class
+   */
   virtual void postInputInitialization() override final;
-
-  /**@}*/
 
 private:
 

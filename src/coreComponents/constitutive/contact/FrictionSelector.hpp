@@ -31,6 +31,12 @@ namespace geos
 namespace constitutive
 {
 
+/**
+ * @brief Call a function with the contact law cast to its actual type.
+ * @tparam LAMBDA type of the function
+ * @param contact the constant contact law (FrictionlessContact, CoulombFriction or RateAndStateFriction)
+ * @param lambda the function, called with the cast contact law
+ */
 template< typename LAMBDA >
 void constitutiveUpdatePassThru( FrictionBase const & contact,
                                  LAMBDA && lambda )
@@ -41,6 +47,12 @@ void constitutiveUpdatePassThru( FrictionBase const & contact,
                                RateAndStateFriction< std::integral_constant< bool, false > > >::execute( contact, std::forward< LAMBDA >( lambda ) );
 }
 
+/**
+ * @brief Call a function with the contact law cast to its actual type.
+ * @tparam LAMBDA type of the function
+ * @param contact the contact law (FrictionlessContact, CoulombFriction or RateAndStateFriction)
+ * @param lambda the function, called with the cast contact law
+ */
 template< typename LAMBDA >
 void constitutiveUpdatePassThru( FrictionBase & contact,
                                  LAMBDA && lambda )

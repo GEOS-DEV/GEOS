@@ -53,6 +53,7 @@ class FractureMatrixFluxKernel : public FLUX_KERNEL
 {
 public:
 
+  /// Alias for the base class
   using Base = FLUX_KERNEL;
   using typename Base::StackVariables;
   using Base::numEqn;
@@ -63,11 +64,14 @@ public:
   using Base::m_sesri;
   using Base::m_sei;
 
+  /// Type of the element-based views (ArrayViews accessed by region, subregion and element)
   template< typename VIEWTYPE >
   using ElementViewConst = ElementRegionManager::ElementViewConst< VIEWTYPE >;
 
+  /// Type of the accessors to the derivative of the fracture permeability wrt the displacement jump
   using FracturePermeabilityAccessors = StencilMaterialAccessors< constitutive::PermeabilityBase,
                                                                   fields::permeability::dPerm_dDispJump >;
+  /// Type of the accessors to the hydraulic aperture and its derivative wrt the normal jump
   using FractureApertureAccessors = StencilAccessors< fields::flow::hydraulicAperture,
                                                       fields::flow::dHydraulicAperture_dNormalJump >;
 
@@ -155,8 +159,9 @@ protected:
   /// View on the derivative of the fracture permeability wrt the displacement jump
   ElementViewConst< arrayView4d< real64 const > > const m_dPerm_dDispJump;
 
-  /// Views on the hydraulic aperture and its derivative wrt the normal jump
+  /// View on the hydraulic aperture
   ElementViewConst< arrayView1d< real64 const > > const m_hydraulicAperture;
+  /// View on the derivative of the hydraulic aperture wrt the normal jump
   ElementViewConst< arrayView1d< real64 const > > const m_dHydraulicAperture_dNormalJump;
 
   /// Derivative, for each connection and equation, of the flux of the cell row wrt the normal jump
@@ -165,6 +170,7 @@ protected:
 
 /**
  * @class FractureMatrixFluxKernelFactory
+ * @brief Factory creating and launching the fracture-matrix flux kernel
  * @tparam IS_THERMAL whether the flow is thermal (mass and energy balances) or not (mass balance only)
  */
 template< bool IS_THERMAL >

@@ -28,10 +28,24 @@ namespace geos
 namespace constitutive
 {
 
+/**
+ * @class WillisRichardsPermeabilityUpdate
+ * @brief Kernel wrapper of WillisRichardsPermeability: fracture permeability from slip and normal stress.
+ */
 class WillisRichardsPermeabilityUpdate : public PermeabilityBaseUpdate
 {
 public:
 
+  /**
+   * @brief Constructor.
+   * @param permeability permeability of each element and quadrature point [m^2]
+   * @param dPerm_dPressure derivative of the permeability with respect to pressure
+   * @param dPerm_dDispJump derivative of the permeability with respect to the displacement jump
+   * @param dPerm_dTraction derivative of the permeability with respect to the traction
+   * @param maxFracAperture hydraulic aperture at zero normal stress and zero slip [m]
+   * @param dilationCoefficient dilation coefficient [-]
+   * @param refClosureStress normal stress that reduces the aperture by 90% [Pa]
+   */
   WillisRichardsPermeabilityUpdate( arrayView3d< real64 > const & permeability,
                                     arrayView3d< real64 > const & dPerm_dPressure,
                                     arrayView4d< real64 > const & dPerm_dDispJump,
@@ -47,6 +61,14 @@ public:
     m_refClosureStress( refClosureStress )
   {}
 
+  /**
+   * @brief Compute the permeability and its derivatives from the displacement jump and the traction.
+   * @param dispJump displacement jump in the local frame of the fracture element (normal, tangential 1, tangential 2) [m]
+   * @param traction traction in the local frame (normal, tangential 1, tangential 2) [Pa]
+   * @param permeability permeability of the quadrature point (output) [m^2]
+   * @param dPerm_dDispJump derivative of each permeability component with respect to each jump component (output)
+   * @param dPerm_dTraction derivative of each permeability component with respect to each traction component (output)
+   */
   GEOS_HOST_DEVICE
   void compute( real64 const ( &dispJump )[3],
                 real64 const ( &traction )[3],
@@ -54,6 +76,17 @@ public:
                 arraySlice2d< real64 > const & dPerm_dDispJump,
                 arraySlice2d< real64 > const & dPerm_dTraction ) const;
 
+  /**
+   * @brief Update the permeability of a fracture element from its displacement jump and traction.
+   * @param k index of the fracture element
+   * @param q index of the quadrature point (unused)
+   * @param oldHydraulicAperture hydraulic aperture at the beginning of the time step (unused)
+   * @param newHydraulicAperture current hydraulic aperture (unused)
+   * @param dHydraulicAperture_dNormalJump derivative of the hydraulic aperture with respect to the normal jump (unused)
+   * @param pressure fracture pressure (unused)
+   * @param dispJump displacement jump in the local frame (normal, tangential 1, tangential 2) [m]
+   * @param traction traction in the local frame (normal, tangential 1, tangential 2) [Pa]
+   */
   GEOS_HOST_DEVICE
   virtual void updateFromApertureAndShearDisplacement( localIndex const k,
                                                        localIndex const q,
@@ -93,16 +126,43 @@ private:
 };
 
 
+/**
+ * @class WillisRichardsPermeability
+ * @brief Fracture permeability from a hydraulic aperture that grows with slip and closes with normal stress.
+ *
+ * The aperture is a = ( a_max + D * s ) / ( 1 + 9 * sigma_n / sigma_ref ), with s the norm of the tangential
+ * displacement jump, sigma_n = -t_n the effective normal stress (t_n negative in compression), a_max the
+ * maximum aperture, D the dilation coefficient and sigma_ref the reference closure stress. Every permeability
+ * component is a^2 / 12.
+ */
 class WillisRichardsPermeability : public PermeabilityBase
 {
 public:
 
+  /**
+   * @brief Constructor.
+   * @param name name of the model
+   * @param parent parent group
+   */
   WillisRichardsPermeability( string const & name, dataRepository::Group * const parent );
 
+  /**
+   * @brief Name under which the model is registered in the catalog.
+   * @return the catalog name
+   */
   static string catalogName() { return "WillisRichardsPermeability"; }
 
+  /**
+   * @brief Get the catalog name of this model.
+   * @return the catalog name
+   */
   virtual string getCatalogName() const override { return catalogName(); }
 
+  /**
+   * @brief Allocate the constitutive data (one quadrature point per element).
+   * @param parent group holding the constitutive data
+   * @param numPts number of quadrature points
+   */
   virtual void allocateConstitutiveData( dataRepository::Group & parent,
                                          localIndex const numPts ) override;
 
@@ -193,4 +253,4 @@ void WillisRichardsPermeabilityUpdate::compute( real64 const ( &dispJump )[3],
 
 } /* namespace geos */
 
-#endif //GEOS_CONSTITUTIVE_PERMEABILITY_FRACTUREPERMEABILITY_HPP_
+#endif //GEOS_CONSTITUTIVE_PERMEABILITY_WILLISRICHARDSPERMEABILITY_HPP_

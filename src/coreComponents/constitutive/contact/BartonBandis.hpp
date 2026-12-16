@@ -32,13 +32,17 @@ namespace constitutive
 
 /**
  * @class BartonBandisUpdates
- *
- * This class is used for in-kernel contact relation updates
+ * @brief In-kernel update of the Barton-Bandis hydraulic aperture, see BartonBandis.
  */
 class BartonBandisUpdates
 {
 public:
 
+  /**
+   * @brief Constructor.
+   * @param aperture0 reference hydraulic aperture, at zero normal traction [m]
+   * @param referenceNormalStress reference normal stress [Pa]
+   */
   BartonBandisUpdates( real64 const aperture0,
                        real64 const referenceNormalStress )
     : m_aperture0( aperture0 ),
@@ -51,7 +55,7 @@ public:
   /// Default move constructor
   BartonBandisUpdates( BartonBandisUpdates && ) = default;
 
-  /// Deleted default constructor
+  /// Default constructor
   BartonBandisUpdates() = default;
 
   /// Deleted copy assignment operator
@@ -61,10 +65,16 @@ public:
   BartonBandisUpdates & operator=( BartonBandisUpdates && ) =  delete;
 
   /**
-   * @brief Evaluate the effective aperture, and its derivative wrt aperture
-   * @param[in] aperture the model aperture/gap
-   * @param[out] dHydraulicAperture_dAperture the derivative of the effective aperture wrt aperture
-   * @return The hydraulic aperture that is always > 0
+   * @brief Evaluate the hydraulic aperture and its derivatives wrt aperture and normal traction
+   * @details For an open element, the hydraulic aperture is the aperture plus the reference aperture.
+   * Otherwise it is referenceAperture / ( 1 - 9 * normalTraction / referenceNormalStress ), so it decreases
+   * as the compressive (negative) normal traction grows.
+   * @param[in] aperture the model aperture/gap, i.e. the normal displacement jump
+   * @param[in] normalTraction the normal traction, negative in compression
+   * @param[in] fractureState the fracture state
+   * @param[out] dHydraulicAperture_aperture the derivative of the hydraulic aperture wrt aperture
+   * @param[out] dHydraulicAperture_dNormalStress the derivative of the hydraulic aperture wrt normal traction
+   * @return The hydraulic aperture
    */
   GEOS_HOST_DEVICE
   real64 computeHydraulicAperture( real64 const aperture,
@@ -74,18 +84,29 @@ public:
                                    real64 & dHydraulicAperture_dNormalStress ) const;
 
 private:
+  /// Reference hydraulic aperture, at zero normal traction
   real64 m_aperture0;
 
+  /// Reference normal stress
   real64 m_referenceNormalStress;
 };
 
 
 /**
  * @class BartonBandis
+ * @brief Barton-Bandis hydraulic aperture model.
  *
- * This class serves as the interface for implementing contact enforcement constitutive relations.
- * This does not include the actual enforcement algorithm, but only the constitutive relations that
- * govern the behavior of the contact. So things like penalty, or friction, or kinematic constraint.
+ * Two apertures are distinguished on a fracture element. The mechanical aperture is the normal displacement jump
+ * g_N (positive in opening). It closes to zero, or below with a penalty-type enforcement, when the faces touch. The
+ * hydraulic aperture a_h is the one seen by the flow: it sets the fracture pore volume ( a_h * area ) and the
+ * permeability. It stays positive when the fracture is closed. This model gives
+ * - Open element: a_h = a_0 + g_N;
+ * - other states: a_h = a_0 / ( 1 - 9 * t_N / sigma_ref ), with t_N the normal traction (negative in compression),
+ *   a_0 the reference aperture and sigma_ref the reference normal stress. The factor 9 makes a_h = a_0 / 10, a 90%
+ *   reduction, when the compressive stress -t_N equals sigma_ref; this is the same closure law as in
+ *   WillisRichardsPermeability.
+ * The two branches give a_h = a_0 at g_N = 0 and t_N = 0, so a_h is continuous at opening if the normal traction
+ * vanishes there.
  */
 class BartonBandis : public HydraulicApertureBase
 {
@@ -99,8 +120,16 @@ public:
   BartonBandis( string const & name,
                 Group * const parent );
 
+  /**
+   * @brief Name under which the model is registered in the catalog.
+   * @return the catalog name
+   */
   static string catalogName() { return "BartonBandis"; }
 
+  /**
+   * @brief Get the catalog name of this model.
+   * @return the catalog name
+   */
   virtual string getCatalogName() const override { return catalogName(); }
 
 
@@ -113,14 +142,16 @@ public:
    */
   KernelWrapper createKernelWrapper() const;
 
+  /// Keys of the data registered by this model
   struct viewKeyStruct : public HydraulicApertureBase::viewKeyStruct
   {
-    /// string/key for reference normal stress
+    /// @return string/key for reference normal stress
     static constexpr char const * referenceNormalStressString() { return "referenceNormalStress"; }
   };
 
 protected:
 
+  /// Check that the reference normal stress is positive
   virtual void postInputInitialization() override;
 
 private:
@@ -152,4 +183,4 @@ real64 BartonBandisUpdates::computeHydraulicAperture( real64 const aperture,
 
 } /* namespace geos */
 
-#endif /* GEOS_CONSTITUTIVE_CONTACT_HYDRAULICAPERTURETABLE_HPP_ */
+#endif /* GEOS_CONSTITUTIVE_CONTACT_BARTONBANDIS_HPP_ */

@@ -33,9 +33,14 @@ namespace solidMechanicsConformingContactKernels
 {
 
 /**
- * @brief Implements kernels for solving quasi-static equilibrium.
+ * @brief Kernel that assembles the face bubble blocks of the cells adjacent to a conforming fracture.
+ * @details Each cell adjacent to the fracture is enriched with the bubble function of its fracture face. The kernel
+ *   assembles, for that face only, the blocks -Bb^T D Bb (bubble-bubble), -Bb^T D B (bubble-displacement) and
+ *   -B^T D Bb (displacement-bubble), with B and Bb the strain operators of the nodal and bubble shape functions and
+ *   D the elastic stiffness, and the corresponding residuals, with the sign convention of the solid mechanics
+ *   kernels (r = f_ext - f_int, Jacobian dr/du). The bubble residual uses the stored stress and assumes a linear
+ *   elastic response of the enrichment.
  * @copydoc geos::finiteElement::ImplicitKernelBase
- *
  */
 template< typename SUBREGION_TYPE,
           typename CONSTITUTIVE_TYPE,
@@ -73,7 +78,20 @@ public:
 
   /**
    * @brief Constructor
-   * @copydoc geos::finiteElement::ImplicitKernelBase::ImplicitKernelBase
+   * @param nodeManager Reference to the NodeManager object.
+   * @param edgeManager Reference to the EdgeManager object.
+   * @param faceManager Reference to the FaceManager object.
+   * @param targetRegionIndex Index of the region the subregion belongs to.
+   * @param elementSubRegion Reference to the subregion on which the kernel operates.
+   * @param finiteElementSpace Placeholder for the finite element space object.
+   * @param inputConstitutiveType The constitutive object.
+   * @param uDofNumber The global dof numbers of the nodal displacements.
+   * @param bDofNumber The global dof numbers of the face bubble displacements.
+   * @param rankOffset dof index offset of current rank
+   * @param inputMatrix Reference to the Jacobian matrix.
+   * @param inputRhs Reference to the RHS vector.
+   * @param inputDt The timestep for the physics update.
+   * @param inputGravityVector The gravity vector.
    */
   FaceBubbleKernels( NodeManager const & nodeManager,
                      EdgeManager const & edgeManager,
@@ -188,7 +206,7 @@ public:
   /**
    * @copydoc ::geos::finiteElement::KernelBase::kernelLaunch
    *
-   * @detail it uses the kernelLaunch interface of KernelBase but it only launches the kernel
+   * @details it uses the kernelLaunch interface of KernelBase but it only launches the kernel
    * on the set of elements that have bubble dof within the subregion.
    *
    */
@@ -224,6 +242,11 @@ public:
   }
   //END_kernelLauncher
 
+  /**
+   * @brief Copy the nodal and bubble displacements and the dof numbers of the bubble element to the stack.
+   * @param kk The index of the element in the list of bubble elements.
+   * @param stack The StackVariables object that hold the stack variables relevant to the kernel.
+   */
   GEOS_HOST_DEVICE
   inline
   void setup( localIndex const kk,
@@ -257,6 +280,15 @@ public:
   }
 
 
+  /**
+   * @brief Accumulate the bubble blocks of the element at a quadrature point.
+   * @details With B and Bb the strain operators of the nodal and bubble shape functions and D the elastic
+   *   stiffness, the blocks -Bb^T D Bb, -Bb^T D B and -B^T D Bb are weighted by detJ and accumulated. The bubble
+   *   residual receives Bb^T ( D B u - sigma ), with sigma the stored stress, which assumes a linear elastic model.
+   * @param kk The index of the element in the list of bubble elements.
+   * @param q The quadrature point index.
+   * @param stack The StackVariables object that hold the stack variables relevant to the kernel.
+   */
   GEOS_HOST_DEVICE
   inline
   void quadraturePointKernel( localIndex const kk,
@@ -325,6 +357,13 @@ public:
 
   }
 
+  /**
+   * @brief Keep the rows and columns of the face carrying the bubble, complete the residuals with the bubble
+   *   terms and assemble them with the bubble blocks.
+   * @param kk The index of the element in the list of bubble elements.
+   * @param stack The StackVariables object that hold the stack variables relevant to the kernel.
+   * @return 0
+   */
   GEOS_HOST_DEVICE
   inline
   real64 complete( localIndex const kk,
@@ -438,7 +477,7 @@ using FaceBubbleFactory = finiteElement::KernelFactory< FaceBubbleKernels,
  * @brief Adds the face bubble enrichment to the cell-averaged strain and stress of the bubble elements.
  * @copydoc geos::finiteElement::KernelBase
  *
- * @detail The bubble enters the equilibrium as the enhanced strain B_b * b, but the constitutive stress
+ * @details The bubble enters the equilibrium as the enhanced strain B_b * b, but the constitutive stress
  * (and averageStrain/averageStress, computed from it and from the nodal displacement) only carry the
  * nodal part. This kernel adds (1/V) * int( B_b * b ) and (1/V) * int( D * B_b * b ) to the averages.
  * It is an output-only correction: the constitutive stress is left untouched, as FaceBubbleKernels
@@ -478,7 +517,13 @@ public:
 
   /**
    * @brief Constructor
-   * @copydoc geos::finiteElement::KernelBase::KernelBase
+   * @param nodeManager Reference to the NodeManager object.
+   * @param edgeManager Reference to the EdgeManager object.
+   * @param faceManager Reference to the FaceManager object.
+   * @param targetRegionIndex Index of the region the subregion belongs to.
+   * @param elementSubRegion Reference to the subregion on which the kernel operates.
+   * @param finiteElementSpace Placeholder for the finite element space object.
+   * @param inputConstitutiveType The constitutive object.
    */
   FaceBubbleAverageStressStrain( NodeManager const & nodeManager,
                                  EdgeManager const & edgeManager,
@@ -540,7 +585,7 @@ public:
   /**
    * @copydoc ::geos::finiteElement::KernelBase::kernelLaunch
    *
-   * @detail it only launches the kernel on the set of elements that have bubble dof within the subregion.
+   * @details it only launches the kernel on the set of elements that have bubble dof within the subregion.
    */
   template< typename POLICY,
             typename KERNEL_TYPE >
@@ -568,6 +613,11 @@ public:
     return 0.0;
   }
 
+  /**
+   * @brief Copy the node positions and the bubble displacement of the bubble element to the stack.
+   * @param kk The index of the element in the list of bubble elements.
+   * @param stack The StackVariables object that hold the stack variables relevant to the kernel.
+   */
   GEOS_HOST_DEVICE
   inline
   void setup( localIndex const kk,
@@ -591,6 +641,12 @@ public:
     }
   }
 
+  /**
+   * @brief Add the strain and stress of the face bubble to the averages of the element at a quadrature point.
+   * @param kk The index of the element in the list of bubble elements.
+   * @param q The quadrature point index.
+   * @param stack The StackVariables object that hold the stack variables relevant to the kernel.
+   */
   GEOS_HOST_DEVICE
   inline
   void quadraturePointKernel( localIndex const kk,
@@ -621,6 +677,11 @@ public:
     LvArray::tensorOps::scaledAdd< 6 >( stack.avgStress, stressBubble, detJxW );
   }
 
+  /**
+   * @brief Divide the accumulated averages by the element volume and add them to the element fields.
+   * @param kk The index of the element in the list of bubble elements.
+   * @param stack The StackVariables object that hold the stack variables relevant to the kernel.
+   */
   GEOS_HOST_DEVICE
   inline
   void complete( localIndex const kk,

@@ -28,6 +28,13 @@ namespace geos
 namespace thermalSinglePhasePoromechanicsEmbeddedFracturesKernels
 {
 
+/**
+ * @class ConnectorBasedAssemblyKernel
+ * @brief Thermal single-phase flux kernel on the embedded fracture elements: adds the energy fluxes (advective and
+ *        conductive) to the isothermal kernel.
+ * @tparam NUM_EQN number of equations per element
+ * @tparam NUM_DOF number of degrees of freedom per element
+ */
 template< integer NUM_EQN, integer NUM_DOF >
 class ConnectorBasedAssemblyKernel : public singlePhasePoromechanicsEmbeddedFracturesKernels::ConnectorBasedAssemblyKernel< NUM_EQN, NUM_DOF >
 {
@@ -42,11 +49,17 @@ public:
   template< typename VIEWTYPE >
   using ElementViewConst = ElementRegionManager::ElementViewConst< VIEWTYPE >;
 
+  /// Alias for the abstract single-phase flux kernel base class
   using SinglePhaseFVMAbstractBase = singlePhaseFVMKernels::FluxComputeKernelBase;
+  /// Type of the accessor to the dof numbers
   using DofNumberAccessor = SinglePhaseFVMAbstractBase::DofNumberAccessor;
+  /// Type of the accessors to the single-phase flow fields
   using SinglePhaseFlowAccessors = SinglePhaseFVMAbstractBase::SinglePhaseFlowAccessors;
+  /// Type of the accessors to the single-phase fluid fields
   using SinglePhaseFluidAccessors = SinglePhaseFVMAbstractBase::SinglePhaseFluidAccessors;
+  /// Type of the accessors to the permeability fields
   using PermeabilityAccessors = SinglePhaseFVMAbstractBase::PermeabilityAccessors;
+  /// Type of the accessors to the derivative of the fracture permeability wrt the displacement jump
   using FracturePermeabilityAccessors = StencilMaterialAccessors< constitutive::PermeabilityBase,
                                                                   fields::permeability::dPerm_dDispJump >;
   using SinglePhaseFVMAbstractBase::m_dt;
@@ -58,6 +71,7 @@ public:
   using SinglePhaseFVMAbstractBase::m_dens;
   using SinglePhaseFVMAbstractBase::m_dDens;
 
+  /// Alias for the single-phase flux kernel on surface element stencils
   using SinglePhaseFVMBase = singlePhaseFVMKernels::FluxComputeKernel< NUM_EQN, NUM_DOF, SurfaceElementStencilWrapper >;
   using SinglePhaseFVMBase::numEqn;
   using SinglePhaseFVMBase::maxNumElems;
@@ -66,6 +80,7 @@ public:
   using SinglePhaseFVMBase::m_stencilWrapper;
   using SinglePhaseFVMBase::m_ghostRank;
 
+  /// Alias for the base class
   using Base = singlePhasePoromechanicsEmbeddedFracturesKernels::ConnectorBasedAssemblyKernel< NUM_EQN, NUM_DOF >;
   using Base::m_dispJumpDofNumber;
   using Base::numDof;
@@ -73,18 +88,38 @@ public:
   using Base::m_sesri;
   using Base::m_sei;
 
+  /// Type of the accessors to the thermal single-phase flow fields
   using ThermalSinglePhaseFlowAccessors =
     StencilAccessors< fields::flow::temperature >;
 
+  /// Type of the accessors to the thermal single-phase fluid fields
   using ThermalSinglePhaseFluidAccessors =
     StencilMaterialAccessors< constitutive::SingleFluidBase,
                               fields::singlefluid::enthalpy,
                               fields::singlefluid::dEnthalpy >;
 
+  /// Type of the accessors to the thermal conductivity fields
   using ThermalConductivityAccessors =
     StencilMaterialAccessors< constitutive::SinglePhaseThermalConductivityBase,
                               fields::thermalconductivity::effectiveConductivity >;
 
+  /**
+   * @brief Constructor
+   * @param rankOffset the offset of my MPI rank
+   * @param stencilWrapper reference to the stencil wrapper
+   * @param flowDofNumberAccessor accessor to the flow dof numbers
+   * @param dispJumpDofNumberAccessor accessor to the displacement jump dof numbers
+   * @param singlePhaseFlowAccessors accessor for wrappers registered by the flow solver
+   * @param thermalSinglePhaseFlowAccessors accessor for thermal wrappers registered by the flow solver
+   * @param singlePhaseFluidAccessors accessor for wrappers registered by the fluid model
+   * @param thermalSinglePhaseFluidAccessors accessor for thermal wrappers registered by the fluid model
+   * @param permeabilityAccessors accessor for wrappers registered by the permeability model
+   * @param edfmPermeabilityAccessors accessors to the derivative of the fracture permeability wrt the displacement jump
+   * @param thermalConductivityAccessors accessor for wrappers registered by the thermal conductivity model
+   * @param dt time step size
+   * @param localMatrix the local CRS matrix
+   * @param localRhs the local right-hand side vector
+   */
   ConnectorBasedAssemblyKernel( globalIndex const rankOffset,
                                 SurfaceElementStencilWrapper const & stencilWrapper,
                                 DofNumberAccessor const & flowDofNumberAccessor,
@@ -147,8 +182,7 @@ public:
     using SinglePhaseFVMBase::StackVariables::localFlux;
     using SinglePhaseFVMBase::StackVariables::localFluxJacobian;
 
-    // Thermal transmissibility (for now, no derivatives)
-
+    /// Thermal transmissibility of each connection (for now, no derivatives)
     real64 thermalTransmissibility[maxNumConns][2]{};
 
     // Energy fluxes and derivatives
@@ -355,6 +389,7 @@ private:
 
 /**
  * @class ConnectorBasedAssemblyKernelFactory
+ * @brief Factory creating and launching the thermal single-phase flux kernel on embedded fractures
  */
 class ConnectorBasedAssemblyKernelFactory
 {
@@ -363,9 +398,9 @@ public:
   /**
    * @brief Create a new kernel and launch
    * @tparam POLICY the policy used in the RAJA kernel
-   * @tparam STENCILWRAPPER the type of the stencil wrapper
    * @param[in] rankOffset the offset of my MPI rank
-   * @param[in] dofKey string to get the element degrees of freedom numbers
+   * @param[in] pressureDofKey string to get the element pressure degrees of freedom numbers
+   * @param[in] dispJumpDofKey string to get the element displacement jump degrees of freedom numbers
    * @param[in] solverName name of the solver (to name accessors)
    * @param[in] elemManager reference to the element region manager
    * @param[in] stencilWrapper reference to the stencil wrapper

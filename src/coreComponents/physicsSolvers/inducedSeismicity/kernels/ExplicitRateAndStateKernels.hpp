@@ -33,16 +33,28 @@ namespace rateAndStateKernels
 
 /**
  * @class ExplicitRateAndStateKernel
- *
- * @brief
- *
- * @details
+ * @brief Solves for the slip rate of each fault element at fixed traction and state
+ * @tparam FRICTION_LAW_TYPE the rate-and-state friction law type
+ * @details Used by the explicit (Runge-Kutta) solver, where the state variable Psi is integrated
+ * separately by the Runge-Kutta kernels and is fixed here. The only unknown is the slip rate V, and the scalar
+ * residual is the quasi-dynamic force balance
+ *   F( V ) = |tau| - eta * V - sigma_n * mu( V, Psi ),   dF/dV = -eta - sigma_n * dmu/dV,
+ * with tau the shear traction vector, eta the shear impedance, sigma_n the normal traction (positive in compression)
+ * and mu the friction coefficient of constitutive::RateAndStateFriction.
+ * Only the upper end of the bracket [0, |tau| / eta] is enforced: a slip rate above it, before or after a Newton
+ * update, is reset to half of it (the factor 0.5; its origin is not documented). No lower bound is applied.
  */
 template< typename FRICTION_LAW_TYPE >
 class ExplicitRateAndStateKernel
 {
 public:
 
+  /**
+   * @brief Constructor
+   * @param subRegion the fault subregion
+   * @param frictionLaw the rate-and-state friction law
+   * @param shearImpedance the shear impedance (radiation damping coefficient)
+   */
   ExplicitRateAndStateKernel( SurfaceElementSubRegion & subRegion,
                               FRICTION_LAW_TYPE const & frictionLaw,
                               real64 const shearImpedance ):
@@ -63,13 +75,22 @@ public:
   {
 public:
 
+    /// Default constructor
     StackVariables() = default;
 
+    /// Derivative of the residual with respect to the slip rate
     real64 jacobian{};
+    /// Residual
     real64 rhs{};
 
   };
 
+  /**
+   * @brief Evaluate the residual and its derivative at the current slip rate
+   * @param k the fault element index
+   * @param dt the time step (unused)
+   * @param stack the stack variables
+   */
   GEOS_HOST_DEVICE
   void setup( localIndex const k,
               real64 const dt,
@@ -88,6 +109,11 @@ public:
     stack.jacobian = -m_shearImpedance - normalTraction * m_frictionLaw.dFrictionCoefficient_dSlipRate( k, bracketedSlipRate, m_stateVariable[k] );
   }
 
+  /**
+   * @brief Apply one Newton update to the slip rate
+   * @param k the fault element index
+   * @param stack the stack variables
+   */
   GEOS_HOST_DEVICE
   void solve( localIndex const k,
               StackVariables & stack ) const
@@ -103,6 +129,12 @@ public:
   }
 
 
+  /**
+   * @brief Check the convergence of the local Newton iterations
+   * @param stack the stack variables
+   * @param tol the tolerance on the absolute residual
+   * @return a tuple ( converged flag, residual norm )
+   */
   GEOS_HOST_DEVICE
   camp::tuple< int, real64 > checkConvergence( StackVariables const & stack,
                                                real64 const tol ) const
@@ -113,6 +145,10 @@ public:
     return result;
   }
 
+  /**
+   * @brief Compute the slip velocity vector from the slip rate
+   * @param k the fault element index
+   */
   GEOS_HOST_DEVICE
   void projectSlipRate( localIndex const k ) const
   {
@@ -120,12 +156,20 @@ public:
     projectSlipRateBase( k, frictionCoefficient, m_shearImpedance, m_normalTraction, m_shearTraction, m_slipRate, m_slipVelocity );
   }
 
+  /**
+   * @brief Update the variables after convergence (projects the slip rate)
+   * @param k the fault element index
+   */
   GEOS_HOST_DEVICE
   void udpateVariables( localIndex const k ) const
   {
     projectSlipRate( k );
   }
 
+  /**
+   * @brief Reset the state after a failed solve (nothing to do in this kernel)
+   * @param k the fault element index
+   */
   GEOS_HOST_DEVICE
   void resetState( localIndex const k ) const
   {
@@ -134,8 +178,15 @@ public:
 
   /**
    * @brief Performs the kernel launch
-   * @tparam KernelType The Rate-and-state kernel to launch
+   * @details The convergence flag returned by newtonSolve is not checked: after maxNewtonIter iterations the slip
+   * rate is used as is, and dt is always returned as accepted.
    * @tparam POLICY the policy used in the RAJA kernels
+   * @param subRegion the fault subregion
+   * @param kernel the kernel
+   * @param dt the time step
+   * @param maxNewtonIter the maximum number of Newton iterations
+   * @param newtonTol the Newton tolerance
+   * @return the time step dt
    */
   template< typename POLICY >
   static real64

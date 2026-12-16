@@ -36,7 +36,10 @@ FrictionBase::FrictionBase( string const & name,
   registerWrapper( viewKeyStruct::displacementJumpThresholdString(), &m_displacementJumpThreshold ).
     setApplyDefaultValue( std::numeric_limits< real64 >::epsilon() ).
     setInputFlag( InputFlags::OPTIONAL ).
-    setDescription( "A threshold valued to determine whether a fracture is open or not." );
+    setDescription( "Threshold on the normal displacement jump [m] used to decide whether a fracture element is open, "
+                    "in the fracture state update of SolidMechanicsEmbeddedFractures. The Coulomb and rate-and-state laws "
+                    "declare an element open when its normal jump exceeds -displacementJumpThreshold, the frictionless "
+                    "law when it exceeds +displacementJumpThreshold." );
 }
 
 FrictionBaseUpdates FrictionBase::createKernelWrapper() const

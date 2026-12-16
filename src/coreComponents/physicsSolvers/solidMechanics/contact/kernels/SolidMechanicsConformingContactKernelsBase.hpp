@@ -31,9 +31,15 @@ namespace solidMechanicsConformingContactKernels
 {
 
 /**
- * @brief Implements kernels for ALM.
+ * @brief Base class of the conforming contact kernels, used by the Lagrange multiplier, bubble stabilization and
+ * augmented Lagrangian contact solvers.
+ * @details The quadrature point kernel accumulates the jump operators of each fracture element: Atu maps the nodal
+ * displacements of the two faces (first face elemsToFaces[k][0], then second face) to the integral of the jump
+ * over the element in the global frame, with -N on the first face and +N on the second face, and Atb does the same
+ * for the bubble displacements. The jump in the local frame is g = R^T ( Atu u + Atb b ) / area, with column 0 of
+ * the rotation matrix R the normal pointing from the first face towards the second (see DispJumpUpdate); g[0] > 0
+ * is opening.
  * @copydoc geos::finiteElement::InterfaceKernelBase
- *
  */
 template< typename CONSTITUTIVE_TYPE,
           typename FE_TYPE >
@@ -72,7 +78,20 @@ public:
 
   /**
    * @brief Constructor
-   * @copydoc geos::finiteElement::InterfaceKernelBase::InterfaceKernelBase
+   * @param nodeManager Reference to the NodeManager object.
+   * @param edgeManager Reference to the EdgeManager object.
+   * @param faceManager Reference to the FaceManager object.
+   * @param targetRegionIndex Index of the region the subregion belongs to.
+   * @param elementSubRegion Reference to the subregion on which the kernel operates.
+   * @param finiteElementSpace Placeholder for the finite element space object.
+   * @param inputConstitutiveType The constitutive object.
+   * @param uDofNumber The global dof numbers of the nodal displacements.
+   * @param bDofNumber The global dof numbers of the face bubble displacements.
+   * @param rankOffset dof index offset of current rank
+   * @param inputMatrix Reference to the Jacobian matrix.
+   * @param inputRhs Reference to the RHS vector.
+   * @param inputDt The timestep for the physics update.
+   * @param faceElementList The list of fracture elements of the same type processed by this kernel.
    */
   ConformingContactKernelsBase( NodeManager const & nodeManager,
                                 EdgeManager const & edgeManager,
@@ -120,6 +139,7 @@ public:
 
 public:
 
+    /// Constructor.
     GEOS_HOST_DEVICE
     StackVariables():
       localAtu{ {} },
@@ -193,6 +213,15 @@ public:
   }
   //END_kernelLauncher
 
+  /**
+   * @brief Accumulate at a quadrature point the operators that map the nodal displacements (Atu) and the
+   *   bubble displacements (Atb) to the integral of the displacement jump over the element.
+   * @tparam LAMBDA type of the function called at the end with the quadrature weight
+   * @param k The element index.
+   * @param q The quadrature point index.
+   * @param stack The StackVariables object that hold the stack variables relevant to the kernel.
+   * @param lambda The function called with the transformed quadrature weight detJ.
+   */
   template< typename LAMBDA = NoOpFunc >
   GEOS_HOST_DEVICE
   inline
@@ -258,7 +287,7 @@ protected:
   /// The array containing the displacement jump.
   arrayView2d< real64 > const m_dispJump;
 
-  /// The array containing the displacement jump of previus time step.
+  /// The array containing the displacement jump of previous time step.
   arrayView2d< real64 const > const m_oldDispJump;
 };
 
@@ -270,12 +299,17 @@ struct ComputeRotationMatricesKernel
 {
 
   /**
-   * @brief Launch the kernel function to comute rotation matrices
+   * @brief Launch the kernel function to compute rotation matrices
+   * @details The normal of a fracture element is the normalized difference between the normals of its first and
+   * second faces. The rotation matrix has this normal as its first column and two tangent vectors as its other columns.
    * @tparam POLICY the type of policy used in the kernel launch
    * @param[in] size the size of the subregion
-   * @param[in] faceNormal the array of array containing the face to nodes map
+   * @param[in] faceNormal the array containing the face normals
    * @param[in] elemsToFaces the array of array containing the element to faces map
    * @param[out] rotationMatrix the array containing the rotation matrices
+   * @param[out] unitNormal the array containing the unit normal of each element
+   * @param[out] unitTangent1 the array containing the first unit tangent of each element
+   * @param[out] unitTangent2 the array containing the second unit tangent of each element
    */
   template< typename POLICY >
   static void

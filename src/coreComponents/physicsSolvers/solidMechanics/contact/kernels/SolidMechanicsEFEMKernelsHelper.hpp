@@ -15,7 +15,7 @@
 
 
 /**
- * @file EFEMKernelsHelper.hpp
+ * @file SolidMechanicsEFEMKernelsHelper.hpp
  */
 
 #ifndef GEOS_PHYSICSSOLVERS_CONTACT_KERNELS_SOLIDMECHANICSEFEMKERNELSHELPER_HPP_
@@ -32,9 +32,19 @@
 namespace geos
 {
 
+/// Helper functions of the embedded fracture (EFEM) kernels
 namespace solidMechanicsEFEMKernelsHelper
 {
 
+/**
+ * @brief Compute the Heaviside function of each node of a cut cell: 1 on the side of the fracture the normal
+ *   points to, 0 otherwise.
+ * @tparam NUM_NODES number of nodes of the cell
+ * @param heaviside the value of the Heaviside function at each node (output)
+ * @param X the node positions
+ * @param normalVector the unit normal of the embedded fracture element
+ * @param elementCenter the center of the embedded fracture element
+ */
 template< int NUM_NODES >
 GEOS_HOST_DEVICE
 inline
@@ -56,6 +66,15 @@ void computeHeavisideFunction( integer (& heaviside)[NUM_NODES],
 
 
 
+/**
+ * @brief Assemble the strain-displacement operator (Voigt notation, engineering shear strains, order
+ *   xx, yy, zz, yz, xz, xy) from the shape function derivatives.
+ * @tparam I_SIZE number of rows (6 strain components)
+ * @tparam J_SIZE number of columns (3 DOFs per node)
+ * @tparam NUM_NODES number of nodes
+ * @param strainMatrix the strain operator (output)
+ * @param dNdX the shape function derivatives
+ */
 template< int I_SIZE,
           int J_SIZE,
           int NUM_NODES >
@@ -83,6 +102,19 @@ void assembleStrainOperator( real64 ( & strainMatrix )[I_SIZE][J_SIZE],
   }
 }
 
+/**
+ * @brief Assemble the compatibility operator, which maps the displacement jump (normal, tangent 1, tangent 2) to
+ *   the strain it induces in the cut cell.
+ * @details With m = - sum_a H_a dN_a/dX, row i is sym( m dyadic v_i ) in Voigt notation with engineering shear
+ *   strains, for v_0 = n, v_1 = t1 and v_2 = t2.
+ * @tparam NUM_NODES number of nodes of the cell
+ * @param compMatrix the compatibility operator (output)
+ * @param nVec the unit normal of the fracture element
+ * @param tVec1 the first unit tangent of the fracture element
+ * @param tVec2 the second unit tangent of the fracture element
+ * @param heavisideFun the nodal values of the Heaviside function
+ * @param dNdX the shape function derivatives
+ */
 template< int NUM_NODES >
 GEOS_HOST_DEVICE
 inline
@@ -124,6 +156,16 @@ void assembleCompatibilityOperator( real64 ( & compMatrix )[3][6],
 
 }
 
+/**
+ * @brief Assemble the equilibrium operator, which maps the cell stress (Voigt notation) to the traction on the
+ *   fracture element in its local frame, scaled by -hInv.
+ * @details Applied to the stress, row i gives -hInv n.sigma.v_i, for v_0 = n, v_1 = t1 and v_2 = t2.
+ * @param eqMatrix the equilibrium operator (output)
+ * @param nVec the unit normal of the fracture element
+ * @param tVec1 the first unit tangent of the fracture element
+ * @param tVec2 the second unit tangent of the fracture element
+ * @param hInv the scaling factor, the fracture area divided by the cell volume in the EFEM kernels
+ */
 GEOS_HOST_DEVICE
 inline
 void assembleEquilibriumOperator( real64 ( & eqMatrix )[3][6],

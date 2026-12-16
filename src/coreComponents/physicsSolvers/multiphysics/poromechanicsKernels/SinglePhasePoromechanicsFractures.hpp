@@ -35,20 +35,38 @@ struct StateUpdateKernel
 
   /**
    * @brief Launch the kernel function doing volume, aperture and fracture traction updates
+   * @details For each fracture element k, with the local frame of the contact solvers (component 0 of the jump and
+   * of the traction is the normal one, jump positive in opening, traction negative in compression):
+   *  - the (mechanical) aperture is the normal displacement jump, aperture = gN = dispJump[k][0]; it can be zero or
+   *    negative when the faces interpenetrate;
+   *  - the hydraulic aperture is given by the hydraulic aperture model, Ha = f( gN, tN, fractureState ), with
+   *    tN = fractureTraction[k][0] (e.g. BartonBandis: gN + reference aperture when open, otherwise a function of
+   *    tN that stays positive);
+   *  - the fluid volume of the element uses the hydraulic aperture, not the mechanical one:
+   *    deltaVolume = Ha * area - volume;
+   *  - the porous material (porosity and fracture permeability) is updated from the pressure, the old and new
+   *    hydraulic apertures, dHa/dgN, the jump and the traction.
+   *
+   * Only dHa/dgN is stored, for the flow Jacobian (accumulation and transmissibility derivatives wrt the
+   * displacements). The derivative of the hydraulic aperture wrt the normal traction returned by the model is
+   * discarded, so the dependence of the flow residual on the traction through Ha is not in the Jacobian.
    * @tparam POLICY the type of policy used in the kernel launch
-   * @tparam HYDRAULIC_APERTURE_WRAPPER the type of hydraulic aperture model wrapper doing the fracture traction updates
+   * @tparam POROUS_WRAPPER the type of porous material wrapper updating porosity and permeability
+   * @tparam HYDRAULIC_APERTURE_WRAPPER the type of hydraulic aperture model wrapper
    * @param[in] size the size of the subregion
-   * @param[in] contactWrapper the wrapper implementing the contact relationship
+   * @param[in] porousMaterialWrapper the wrapper of the porous material of the fracture
+   * @param[in] contactWrapper the wrapper of the hydraulic aperture model
    * @param[in] dispJump the displacement jump
    * @param[in] pressure the pressure
    * @param[in] area the area
    * @param[in] volume the volume
    * @param[out] deltaVolume the change in volume
-   * @param[out] aperture the aperture
+   * @param[out] aperture the aperture, set to the normal displacement jump
    * @param[in] oldHydraulicAperture the old hydraulic aperture
-   * @param[out] hydraulicAperture the effecture aperture
+   * @param[out] hydraulicAperture the hydraulic aperture
    * @param[out] dHydraulicAperture_dNormalJump the derivative of the hydraulic aperture wrt the normal jump
    * @param[in] fractureTraction the fracture traction
+   * @param[in] fractureState the fracture state
    */
   template< typename POLICY, typename POROUS_WRAPPER, typename HYDRAULIC_APERTURE_WRAPPER >
   static void

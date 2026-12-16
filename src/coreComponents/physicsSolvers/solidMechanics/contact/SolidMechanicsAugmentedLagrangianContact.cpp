@@ -78,42 +78,60 @@ SolidMechanicsAugmentedLagrangianContact::SolidMechanicsAugmentedLagrangianConta
   registerWrapper( viewKeyStruct::symmetricString(), &m_symmetric ).
     setInputFlag( InputFlags::OPTIONAL ).
     setApplyDefaultValue( 1 ).
-    setDescription( "Flag to neglect the non-symmetric contribution in the tangential matrix" );
+    setDescription( "Flag (0 or 1) to drop the non-symmetric terms of the derivative of the traction with respect to the "
+                    "displacement jump, i.e. the dependence of the tangential traction on the normal jump in sliding. "
+                    "With 1, the contact part of the Jacobian is symmetric." );
 
   registerWrapper( viewKeyStruct::iterativePenaltyNFacString(), &m_iterPenaltyNFac ).
     setInputFlag( InputFlags::OPTIONAL ).
     setApplyDefaultValue( 10.0 ).
-    setDescription( "Factor for tuning the iterative penalty coefficient for normal traction" );
+    setDescription( "Factor [-] that sets the normal penalty coefficient of each fracture element: the coefficient is this "
+                    "factor times the average constrained modulus of the two adjacent cells divided by their average "
+                    "characteristic length [Pa/m]." );
 
   registerWrapper( viewKeyStruct::iterativePenaltyTFacString(), &m_iterPenaltyTFac ).
     setInputFlag( InputFlags::OPTIONAL ).
     setApplyDefaultValue( 0.1 ).
-    setDescription( "Factor for tuning the iterative penalty coefficient for tangential traction" );
+    setDescription( "Factor [-] that sets the tangential penalty coefficient of each fracture element: the coefficient is "
+                    "this factor times the average constrained modulus of the two adjacent cells divided by their average "
+                    "characteristic length [Pa/m]." );
 
   registerWrapper( viewKeyStruct::tolJumpDispNFacString(), &m_tolJumpDispNFac ).
     setInputFlag( InputFlags::OPTIONAL ).
     setApplyDefaultValue( 1.e-07 ).
-    setDescription( "Factor to adjust the tolerance for normal jump" );
+    setDescription( "Factor [-] that sets the normal displacement jump tolerance of each fracture element: the tolerance "
+                    "is this factor times the face area times the average Young modulus divided by the normal stiffness "
+                    "estimated from the two adjacent cells [m]. A closed element whose normal jump exceeds this tolerance "
+                    "fails the configuration check." );
 
   registerWrapper( viewKeyStruct::tolJumpDispTFacString(), &m_tolJumpDispTFac ).
     setInputFlag( InputFlags::OPTIONAL ).
     setApplyDefaultValue( 1.e-05 ).
-    setDescription( "Factor to adjust the tolerance for tangential jump" );
+    setDescription( "Factor [-] that sets the sliding tolerance of each fracture element: the tolerance is this factor "
+                    "times the face area times the average Young modulus divided by the tangential stiffness estimated "
+                    "from the two adjacent cells [m]. A stick element whose slip increment exceeds this tolerance fails "
+                    "the configuration check." );
 
   registerWrapper( viewKeyStruct::tolNormalTracFacString(), &m_tolNormalTracFac ).
     setInputFlag( InputFlags::OPTIONAL ).
     setApplyDefaultValue( 0.5 ).
-    setDescription( "Factor to adjust the tolerance for normal traction" );
+    setDescription( "Factor [-] that sets the normal traction tolerance of each fracture element: the tolerance is this "
+                    "factor times the average constrained modulus divided by the average characteristic length of the two "
+                    "adjacent cells, times the normal displacement jump tolerance [Pa]. A normal traction above this "
+                    "tolerance, tension being positive, makes the element open." );
 
   registerWrapper( viewKeyStruct::tolTauLimitString(), &m_slidingCheckTolerance ).
     setInputFlag( InputFlags::OPTIONAL ).
     setApplyDefaultValue( 5.e-02 ).
-    setDescription( "Tolerance for the sliding check" );
+    setDescription( "Relative tolerance [-] of the sliding check: a fracture element fails the configuration check when its "
+                    "tangential traction exceeds the limit tangential traction of the friction law times (1 + tolTauLimit)." );
 
   registerWrapper( viewKeyStruct::isAnisotropicString(), &m_isAnisotropic ).
     setInputFlag( InputFlags::OPTIONAL ).
     setApplyDefaultValue( 1 ).
-    setDescription( "Flag to use anisotropic scaling in tolerances and penalties computations" );
+    setDescription( "Flag (0 or 1) for the cell size used in the tolerance and penalty estimates. With 1, the stiffness "
+                    "estimate uses the extent of the cell bounding box along each coordinate direction, and the "
+                    "characteristic length is the extent along x. With 0, both use a length computed from the cell volume." );
 
   // Set the default linear solver parameters
   LinearSolverParameters & linSolParams = m_linearSolverParameters.get();
@@ -505,6 +523,9 @@ void SolidMechanicsAugmentedLagrangianContact::implicitStepSetup( real64 const &
     {
       if( m_simultaneous )
       {
+        // Columns 2, 3, 4 of the penalty array are entries 11, 22, 12 of the tangential penalty matrix of the
+        // ALMSimultaneous kernel: k_T on the diagonal for stick elements (column 1), zero for the other states.
+        // Columns 0 (k_N) and 1 (k_T) were just set by computeTolerances.
         forAll< parallelDevicePolicy<> >( subRegion.size(), [=] GEOS_DEVICE ( localIndex const k )
         {
           if( fractureState[k] == contact::FractureState::Stick )
@@ -1296,7 +1317,8 @@ bool SolidMechanicsAugmentedLagrangianContact::updateConfiguration( DomainPartit
       condConv.resize( subRegion.size());
       arrayView1d< int > const condConv_v = condConv.toView();
 
-      // Update the traction field based on the displacement results from the nonlinear solve
+      // Step 1 of the outer loop (see the class description): candidate traction tNew from the multiplier t and the
+      // jump of the converged Newton loop, without changing t. Open elements get tNew = 0.
       constitutiveUpdatePassThru( frictionLaw, [&] ( auto & castedFrictionLaw )
       {
         using FrictionType = TYPEOFREF( castedFrictionLaw );
@@ -1329,6 +1351,8 @@ bool SolidMechanicsAugmentedLagrangianContact::updateConfiguration( DomainPartit
 
       real64 const slidingCheckTolerance = m_slidingCheckTolerance;
 
+      // Step 2: check each locally owned element. condConv is 0 when the element passes, and 1 to 4 otherwise
+      // (CoulombFrictionUpdates::constraintCheck); the counts of each code are summed over all ranks.
       constitutiveUpdatePassThru( frictionLaw, [&] ( auto & castedFrictionLaw )
       {
         using FrictionType = TYPEOFREF( castedFrictionLaw );
@@ -1413,6 +1437,10 @@ bool SolidMechanicsAugmentedLagrangianContact::updateConfiguration( DomainPartit
                                    globalCondConv[0], globalCondConv[1], globalCondConv[2],
                                    globalCondConv[3], globalCondConv[4] ));
 
+  // Step 3: if every element passes, accept tNew as the traction.
+  // Step 4: otherwise update the multiplier with the return mapping, t = P( t + k g ) (UpdateStateKernel, with the
+  // limit evaluated with the new normal traction), together with the fracture state and the columns 2 to 4 of the
+  // penalty array; the penalty coefficients k_N and k_T are not changed.
   if( hasConfigurationConvergedGlobally )
   {
 
@@ -1486,6 +1514,7 @@ bool SolidMechanicsAugmentedLagrangianContact::updateConfiguration( DomainPartit
                                               fractureState );
         } );
 
+        // dispJumpUpdPenalty stores the jump used at this update; it is not read anywhere else in the code.
         forAll< parallelDevicePolicy<> >( subRegion.size(), [ dispJumpUpdPenalty, dispJump, deltaDispJump ]
                                           GEOS_DEVICE ( localIndex const kfe )
         {
@@ -2275,7 +2304,8 @@ void SolidMechanicsAugmentedLagrangianContact::computeTolerances( DomainPartitio
             LvArray::tensorOps::Rij_eq_AikBkj< 3, 3, 3 >( rotatedInvStiffApprox, temp, faceRotationMatrix[ kfe ] );
             LvArray::tensorOps::scale< 3, 3 >( rotatedInvStiffApprox, area );
 
-            // Finally, compute tolerances for the given fracture element
+            // Finally, compute tolerances for the given fracture element (formulas in the header of computeTolerances).
+            // With anisotropic = 1 the characteristic length is the cell extent along x only.
             normalDisplacementTolerance[kfe] = rotatedInvStiffApprox[ 0 ][ 0 ] * averageYoungModulus * m_tolJumpDispNFac;
             slidingTolerance[kfe] = sqrt( pow( rotatedInvStiffApprox[ 1 ][ 1 ], 2 ) +
                                           pow( rotatedInvStiffApprox[ 2 ][ 2 ], 2 )) * averageYoungModulus * m_tolJumpDispTFac;

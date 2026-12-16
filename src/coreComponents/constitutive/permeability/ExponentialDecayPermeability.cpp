@@ -34,11 +34,12 @@ ExponentialDecayPermeability::ExponentialDecayPermeability( string const & name,
 {
   registerWrapper( viewKeyStruct::empiricalConstantString(), &m_empiricalConstant ).
     setInputFlag( InputFlags::REQUIRED ).
-    setDescription( "an empirical constant." );
+    setDescription( "Empirical constant C [1/Pa]. The permeability is initialPermeability * exp( -C * sigma_n ), where "
+                    "sigma_n = -t_n and t_n is the normal traction on the fracture, negative in compression." );
 
   registerWrapper( viewKeyStruct::initialPermeabilityString(), &m_initialPermeability ).
     setInputFlag( InputFlags::REQUIRED ).
-    setDescription( " initial permeability of the fracture." );
+    setDescription( "Fracture permeability at zero normal traction [m^2], three components." );
 
   registerField< fields::permeability::dPerm_dTraction >( &m_dPerm_dTraction );
   registerField< fields::permeability::dPerm_dDispJump >( &m_dPerm_dDispJump );

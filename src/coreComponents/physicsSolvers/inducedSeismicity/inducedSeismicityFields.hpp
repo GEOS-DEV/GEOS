@@ -32,6 +32,7 @@ namespace fields
 namespace inducedSeismicity
 {
 
+///@cond DO_NOT_DOCUMENT
 DECLARE_FIELD( initialProjectedNormalTraction,
                "initialProjectedNormalTraction",
                array1d< real64 >,
@@ -95,6 +96,8 @@ DECLARE_FIELD( logDenom,
                LEVEL_2,
                WRITE_AND_READ,
                "Log of the denominator of the integral form of the seismicity rate" );
+
+///@endcond DO_NOT_DOCUMENT
 }
 
 }

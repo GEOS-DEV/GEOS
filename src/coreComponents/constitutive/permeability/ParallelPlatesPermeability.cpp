@@ -38,7 +38,8 @@ ParallelPlatesPermeability::ParallelPlatesPermeability( string const & name, Gro
     setApplyDefaultValue( -1 ).
     setInputFlag( InputFlags::OPTIONAL ).
     setSizedFromParent( 0 ).
-    setDescription( "Default value of the permeability normal to the surface. If not specified the permeability is updated using the cubic law. " );
+    setDescription( "Permeability normal to the fracture plane [m^2], used in the fracture-matrix connections and kept "
+                    "constant. If not specified, this component is updated like the in-plane ones, as hydraulic aperture^2 / 12." );
 
   registerField< fields::permeability::dPerm_dDispJump >( &m_dPerm_dDispJump );
 }

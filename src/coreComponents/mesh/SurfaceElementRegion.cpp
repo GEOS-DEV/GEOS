@@ -43,7 +43,8 @@ SurfaceElementRegion::SurfaceElementRegion( string const & name, Group * const p
 
   registerWrapper( viewKeyStruct::defaultApertureString(), &m_defaultAperture ).
     setInputFlag( InputFlags::REQUIRED ).
-    setDescription( "The default aperture of newly formed surface elements." );
+    setDescription( "Default value of the aperture of the elements of this region [m], must be larger than 0. "
+                    "It also applies to the elements created later by a surface generator." );
 }
 
 SurfaceElementRegion::~SurfaceElementRegion()

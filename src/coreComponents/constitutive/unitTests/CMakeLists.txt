@@ -13,6 +13,8 @@ set( gtest_geosx_tests
      testDamageUtilities.cpp
      testDruckerPrager.cpp
      testElasticIsotropic.cpp
+     testFaultContactModels.cpp
+     testFracturePermeability.cpp
      testHeatCapacityCoefficients.cpp
      testInvariantImmiscibleFluid.cpp
      testKValueFlashModel.cpp

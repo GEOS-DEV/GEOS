@@ -30,18 +30,28 @@ namespace constitutive
 {
 
 /**
- * @class RateAndStateFrictionUpdates
+ * @class RateAndStateFrictionBase
  *
- * This class is used for in-kernel contact relation updates
+ * Empty tag class used to select the rate-and-state friction models in ConstitutivePassThru.
  */
-
-
 class RateAndStateFrictionBase {};
 
 /**
  * @class RateAndStateFriction
+ * @brief Regularized rate-and-state friction law, with the aging law or the slip law for the state.
  *
- * Class to provide a RateAndStateFriction friction model.
+ * Unknowns: the slip rate V and a state variable Psi expressed as a friction value. Parameters per element: direct
+ * effect a, evolution effect b, characteristic slip distance Dc, reference slip rate V0 and reference friction
+ * coefficient mu0.
+ * - Friction: mu = a * asinh( V / ( 2 V0 ) * exp( Psi / a ) ). For V / V0 large this is mu = Psi + a * ln( V / V0 ),
+ *   since asinh( x ) is close to ln( 2 x ); the asinh form keeps mu finite and odd in V at V = 0.
+ * - Aging law (USE_SLIP_LAW false): d Psi / dt = ( b / Dc ) * ( V0 * exp( ( mu0 - Psi ) / b ) - V ).
+ * - Slip law (USE_SLIP_LAW true): d Psi / dt = -( V / Dc ) * ( mu - mu0 + ( b - a ) * ln( V / V0 ) ).
+ * With Psi = mu0 + b * ln( V0 * theta / Dc ) these are the classical aging and slip laws for a state theta in
+ * seconds, d theta / dt = 1 - V theta / Dc and d theta / dt = -( V theta / Dc ) ln( V theta / Dc ); for the slip
+ * law, mu is replaced by its large-V form Psi + a ln( V / V0 ).
+ * The friction coefficient field starts at mu0. updateFractureState only distinguishes Open (g_N above
+ * -displacementJumpThreshold) and Slip, since a rate-and-state fault always slides.
  */
 template< typename USE_SLIP_LAW >
 class RateAndStateFriction : public FrictionBase
@@ -55,6 +65,10 @@ public:
    */
   RateAndStateFriction( string const & name, Group * const parent );
 
+  /**
+   * @brief Name under which the model is registered in the catalog.
+   * @return RateAndStateFrictionSlipLaw or RateAndStateFrictionAgingLaw
+   */
   static string catalogName()
   {
     if constexpr ( USE_SLIP_LAW::value )
@@ -67,48 +81,65 @@ public:
     }
   }
 
+  /**
+   * @brief Get the catalog name of this model.
+   * @return the catalog name
+   */
   virtual string getCatalogName() const override { return catalogName(); }
 
-  ///@}
-
+  /// State evolution laws. Not used: the law is selected by the template parameter USE_SLIP_LAW.
   enum class StateEvolutionLawType : integer
   {
-    slipLaw,
-    agingLaw
+    slipLaw, ///< slip law
+    agingLaw ///< aging law
   };
 
   /**
-   * @struct Set of "char const *" and keys for data specified in this class.
+   * @brief Set of "char const *" and keys for data specified in this class.
    */
   struct viewKeyStruct : public FrictionBase::viewKeyStruct
   {
-    /// string/key for friction coefficient
+    /// @return string/key for friction coefficient
     static constexpr char const * frictionCoefficientString() { return "frictionCoefficient"; }
-    /// string/key for Rate and State coefficient a
+    /// @return string/key for Rate and State coefficient a
     static constexpr char const * aCoefficientString() { return "a"; }
-    /// string/key for Rate and State coefficient b
+    /// @return string/key for Rate and State coefficient b
     static constexpr char const * bCoefficientString() { return "b"; }
-    /// string/key for Rate and State characteristic length
+    /// @return string/key for Rate and State characteristic length
     static constexpr char const * DcCoefficientString() { return "Dc"; }
-    /// string/key for reference slip rate
+    /// @return string/key for reference slip rate
     static constexpr char const * referenceVelocityString() { return "referenceVelocity"; }
-    /// string/key for reference friction coefficient
+    /// @return string/key for reference friction coefficient
     static constexpr char const * referenceFrictionCoefficientString() { return "referenceFrictionCoefficient"; }
-    /// string/key for the default value of Rate and State coefficient a
+    /// @return string/key for the default value of Rate and State coefficient a
     static constexpr char const * defaultACoefficientString() { return "defaultA"; }
-    /// string/key for the default value of Rate and State coefficient b
+    /// @return string/key for the default value of Rate and State coefficient b
     static constexpr char const * defaultBCoefficientString() { return "defaultB"; }
-    /// string/key for the default value of Rate and State characteristic length
+    /// @return string/key for the default value of Rate and State characteristic length
     static constexpr char const * defaultDcCoefficientString() { return "defaultDc"; }
-    /// string/key for the default value ofreference slip rate
+    /// @return string/key for the default value of reference slip rate
     static constexpr char const * defaultReferenceVelocityString() { return "defaultReferenceVelocity"; }
-    /// string/key for the default value of reference friction coefficient
+    /// @return string/key for the default value of reference friction coefficient
     static constexpr char const * defaultReferenceFrictionCoefficientString() { return "defaultReferenceFrictionCoefficient"; }
   };
 
+  /**
+   * @class KernelWrapper
+   * @brief In-kernel update of the rate-and-state friction law.
+   */
   class KernelWrapper : public FrictionBaseUpdates
   {
 public:
+    /**
+     * @brief Constructor.
+     * @param displacementJumpThreshold threshold on the normal displacement jump [m]
+     * @param frictionCoefficient friction coefficient of each fracture element, updated by frictionCoefficient() [-]
+     * @param a direct effect coefficient a of each element [-]
+     * @param b evolution effect coefficient b of each element [-]
+     * @param Dc characteristic slip distance Dc of each element [m]
+     * @param V0 reference slip rate V0 of each element [m/s]
+     * @param mu0 reference friction coefficient mu0 of each element [-]
+     */
     KernelWrapper( real64 const displacementJumpThreshold,
                    arrayView1d< real64 > frictionCoefficient,
                    arrayView1d< real64 const > a,
@@ -140,12 +171,27 @@ public:
     /// Deleted move assignment operator
     KernelWrapper & operator=( KernelWrapper && ) =  delete;
 
+    /**
+     * @brief Get the direct effect coefficient.
+     * @param k index of the fracture element
+     * @return a [-]
+     */
     GEOS_HOST_DEVICE
     real64 getACoefficient( localIndex const k ) const { return m_a[k]; }
 
+    /**
+     * @brief Get the evolution effect coefficient.
+     * @param k index of the fracture element
+     * @return b [-]
+     */
     GEOS_HOST_DEVICE
     real64 getBCoefficient( localIndex const k ) const { return m_b[k]; }
 
+    /**
+     * @brief Get the characteristic slip distance.
+     * @param k index of the fracture element
+     * @return Dc [m]
+     */
     GEOS_HOST_DEVICE
     real64 getDcCoefficient( localIndex const k ) const { return m_Dc[k]; }
 
@@ -156,31 +202,73 @@ public:
                                       arraySlice1d< real64 const > const & tractionVector,
                                       integer & fractureState ) const override final;
 
+    /**
+     * @brief Compute the friction coefficient mu = a * asinh( V / ( 2 V0 ) * exp( Psi / a ) ) and store it.
+     * @param k index of the fracture element
+     * @param slipRate slip rate V [m/s]
+     * @param stateVariable state variable Psi [-]
+     * @return the friction coefficient [-]
+     */
     GEOS_HOST_DEVICE
     inline real64 frictionCoefficient( localIndex const k,
                                        real64 const slipRate,
                                        real64 const stateVariable ) const;
 
+    /**
+     * @brief Derivative of the friction coefficient with respect to the slip rate.
+     * @param k index of the fracture element
+     * @param slipRate slip rate V [m/s]
+     * @param stateVariable state variable Psi [-]
+     * @return d mu / d V [s/m]
+     */
     GEOS_HOST_DEVICE
     inline real64 dFrictionCoefficient_dSlipRate( localIndex const k,
                                                   real64 const slipRate,
                                                   real64 const stateVariable ) const;
 
+    /**
+     * @brief Derivative of the friction coefficient with respect to the state variable.
+     * @param k index of the fracture element
+     * @param slipRate slip rate V [m/s]
+     * @param stateVariable state variable Psi [-]
+     * @return d mu / d Psi [-]
+     */
     GEOS_HOST_DEVICE
     inline real64 dFrictionCoefficient_dStateVariable( localIndex const k,
                                                        real64 const slipRate,
                                                        real64 const stateVariable ) const;
 
+    /**
+     * @brief Rate of change of the state variable, d Psi / dt, from the slip law or the aging law.
+     * @param k index of the fracture element
+     * @param slipRate slip rate V [m/s]
+     * @param stateVariable state variable Psi [-]
+     * @return d Psi / dt [1/s]
+     */
     GEOS_HOST_DEVICE
     inline real64 stateEvolution( localIndex const k,
                                   real64 const slipRate,
                                   real64 const stateVariable ) const;
 
+    /**
+     * @brief Derivative of the state evolution rate with respect to the state variable.
+     * @param k index of the fracture element
+     * @param slipRate slip rate V [m/s]
+     * @param stateVariable state variable Psi [-]
+     * @return d( d Psi / dt ) / d Psi [1/s]
+     */
     GEOS_HOST_DEVICE
     inline real64 dStateEvolution_dStateVariable( localIndex const k,
                                                   real64 const slipRate,
                                                   real64 const stateVariable ) const;
 
+    /**
+     * @brief Derivative of the state evolution rate with respect to the slip rate.
+     * @param k index of the fracture element
+     * @param slipRate slip rate V [m/s]
+     * @param stateVariable state variable Psi [-]
+     * @return d( d Psi / dt ) / d V [1/m]
+     */
     GEOS_HOST_DEVICE
     inline real64 dStateEvolution_dSlipRate( localIndex const k,
                                              real64 const slipRate,
@@ -204,6 +292,7 @@ private:
     /// Rate and State reference friction coefficient
     arrayView1d< real64 const > m_mu0;
 
+    /// State evolution law type, never set nor read: the law is selected by the template parameter USE_SLIP_LAW
     StateEvolutionLawType m_stateEvolutionLawType;
   };
 
@@ -215,6 +304,7 @@ private:
 
 protected:
 
+  /// Apply the default values of a, b, Dc, V0 and mu0 to their fields; the friction coefficient starts at mu0
   virtual void postInputInitialization() override;
 
 private:

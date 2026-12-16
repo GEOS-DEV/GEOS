@@ -56,23 +56,27 @@ RateAndStateFriction< USE_SLIP_LAW >::RateAndStateFriction( string const & name,
   /// Default values
   registerWrapper( viewKeyStruct::defaultACoefficientString(), &m_defaultA ).
     setInputFlag( InputFlags::REQUIRED ).
-    setDescription( "Default value of the Rate- and State-dependent friction coefficient a." );
+    setDescription( "Default value of the rate-and-state direct effect parameter a [-]. The friction coefficient is "
+                    "a * asinh( V / ( 2 * referenceVelocity ) * exp( theta / a ) ), with V the slip rate and theta the "
+                    "state variable." );
 
   registerWrapper( viewKeyStruct::defaultBCoefficientString(), &m_defaultB ).
     setInputFlag( InputFlags::REQUIRED ).
-    setDescription( "Default value of the Rate- and State-dependent friction coefficient b." );
+    setDescription( "Default value of the rate-and-state evolution effect parameter b [-], used in the state evolution law "
+                    "(aging law or slip law, selected by the model name)." );
 
   registerWrapper( viewKeyStruct::defaultDcCoefficientString(), &m_defaultDc ).
     setInputFlag( InputFlags::REQUIRED ).
-    setDescription( "Default value of the Rate- and State-dependent friction characteristic length." );
+    setDescription( "Default value of the rate-and-state characteristic slip distance Dc [m], used in the state evolution law." );
 
   registerWrapper( viewKeyStruct::defaultReferenceVelocityString(), &m_defaultV0 ).
     setInputFlag( InputFlags::REQUIRED ).
-    setDescription( "Default value of the Rate- and State-dependent friction reference slip rate." );
+    setDescription( "Default value of the rate-and-state reference slip rate [m/s]." );
 
   registerWrapper( viewKeyStruct::defaultReferenceFrictionCoefficientString(), &m_defaultMu0 ).
     setInputFlag( InputFlags::REQUIRED ).
-    setDescription( "Default value of the Rate- and State-dependent friction reference friction coefficient." );
+    setDescription( "Default value of the rate-and-state reference friction coefficient [-], used in the state evolution "
+                    "law. Also the initial value of the friction coefficient." );
 }
 
 template< typename USE_SLIP_LAW >

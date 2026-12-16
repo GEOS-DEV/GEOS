@@ -15,6 +15,7 @@
 
 /**
  * @file SinglePhasePoromechanicsEmbeddedFractures.hpp
+ * @brief Single-phase poromechanics with embedded fractures (EFEM mechanics, EDFM flow).
  */
 
 #ifndef GEOS_PHYSICSSOLVERS_MULTIPHYSICS_SINGLEPHASEPOROMECHANICSEMBEDDEDFRACTURES_HPP_
@@ -29,18 +30,31 @@
 namespace geos
 {
 
+/**
+ * @class SinglePhasePoromechanicsEmbeddedFractures
+ * @brief Single-phase poromechanics solver with embedded fractures: the mechanics uses the embedded finite element
+ *        method with a displacement jump per fracture element, and the flow the fracture elements of the embedded
+ *        surfaces. Static condensation of the jump is not supported.
+ */
 class SinglePhasePoromechanicsEmbeddedFractures : public SinglePhasePoromechanics< SinglePhaseBase, SolidMechanicsEmbeddedFractures >
 {
 public:
 
+  /// Alias for the base class
   using Base = SinglePhasePoromechanics< SinglePhaseBase, SolidMechanicsEmbeddedFractures >;
 
+  /**
+   * @brief Constructor
+   * @param name the name of this instantiation of the solver
+   * @param parent the parent group of this instantiation of the solver
+   */
   SinglePhasePoromechanicsEmbeddedFractures( const std::string & name,
                                              Group * const parent );
+  /// Destructor
   ~SinglePhasePoromechanicsEmbeddedFractures() override;
 
   /**
-   * @brief name of the node manager in the object catalog
+   * @brief name of the solver in the object catalog
    * @return string that contains the catalog name to generate a new SinglePhasePoromechanicsEmbeddedFractures object through the object
    * catalog.
    */
@@ -50,17 +64,42 @@ public:
    */
   string getCatalogName() const override { return catalogName(); }
 
+  /**
+   * @brief Register the base class data plus the derivative of the traction w.r.t. the pressure on the embedded surfaces
+   * @param meshBodies the group of mesh bodies
+   */
   virtual void registerDataOnMesh( dataRepository::Group & meshBodies ) override final;
 
+  /**
+   * @brief Build the sparsity pattern of the coupled system, including the jump-pressure couplings
+   * @param domain the physical domain object
+   * @param dofManager degree-of-freedom manager associated with the linear system
+   * @param localMatrix the local system matrix
+   * @param pattern the sparsity pattern to fill
+   */
   virtual void setSparsityPattern( DomainPartition & domain,
                                    DofManager & dofManager,
                                    CRSMatrix< real64, globalIndex > & localMatrix,
                                    SparsityPattern< globalIndex > & pattern ) override;
 
+  /**
+   * @brief Add the bulk poromechanics couplings and the displacement jump couplings
+   * @param domain the physical domain object
+   * @param dofManager degree-of-freedom manager associated with the linear system
+   */
   virtual void
   setupCoupling( DomainPartition const & domain,
                  DofManager & dofManager ) const override;
 
+  /**
+   * @brief Assemble the coupled system
+   * @param time the time at the beginning of the step
+   * @param dt the time step size
+   * @param domain the physical domain object
+   * @param dofManager degree-of-freedom manager associated with the linear system
+   * @param localMatrix the local system matrix
+   * @param localRhs the local system right-hand side vector
+   */
   virtual void
   assembleSystem( real64 const time,
                   real64 const dt,
@@ -70,7 +109,7 @@ public:
                   arrayView1d< real64 > const & localRhs ) override;
 
   /**
-   * @Brief add extra nnz to each row induced by the coupling
+   * @brief add extra nnz to each row induced by the coupling
    * @param domain the physical domain object
    * @param dofManager degree-of-freedom manager associated with the linear system
    * @param rowLengths the number of NNZ of each row
@@ -80,7 +119,7 @@ public:
                                arrayView1d< localIndex > const & rowLengths ) const;
 
   /**
-   * @Brief add the sparsity pattern induced by the coupling
+   * @brief add the sparsity pattern induced by the coupling
    * @param domain the physical domain object
    * @param dofManager degree-of-freedom manager associated with the linear system
    * @param pattern the sparsity pattern
@@ -90,21 +129,37 @@ public:
                                    SparsityPatternView< globalIndex > const & pattern ) const;
 
 
+  /**
+   * @brief Update the bulk state, then the fracture aperture, hydraulic aperture, volume change, stencil weights,
+   *        porosity, permeability and fluid state of the embedded surface elements
+   * @param domain the physical domain object
+   */
   virtual void updateState( DomainPartition & domain ) override final;
 
 
+  /// Keys of the data registered by this solver
   struct viewKeyStruct : SinglePhasePoromechanics::viewKeyStruct
   {
+    /// @return the key of the derivative of the traction w.r.t. the pressure
     constexpr static char const * dTraction_dPressureString() { return "dTraction_dPressure"; }
   };
 
 
 protected:
 
+  /**
+   * @brief Initialize the base class, then refuse static condensation in the embedded fractures solver
+   */
   virtual void postInputInitialization() override final;
 
+  /**
+   * @brief Initialize the base class, then update the state once the initial conditions are applied
+   */
   virtual void initializePostInitialConditionsPreSubGroups() override final;
 
+  /**
+   * @brief Select the embedded fractures MGR strategy when the preconditioner is MGR
+   */
   virtual void setMGRStrategy() override;
 
 private:

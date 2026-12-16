@@ -28,15 +28,35 @@ namespace rateAndStateKernels
 /**
  * @class ImplicitFixedStressRateAndStateKernel
  *
- * @brief
+ * @brief Kernel that solves the rate-and-state equations of each fracture element at fixed tractions.
  *
- * @details
+ * @details The tractions are fixed during the solve: the shear traction vector tau and the normal traction sigma_n
+ * come from the stress update of the solver. sigma_n is positive in compression here (the quasi-dynamic solver sets
+ * normalTraction = backgroundNormalStress - contact traction, and contact tractions are negative in compression).
+ *
+ * Unknowns per element: the state variable Psi (a friction value, see constitutive::RateAndStateFriction) and the
+ * slip rate V. Newton's method solves
+ *   R0 = |tau| - eta * V - sigma_n * mu( V, Psi ) = 0             (quasi-dynamic force balance, eta = shear impedance)
+ *   R1 = ( Psi - Psi_n ) / dt - g( V, Psi ) = 0                   (backward Euler step of d Psi / dt = g( V, Psi ))
+ * with mu the friction coefficient and g the aging or slip law of the friction model. The unknown vector is
+ * ordered ( Psi, V ), so the Jacobian is
+ *   J = [ -sigma_n dmu/dPsi        -eta - sigma_n dmu/dV ]
+ *       [ 1/dt - dg/dPsi           -dg/dV                ].
+ * The two residuals have different units (stress and 1/s) and are combined unscaled in the l2 norm used by
+ * checkConvergence.
+ * @tparam FRICTION_LAW_TYPE the rate-and-state friction law type
  */
 template< typename FRICTION_LAW_TYPE >
 class ImplicitFixedStressRateAndStateKernel
 {
 public:
 
+  /**
+   * @brief Constructor
+   * @param subRegion the fault subregion
+   * @param frictionLaw the rate-and-state friction law
+   * @param shearImpedance the shear impedance (radiation damping coefficient)
+   */
   ImplicitFixedStressRateAndStateKernel( SurfaceElementSubRegion & subRegion,
                                          FRICTION_LAW_TYPE const & frictionLaw,
                                          real64 const shearImpedance ):
@@ -59,14 +79,23 @@ public:
   {
 public:
 
+    /// Default constructor
     StackVariables( ) = default;
 
+    /// Jacobian of the two equations with respect to ( stateVariable, slipRate )
     real64 jacobian[2][2]{};
 
+    /// Residuals of the force balance and of the state evolution law
     real64 rhs[2]{};
 
   };
 
+  /**
+   * @brief Evaluate the two residuals and their Jacobian at the current iterate
+   * @param k the fault element index
+   * @param dt the time step
+   * @param stack the stack variables
+   */
   GEOS_HOST_DEVICE
   void setup( localIndex const k,
               real64 const dt,
@@ -81,7 +110,7 @@ public:
     real64 const dFriction[2] = { -normalTraction * m_frictionLaw.dFrictionCoefficient_dStateVariable( k, m_slipRate[k], m_stateVariable[k] ),
                                   -m_shearImpedance - normalTraction * m_frictionLaw.dFrictionCoefficient_dSlipRate( k, m_slipRate[k], m_stateVariable[k] ) };
 
-    // Eq 2: slip law
+    // Eq 2: state evolution law, discretized with backward Euler
     stack.rhs[1] = (m_stateVariable[k] - m_stateVariable_n[k]) / dt - m_frictionLaw.stateEvolution( k, m_slipRate[k], m_stateVariable[k] );
     real64 const dStateEvolutionLaw[2] = { 1.0 / dt - m_frictionLaw.dStateEvolution_dStateVariable( k, m_slipRate[k], m_stateVariable[k] ),
                                            -m_frictionLaw.dStateEvolution_dSlipRate( k, m_slipRate[k], m_stateVariable[k] ) };
@@ -93,6 +122,15 @@ public:
     stack.jacobian[1][1] = dStateEvolutionLaw[1]; // derivative of Eq 2 w.r.t. slipRate
   }
 
+  /**
+   * @brief Solve the 2x2 Newton system and update state and slip rate
+   * @details The Newton update ( dPsi, dV ) solves J ( dPsi, dV ) = -R. The slip rate is bracketed in
+   * [0, |tau| / eta]: at the upper end, R0 = -sigma_n mu is not positive for mu, sigma_n >= 0. If V + dV would leave
+   * the bracket, the whole update ( dPsi and dV ) is scaled so that V moves half of the way to the violated bound
+   * (the factor 0.5). The factor 0.5 is a damping choice; its origin is not documented.
+   * @param k the fault element index
+   * @param stack the stack variables
+   */
   GEOS_HOST_DEVICE
   void solve( localIndex const k,
               StackVariables & stack ) const
@@ -125,6 +163,10 @@ public:
     m_slipRate[k]       +=  solution[1];
   }
 
+  /**
+   * @brief Compute the slip velocity vector from the slip rate
+   * @param k the fault element index
+   */
   GEOS_HOST_DEVICE
   void projectSlipRate( localIndex const k ) const
   {
@@ -132,6 +174,10 @@ public:
     projectSlipRateBase( k, frictionCoefficient, m_shearImpedance, m_normalTraction, m_shearTraction, m_slipRate, m_slipVelocity );
   }
 
+  /**
+   * @brief Project the slip rate and save state and slip rate as the start-of-step values
+   * @param k the fault element index
+   */
   GEOS_HOST_DEVICE
   void udpateVariables( localIndex const k ) const
   {
@@ -140,6 +186,12 @@ public:
     m_slipRate_n[k] = m_slipRate[k];
   }
 
+  /**
+   * @brief Check the convergence of the local Newton iterations
+   * @param stack the stack variables
+   * @param tol the tolerance on the l2 norm of the residual
+   * @return a tuple ( converged flag, residual norm )
+   */
   GEOS_HOST_DEVICE
   camp::tuple< int, real64 > checkConvergence( StackVariables const & stack,
                                                real64 const tol ) const
@@ -150,6 +202,10 @@ public:
     return result;
   }
 
+  /**
+   * @brief Reset state and slip rate to their start-of-step values
+   * @param k the fault element index
+   */
   GEOS_HOST_DEVICE
   void resetState( localIndex const k ) const
   {
@@ -157,6 +213,20 @@ public:
     m_slipRate[k] = m_slipRate_n[k];
   }
 
+  /**
+   * @brief Solve the local equations on all elements, halving dt after a failed attempt (5 attempts at most)
+   * @details After a failed attempt, Psi and V are reset to their start-of-step values on all elements and the
+   * local time step is halved. After 5 failed attempts the run stops with an error; the origin of the value 5 is not
+   * documented. On success, udpateVariables projects the slip velocity and stores Psi and V as the new start-of-step
+   * values, so that a following substep (see createAndLaunch) starts from them.
+   * @tparam POLICY the policy used in the RAJA kernels
+   * @param subRegion the fault subregion
+   * @param kernel the kernel
+   * @param dt the time step
+   * @param maxNewtonIter the maximum number of Newton iterations
+   * @param newtonTol the Newton tolerance
+   * @return the time step used by the converged attempt
+   */
   template< typename POLICY >
   static real64 solveRateAndStateEquation( SurfaceElementSubRegion & subRegion,
                                            ImplicitFixedStressRateAndStateKernel & kernel,

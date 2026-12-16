@@ -14,7 +14,7 @@
  */
 
 /**
- * @file SolidMechanicsALMUpdateKernels.hpp
+ * @file SolidMechanicsDisplacementJumpUpdateKernels.hpp
  */
 
 #ifndef GEOS_PHYSICSSOLVERS_CONTACT_KERNELS_SOLIDMECHANICSDISPLACEMENTJUPDATEKERNELS_HPP_
@@ -30,7 +30,17 @@ namespace solidMechanicsConformingContactKernels
 {
 
 /**
- * @copydoc geos::finiteElement::ImplicitKernelBase
+ * @brief Kernel that computes the displacement jump, its increment over the time step and the slip of each
+ *   conforming fracture element.
+ * @details The jump is the average over the element of the displacement of the second face (elemsToFaces[k][1])
+ *   minus the displacement of the first face (elemsToFaces[k][0]), nodal and bubble parts, in the local frame:
+ *   g = R^T ( Atu u + Atb b ) / area and Delta g = R^T ( Atu Delta u + Atb Delta b ) / area, with Delta u and
+ *   Delta b the increments since the beginning of the time step. Column 0 of R is the normal n, computed from
+ *   n_0 - n_1, the normals of the two faces (ComputeRotationMatricesKernel); the face normals point out of their
+ *   cells, so n points from the first face towards the second, and g[0] > 0 means opening. The slip is the norm of
+ *   g[1] and g[2]. Nothing is assembled.
+ * @tparam CONSTITUTIVE_TYPE the friction law (unused)
+ * @tparam FE_TYPE the finite element of the fracture faces
  */
 template< typename CONSTITUTIVE_TYPE,
           typename FE_TYPE >
@@ -67,7 +77,20 @@ public:
 
   /**
    * @brief Constructor
-   * @copydoc geos::finiteElement::InterfaceKernelBase::InterfaceKernelBase
+   * @param nodeManager Reference to the NodeManager object.
+   * @param edgeManager Reference to the EdgeManager object.
+   * @param faceManager Reference to the FaceManager object.
+   * @param targetRegionIndex Index of the region the subregion belongs to.
+   * @param elementSubRegion Reference to the subregion on which the kernel operates.
+   * @param finiteElementSpace Placeholder for the finite element space object.
+   * @param inputConstitutiveType The constitutive object.
+   * @param uDofNumber The global dof numbers of the nodal displacements.
+   * @param bDofNumber The global dof numbers of the face bubble displacements.
+   * @param rankOffset dof index offset of current rank
+   * @param inputMatrix Reference to the Jacobian matrix.
+   * @param inputRhs Reference to the RHS vector.
+   * @param inputDt The timestep for the physics update.
+   * @param faceElementList The list of fracture elements of the same type processed by this kernel.
    */
   DispJumpUpdate( NodeManager const & nodeManager,
                   EdgeManager const & edgeManager,
@@ -116,6 +139,7 @@ public:
 
 public:
 
+    /// Constructor.
     GEOS_HOST_DEVICE
     StackVariables():
       Base::StackVariables(),
@@ -145,6 +169,9 @@ public:
 
   //***************************************************************************
 
+  /**
+   * @copydoc geos::solidMechanicsConformingContactKernels::ConformingContactKernelsBase::kernelLaunch
+   */
   //START_kernelLauncher
   template< typename POLICY,
             typename KERNEL_TYPE >
@@ -206,6 +233,16 @@ public:
 
   }
 
+  /**
+   * @brief Compute the displacement jump of the element, its increment and the slip.
+   * @details The jump is the average over the element of the displacement of the second face minus the
+   *   displacement of the first face, nodal and bubble parts, rotated to the local frame:
+   *   g = R^T ( Atu u + Atb b ) / area, with R the rotation matrix (normal component first). The slip is the norm
+   *   of the two tangential components.
+   * @param k The element index.
+   * @param stack The StackVariables object that hold the stack variables relevant to the kernel.
+   * @return 0
+   */
   GEOS_HOST_DEVICE
   inline
   real64 complete( localIndex const k,
@@ -261,12 +298,15 @@ protected:
   /// The rank-global delta displacement jump array.
   arrayView2d< real64 > const m_deltaDispJump;
 
+  /// The area of each fracture element.
   arrayView1d< real64 const > const m_elementArea;
 
+  /// The slip (norm of the tangential jump) of each fracture element.
   arrayView1d< real64 > const m_slip;
 
 };
 
+/// The factory used to construct the kernel.
 using DispJumpUpdateFactory = finiteElement::InterfaceKernelFactory< DispJumpUpdate,
                                                                      arrayView1d< globalIndex const > const,
                                                                      arrayView1d< globalIndex const > const,

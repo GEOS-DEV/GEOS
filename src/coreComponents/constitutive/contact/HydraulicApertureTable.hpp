@@ -33,13 +33,17 @@ namespace constitutive
 
 /**
  * @class HydraulicApertureTableUpdates
- *
- * This class is used for in-kernel contact relation updates
+ * @brief In-kernel update of the tabulated hydraulic aperture, see HydraulicApertureTable.
  */
 class HydraulicApertureTableUpdates
 {
 public:
 
+  /**
+   * @brief Constructor.
+   * @param apertureTable table of the hydraulic aperture versus the normal displacement jump
+   * @param clampNegativeNormalJump flag to evaluate the table at max( normal jump, 0 )
+   */
   HydraulicApertureTableUpdates( TableFunction const & apertureTable,
                                  integer const clampNegativeNormalJump )
     : m_apertureTable( apertureTable.createKernelWrapper() ),
@@ -52,7 +56,7 @@ public:
   /// Default move constructor
   HydraulicApertureTableUpdates( HydraulicApertureTableUpdates && ) = default;
 
-  /// Deleted default constructor
+  /// Default constructor
   HydraulicApertureTableUpdates() = default;
 
   /// Deleted copy assignment operator
@@ -62,10 +66,13 @@ public:
   HydraulicApertureTableUpdates & operator=( HydraulicApertureTableUpdates && ) =  delete;
 
   /**
-   * @brief Evaluate the effective aperture, and its derivative wrt aperture
-   * @param[in] aperture the model aperture/gap
-   * @param[out] dHydraulicAperture_dAperture the derivative of the effective aperture wrt aperture
-   * @return The hydraulic aperture that is always > 0
+   * @brief Evaluate the hydraulic aperture from the table, and its derivative wrt aperture
+   * @param[in] aperture the model aperture/gap, i.e. the normal displacement jump
+   * @param[in] normalTraction the normal traction (unused)
+   * @param[in] fractureState the fracture state (unused)
+   * @param[out] dHydraulicAperture_daperture the derivative of the hydraulic aperture wrt aperture
+   * @param[out] dHydraulicAperture_dNormalStress the derivative of the hydraulic aperture wrt normal traction (not set)
+   * @return The hydraulic aperture
    */
   GEOS_HOST_DEVICE
   real64 computeHydraulicAperture( real64 const aperture,
@@ -87,9 +94,9 @@ protected:
 /**
  * @class HydraulicApertureTable
  *
- * This class serves as the interface for implementing contact enforcement constitutive relations.
- * This does not include the actual enforcement algorithm, but only the constitutive relations that
- * govern the behavior of the contact. So things like penalty, or friction, or kinematic constraint.
+ * Hydraulic aperture model given by a 1D table function of the normal displacement jump. The last coordinate of
+ * the table must be zero and the slope of its last segment must be below 1. The table is extended beyond zero up
+ * to the jump at which the hydraulic aperture equals the jump.
  */
 class HydraulicApertureTable : public HydraulicApertureBase
 {
@@ -103,10 +110,23 @@ public:
   HydraulicApertureTable( string const & name,
                           Group * const parent );
 
+  /**
+   * @brief Name under which the model is registered in the catalog.
+   * @return the catalog name
+   */
   static string catalogName() { return "HydraulicApertureTable"; }
 
+  /**
+   * @brief Get the catalog name of this model.
+   * @return the catalog name
+   */
   virtual string getCatalogName() const override { return catalogName(); }
 
+  /**
+   * @brief Allocate the constitutive data, validate the aperture table and extend it beyond zero jump.
+   * @param parent group holding the constitutive data
+   * @param numPts number of quadrature points
+   */
   virtual void allocateConstitutiveData( dataRepository::Group & parent,
                                          localIndex const numPts ) override final;
 
@@ -120,23 +140,24 @@ public:
   KernelWrapper createKernelWrapper() const;
 
   /**
-   * @struct Structure to hold scoped key names
+   * @brief Structure to hold scoped key names
    */
   struct viewKeyStruct : public HydraulicApertureBase::viewKeyStruct
   {
-    /// string/key for aperture tolerance
+    /// @return string/key for aperture tolerance
     static constexpr char const * apertureToleranceString() { return "apertureTolerance"; }
 
-    /// string/key for aperture table name
+    /// @return string/key for aperture table name
     static constexpr char const * apertureTableNameString() { return "apertureTableName"; }
 
-    /// string/key for the flag clamping the negative normal jumps
+    /// @return string/key for the flag clamping the negative normal jumps
     static constexpr char const * clampNegativeNormalJumpString() { return "clampNegativeNormalJump"; }
   };
 
 
 protected:
 
+  /// Check that the aperture table name is given and that the table exists
   virtual void postInputInitialization() override;
 
   /**

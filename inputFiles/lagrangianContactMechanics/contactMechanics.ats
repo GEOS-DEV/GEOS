@@ -5,6 +5,10 @@ restartcheck_params["atol"] = 2.0E-4
 restartcheck_params["rtol"] = 1.0E-7
 
 
+# Not attached to LagrangeContactBubbleStab_FixedSlip_smoke yet: that deck writes traction.hdf5, but
+# scripts/fixedFaultSlip.py returns the analytical traction on its own 10,000-point grid instead of the
+# fault element centers, and only for the shear component, so it cannot be compared with the
+# (time, element, component) traction array.
 curvecheck_params = {}
 curvecheck_params["filename"] = "traction.hdf5"
 curvecheck_params["tolerance"] = [1e-1]
@@ -13,6 +17,17 @@ curvecheck_params["script_instructions"] = [[
     "traction"
 ]]
 curvecheck_params["curves"] = "traction"
+
+# Fracture state sequence (stick, slip, open) checked against the load tables of the deck
+state_sequence_curvecheck_params = {}
+state_sequence_curvecheck_params["filename"] = "fractureStateSequence.hdf5"
+state_sequence_curvecheck_params["tolerance"] = [1e-10, 1e-6, 1e-8]
+state_sequence_curvecheck_params["script_instructions"] = [
+    ["./scripts/fractureStateSequence.py", "check_fracture_state", "fractureState"],
+    ["./scripts/fractureStateSequence.py", "check_traction", "traction"],
+    ["./scripts/fractureStateSequence.py", "check_displacement_jump", "displacementJump"]
+]
+state_sequence_curvecheck_params["curves"] = [["fractureState"], ["traction"], ["displacementJump"]]
 
 decks = [
     TestDeck(
@@ -155,7 +170,64 @@ decks = [
         partitions=((1, 1, 1), (2, 2, 1)),
         restart_step=1,
         check_step=2,
-        restartcheck_params=RestartcheckParameters(**restartcheck_params))
+        restartcheck_params=RestartcheckParameters(**restartcheck_params)),
+    TestDeck(
+        name="LagrangeContactBubbleStab_singleFracCompression_smoke",
+        description=
+        "Bubble-stabilized Lagrange contact: single fracture under remote compression (structured grid)",
+        partitions=((1, 1, 1), (2, 2, 1)),
+        restart_step=0,
+        check_step=1,
+        restartcheck_params=RestartcheckParameters(**restartcheck_params)),
+    TestDeck(
+        name="ContactMechanics_slippingFault_horizontal_smoke",
+        description=
+        "Lagrange contact: horizontal fault sheared beyond the Coulomb limit (structured grid)",
+        partitions=((1, 1, 1), (2, 2, 1)),
+        restart_step=0,
+        check_step=10,
+        restartcheck_params=RestartcheckParameters(**restartcheck_params)),
+    TestDeck(
+        name="ContactMechanics_slippingFault_vertical_smoke",
+        description=
+        "Lagrange contact: vertical fault sheared beyond the Coulomb limit (structured grid)",
+        partitions=((1, 1, 1), (2, 2, 1)),
+        restart_step=0,
+        check_step=10,
+        restartcheck_params=RestartcheckParameters(**restartcheck_params)),
+    TestDeck(
+        name="ALM_slippingFault_horizontal_smoke",
+        description=
+        "Augmented Lagrangian contact: horizontal fault sheared beyond the Coulomb limit (structured grid)",
+        partitions=((1, 1, 1), (2, 2, 1)),
+        restart_step=0,
+        check_step=10,
+        restartcheck_params=RestartcheckParameters(**restartcheck_params)),
+    TestDeck(
+        name="ALM_slippingFault_vertical_smoke",
+        description=
+        "Augmented Lagrangian contact: vertical fault sheared beyond the Coulomb limit (structured grid)",
+        partitions=((1, 1, 1), (2, 2, 1)),
+        restart_step=0,
+        check_step=10,
+        restartcheck_params=RestartcheckParameters(**restartcheck_params)),
+    TestDeck(
+        name="ContactMechanics_RestartWithCut_smoke",
+        description=
+        "Lagrange contact: restart from an open fault, the first step after the restart is cut",
+        partitions=((1, 1, 1), (2, 2, 1)),
+        restart_step=3,
+        check_step=5,
+        restartcheck_params=RestartcheckParameters(**restartcheck_params)),
+    TestDeck(
+        name="ContactMechanics_FractureStateSequence_smoke",
+        description=
+        "Lagrange contact: one fault goes from stick to slip to open (structured grid)",
+        partitions=((1, 1, 1), (2, 2, 1)),
+        restart_step=0,
+        check_step=4,
+        restartcheck_params=RestartcheckParameters(**restartcheck_params),
+        curvecheck_params=CurveCheckParameters(**state_sequence_curvecheck_params))
 ]
 
 generate_geos_tests(decks)

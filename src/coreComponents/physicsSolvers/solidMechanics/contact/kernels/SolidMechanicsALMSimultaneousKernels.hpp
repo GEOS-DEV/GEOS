@@ -31,7 +31,19 @@ namespace solidMechanicsALMKernels
 {
 
 /**
- * @copydoc geos::finiteElement::ImplicitKernelBase
+ * @brief Augmented Lagrangian contact kernel with a traction linear in the jump (simultaneous = 1).
+ * @details For each fracture element, the traction is tTrial = t + K [ g[0], g[1] - gOld[1], g[2] - gOld[2] ],
+ * with t the multiplier, g the jump, gOld the jump of the previous time step and K the penalty matrix frozen during
+ * the Newton loop: k_N (column 0) on the normal, columns 2, 3, 4 for the tangential entries 11, 22, 12. There is
+ * no return mapping and no state change in this kernel; they happen in the outer loop of the solver.
+ * Residual sign convention: as in the solid mechanics kernels, the assembled residual is r = f_ext - f_int and the
+ * Jacobian is dr/du. The traction of the fracture enters r as -(R^T Atu)^T t on the nodal displacements and
+ * -(R^T Atb)^T t on the bubble displacements, so the nodes of the first face receive + N R t and those of the
+ * second face - N R t. With t_N < 0 in compression, the second face is pushed along +n, away from the first face.
+ * The Jacobian block of the nodal displacements is -Atu^T R ( K / area ) R^T Atu, and similarly for the bubble
+ * blocks (K is stored with a minus sign in the stack).
+ * @tparam CONSTITUTIVE_TYPE the friction law
+ * @tparam FE_TYPE the finite element of the fracture faces
  */
 template< typename CONSTITUTIVE_TYPE,
           typename FE_TYPE >
@@ -75,7 +87,20 @@ public:
 
   /**
    * @brief Constructor
-   * @copydoc geos::finiteElement::InterfaceKernelBase::InterfaceKernelBase
+   * @param nodeManager Reference to the NodeManager object.
+   * @param edgeManager Reference to the EdgeManager object.
+   * @param faceManager Reference to the FaceManager object.
+   * @param targetRegionIndex Index of the region the subregion belongs to.
+   * @param elementSubRegion Reference to the subregion on which the kernel operates.
+   * @param finiteElementSpace Placeholder for the finite element space object.
+   * @param inputConstitutiveType The constitutive object.
+   * @param uDofNumber The global dof numbers of the nodal displacements.
+   * @param bDofNumber The global dof numbers of the face bubble displacements.
+   * @param rankOffset dof index offset of current rank
+   * @param inputMatrix Reference to the Jacobian matrix.
+   * @param inputRhs Reference to the RHS vector.
+   * @param inputDt The timestep for the physics update.
+   * @param faceElementList The list of fracture elements of the same type processed by this kernel.
    */
   ALMSimultaneous( NodeManager const & nodeManager,
                    EdgeManager const & edgeManager,
@@ -129,6 +154,7 @@ public:
 
 public:
 
+    /// Constructor.
     GEOS_HOST_DEVICE
     StackVariables():
       Base::StackVariables(),
@@ -182,6 +208,9 @@ public:
 
   //***************************************************************************
 
+  /**
+   * @copydoc geos::solidMechanicsConformingContactKernels::ConformingContactKernelsBase::kernelLaunch
+   */
   //START_kernelLauncher
   template< typename POLICY,
             typename KERNEL_TYPE >
@@ -258,6 +287,17 @@ public:
     }
   }
 
+  /**
+   * @brief Compute the trial traction of the element and assemble its contribution.
+   * @details The trial traction is t + K [ g[0], g[1] - gOld[1], g[2] - gOld[2] ], with t the traction, g the
+   *   displacement jump in the local frame, gOld the jump of the previous time step (oldDispJump), and K the penalty
+   *   matrix built from the penalty columns 0 (normal), 2, 3 and 4 (tangential 11, 22 and 12). No return mapping
+   *   is applied. The residuals of the nodal and bubble displacements receive minus the trial traction applied
+   *   through (R^T Atu)^T and (R^T Atb)^T, and the Jacobian the blocks Atu^T R K R^T Atu / area (with a minus sign).
+   * @param k The element index.
+   * @param stack The StackVariables object that hold the stack variables relevant to the kernel.
+   * @return 0
+   */
   GEOS_HOST_DEVICE
   inline
   real64 complete( localIndex const k,
@@ -391,11 +431,13 @@ public:
 
 protected:
 
+  /// The traction of each element (Lagrange multiplier estimate) in the local frame.
   arrayView2d< real64 const > const m_traction;
 
   /// The array containing the penalty coefficients for each element.
   arrayView2d< real64 const > const m_penalty;
 
+  /// The area of each fracture element.
   arrayView1d< real64 const > const m_faceArea;
 };
 
@@ -416,10 +458,11 @@ struct ComputeTractionSimultaneousKernel
 {
 
   /**
-   * @brief Launch the kernel function to comute traction
+   * @brief Launch the kernel function to compute traction
    * @tparam POLICY the type of policy used in the kernel launch
    * @param[in] size the size of the subregion
-   * @param[in] penalty the array containing the tangential penalty matrix
+   * @param[in] penalty the array containing the penalty coefficients: column 0 normal, columns 2 to 4 the
+   *            entries (1,1), (2,2) and (1,2) of the tangential penalty matrix
    * @param[in] traction the array containing the current traction
    * @param[in] dispJump the array containing the displacement jump
    * @param[in] deltaDispJump the array containing the delta displacement jump

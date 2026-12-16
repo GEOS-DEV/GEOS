@@ -30,9 +30,18 @@ namespace solidMechanicsConformingContactKernels
 {
 
 /**
- * @brief Implements kernels for Conforming Contact.
- * @copydoc geos::finiteElement::InterfaceKernelBase
- *
+ * @brief Kernel that adds the force of the fracture fluid pressure to the residual of the nodal and bubble
+ *   displacements.
+ * @details The residual (r = f_ext - f_int, as in the solid mechanics kernels) receives p Atu^T n and p Atb^T n,
+ *   with p the pressure of the fracture element and n the normal (column 0 of the rotation matrix), which points
+ *   from the first face towards the second. The first face thus receives - p N n and the second face + p N n: the
+ *   pressure pushes the two faces apart. The contact kernels add -(R^T Atu)^T t, so the normal force per unit area
+ *   on the second face is ( p - t_N ) n: the contact traction t is the effective traction carried by the contact,
+ *   the pressure is added on top with no Biot-like coefficient, and the total normal traction across the fracture
+ *   is t_N - p (tension positive). Only the residual is assembled: the derivative with respect to the pressure is
+ *   assembled by the coupled poromechanics solvers.
+ * @tparam CONSTITUTIVE_TYPE the friction law (unused)
+ * @tparam FE_TYPE the finite element of the fracture faces
  */
 template< typename CONSTITUTIVE_TYPE,
           typename FE_TYPE >
@@ -69,7 +78,20 @@ public:
 
   /**
    * @brief Constructor
-   * @copydoc geos::finiteElement::InterfaceKernelBase::InterfaceKernelBase
+   * @param nodeManager Reference to the NodeManager object.
+   * @param edgeManager Reference to the EdgeManager object.
+   * @param faceManager Reference to the FaceManager object.
+   * @param targetRegionIndex Index of the region the subregion belongs to.
+   * @param elementSubRegion Reference to the subregion on which the kernel operates.
+   * @param finiteElementSpace Placeholder for the finite element space object.
+   * @param inputConstitutiveType The constitutive object.
+   * @param uDofNumber The global dof numbers of the nodal displacements.
+   * @param bDofNumber The global dof numbers of the face bubble displacements.
+   * @param rankOffset dof index offset of current rank
+   * @param inputMatrix Reference to the Jacobian matrix.
+   * @param inputRhs Reference to the RHS vector.
+   * @param inputDt The timestep for the physics update.
+   * @param faceElementList The list of fracture elements of the same type processed by this kernel.
    */
   AssemblePressureContribution( NodeManager const & nodeManager,
                                 EdgeManager const & edgeManager,
@@ -111,6 +133,7 @@ public:
 
 public:
 
+    /// Constructor.
     GEOS_HOST_DEVICE
     StackVariables():
       Base::StackVariables(),
@@ -139,6 +162,9 @@ public:
 
   //***************************************************************************
 
+  /**
+   * @copydoc geos::solidMechanicsConformingContactKernels::ConformingContactKernelsBase::kernelLaunch
+   */
   //START_kernelLauncher
   template< typename POLICY,
             typename KERNEL_TYPE >
@@ -194,6 +220,15 @@ public:
 
   }
 
+  /**
+   * @brief Assemble the force of the fracture pressure on the nodal and bubble displacements of the element.
+   * @details The residuals receive p Atu^T n and p Atb^T n, with p the pressure of the element and n its unit
+   *   normal (first column of the rotation matrix). Atu integrates the shape functions with a minus sign on the
+   *   first face and a plus sign on the second face. Only the residual is assembled.
+   * @param k The element index.
+   * @param stack The StackVariables object that hold the stack variables relevant to the kernel.
+   * @return 0
+   */
   GEOS_HOST_DEVICE
   inline
   real64 complete( localIndex const k,
@@ -234,10 +269,12 @@ public:
 
 protected:
 
+  /// The fluid pressure of each fracture element.
   arrayView1d< real64 const > const m_pressure;
 
 };
 
+/// The factory used to construct the kernel.
 using AssemblePressureContributionFactory =
   finiteElement::InterfaceKernelFactory< AssemblePressureContribution,
                                          arrayView1d< globalIndex const > const,
