@@ -53,7 +53,7 @@ integer countCrossflowPerforations( bool const isProducer )
   }
 
   return coupledReservoirAndWellKernels::CrossflowDetectionKernel::
-           launch< parallelDevicePolicy<> >( numComps, isProducer, perforationData );
+           launch< geos::parallelDevicePolicy<> >( numComps, isProducer, perforationData );
 }
 
 TEST( CrossflowDetection, producerCountsOpenPerforationsFlowingIntoReservoir )
