@@ -2965,7 +2965,7 @@ void SurfaceGenerator::calculateKinkAngles( FaceManager const & faceManager,
 }
 
 
-void SurfaceGenerator::identifyRupturedFaces( DomainPartition const & domain,
+void SurfaceGenerator::identifyRupturedFaces( DomainPartition & domain,
                                               NodeManager & nodeManager,
                                               EdgeManager & edgeManager,
                                               FaceManager & faceManager,
@@ -3025,11 +3025,25 @@ void SurfaceGenerator::identifyRupturedFaces( DomainPartition const & domain,
     ModifiedObjectLists modifiedObjects;
 
     calculateNodeAndFaceSif( domain, nodeManager, edgeManager, faceManager, elementManager );
+
+    // SIFNode is only computed on locally owned tip nodes. MinNodeSIF / MeanNodeSIF also read it on the other node
+    // of a tip edge, which can be a ghost, so the owned values are sent to the ghosts first.
+    if( m_tipFaceSplitCriterion != TipFaceSplitCriterion::MaxNodeSIF )
+    {
+      CommunicationTools::getInstance().synchronizeFields( { surfaceGeneration::SIFNode::key() },
+                                                           nodeManager,
+                                                           domain.getNeighbors(),
+                                                           false );
+    }
+
     arrayView1d< real64 const > const & SIFNode = nodeManager.getField< surfaceGeneration::SIFNode >();
+    arrayView1d< integer const > const & isNodeGhost = nodeManager.ghostRank();
 
     for( auto nodeIndex: m_tipNodes )
     {
-      if( SIFNode[nodeIndex] > minimumToughnessOnNode( nodeIndex, nodeManager, edgeManager, faceManager ))
+      // The rank owning the critical tip node decides which faces around it to split.
+      if( isNodeGhost[nodeIndex] < 0 &&
+          SIFNode[nodeIndex] > minimumToughnessOnNode( nodeIndex, nodeManager, edgeManager, faceManager ))
       {
         markRuptureFaceFromNodeSIF( nodeIndex,
                                     nodeManager,
@@ -4209,11 +4223,11 @@ void SurfaceGenerator::markRuptureFaceFromNodeSIF( localIndex const nodeIndex,
   // MinNodeSIF / MeanNodeSIF: the split is decided per tip edge from the SIFs of the edge's two nodes. A tip face
   // around the critical node is split if, on any of its tip edges, the minimum (MinNodeSIF) or mean (MeanNodeSIF)
   // SIF-to-toughness ratio of the two edge nodes exceeds 1 (toughness taken in the direction from the edge into the
-  // face).
+  // face). Both nodes must be tip nodes; SIFNode is synchronized on ghosts in identifyRupturedFaces, so the result
+  // does not depend on the partitioning.
   if( m_tipFaceSplitCriterion != TipFaceSplitCriterion::MaxNodeSIF )
   {
     arrayView1d< real64 const > const & SIFNode = nodeManager.getField< surfaceGeneration::SIFNode >();
-    arrayView1d< integer const > const & isNodeGhost = nodeManager.ghostRank();
     arrayView2d< localIndex const > const & edgeToNodeMap = edgeManager.nodeList();
 
     for( localIndex const faceIndex : nodeToFaceMap[ nodeIndex ] )
@@ -4237,26 +4251,18 @@ void SurfaceGenerator::markRuptureFaceFromNodeSIF( localIndex const nodeIndex,
         LvArray::tensorOps::normalize< 3 >( direction );
         real64 const faceToughness = std::fabs( LvArray::tensorOps::AiBi< 3 >( direction, KIC[faceIndex] )) + 1e-108;
 
-        real64 minRatio = std::numeric_limits< real64 >::max();
-        real64 sumRatio = 0.0;
-        integer count = 0;
-        for( localIndex a = 0; a < 2; ++a )
-        {
-          localIndex const n = edgeToNodeMap[edgeIndex][a];
-          if( isNodeGhost[n] < 0 && m_tipNodes.contains( n ))
-          {
-            real64 const ratio = SIFNode[n] / faceToughness;
-            minRatio = std::min( minRatio, ratio );
-            sumRatio += ratio;
-            ++count;
-          }
-        }
-        if( count == 0 )
+        localIndex const n0 = edgeToNodeMap[edgeIndex][0];
+        localIndex const n1 = edgeToNodeMap[edgeIndex][1];
+        if( !m_tipNodes.contains( n0 ) || !m_tipNodes.contains( n1 ))
         {
           continue;
         }
+        real64 const ratio0 = SIFNode[n0] / faceToughness;
+        real64 const ratio1 = SIFNode[n1] / faceToughness;
 
-        real64 const edgeRatio = ( m_tipFaceSplitCriterion == TipFaceSplitCriterion::MinNodeSIF ) ? minRatio : sumRatio / count;
+        real64 const edgeRatio = ( m_tipFaceSplitCriterion == TipFaceSplitCriterion::MinNodeSIF )
+                                 ? std::min( ratio0, ratio1 )
+                                 : 0.5 * ( ratio0 + ratio1 );
         if( edgeRatio > 1.0 )
         {
           ruptureState[faceIndex] = 1;

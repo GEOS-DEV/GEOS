@@ -161,7 +161,7 @@ private:
    * @param elementManager
    * @param prefrac
    */
-  void identifyRupturedFaces( DomainPartition const & domain,
+  void identifyRupturedFaces( DomainPartition & domain,
                               NodeManager & nodeManager,
                               EdgeManager & edgeManager,
                               FaceManager & faceManager,
