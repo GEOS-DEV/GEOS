@@ -395,3 +395,11 @@ The name of the surface of interest appears under the keyword ``setNames``. Agai
 with the surfaces fully defined is available within :ref:`TutorialFieldCase` or :ref:`ExampleIsothermalHystInjection`.
 
 .. _VTK: https://vtk.org
+
+Fault meshes
+************
+
+.. toctree::
+   :maxdepth: 1
+
+   FaultMeshes

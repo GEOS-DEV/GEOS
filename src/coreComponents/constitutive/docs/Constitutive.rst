@@ -17,6 +17,7 @@ These models are grouped together based on their input/output interface.
    CapillaryPressureModels
    PorosityModels
    PermeabilityModels
+   ContactModels
    PorousSolids
    TemperatureDependentSolidVolumetricHeatCapacity
    TemperatureDependentThermalConductivity

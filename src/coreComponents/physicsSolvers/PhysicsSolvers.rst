@@ -25,5 +25,9 @@ physics solvers to be included in the simulation.
 
    multiphysics/docs/Poromechanics
 
+   multiphysics/docs/PoromechanicsFractures
+
+   inducedSeismicity/docs/InducedSeismicity
+
    fluidFlow/docs/ProppantTransport
 
