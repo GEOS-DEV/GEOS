@@ -2074,7 +2074,7 @@ Information output from lower logLevels is added with the desired log level
 		<xsd:attribute name="checkEulerCharacteristic" type="integer" default="0" />
 		<!--dataSourceName => Name of the VTK data source-->
 		<xsd:attribute name="dataSourceName" type="string" default="" />
-		<!--faceBlocks => For multi-block files, names of the face mesh block.-->
+		<!--faceBlocks => For multi-block files, names of the 2D face blocks to import, for example faults or fractures. A SurfaceElementRegion uses one of them through its faceBlock attribute.-->
 		<xsd:attribute name="faceBlocks" type="groupNameRef_array" default="{}" />
 		<!--fieldNamesInGEOS => Names of the volumic fields in GEOS to import into-->
 		<xsd:attribute name="fieldNamesInGEOS" type="groupNameRef_array" default="{}" />
@@ -2460,7 +2460,7 @@ Information output from lower logLevels is added with the desired log level
 	<xsd:complexType name="NonlinearSolverParametersType">
 		<!--allowNonConverged => Allow non-converged solution to be accepted. (i.e. exit from the Newton loop without achieving the desired tolerance)-->
 		<xsd:attribute name="allowNonConverged" type="integer" default="0" />
-		<!--configurationTolerance => Configuration tolerance-->
+		<!--configurationTolerance => Configuration tolerance [-]: the configuration loop of SolidMechanicsLagrangeContact is considered converged when the area of the fracture elements whose state changed, relative to the total fracture area, is at most this value. Not used by the other solvers.-->
 		<xsd:attribute name="configurationTolerance" type="real64" default="0" />
 		<!--couplingType => Type of coupling. Valid options:
 * FullyImplicit
@@ -3907,7 +3907,7 @@ When set to `all` output both convergence & iteration information to a csv.-->
 		<xsd:attribute name="cflFactor" type="real64" default="0.5" />
 		<!--discretization => Name of discretization object (defined in the :ref:`NumericalMethodsManager`) to use for this solver. For instance, if this is a Finite Element Solver, the name of a :ref:`FiniteElement` should be specified. If this is a Finite Volume Method, the name of a :ref:`FiniteVolume` discretization should be specified.-->
 		<xsd:attribute name="discretization" type="groupNameRef" use="required" />
-		<!--fractureRegion => (no description available)-->
+		<!--fractureRegion => Name of the SurfaceElementRegion that receives the embedded fracture elements. Its subRegionType must be embeddedElement.-->
 		<xsd:attribute name="fractureRegion" type="groupNameRef" default="FractureRegion" />
 		<!--initialDt => Initial time-step value required by the solver to the event manager.-->
 		<xsd:attribute name="initialDt" type="real64" default="1e+99" />
@@ -3966,7 +3966,7 @@ Information output from lower logLevels is added with the desired log level
 2
  - The summary of declared fields and coupling-->
 		<xsd:attribute name="logLevel" type="integer" default="0" />
-		<!--shearImpedance => Shear impedance.-->
+		<!--shearImpedance => Shear impedance [Pa.s/m], the radiation damping coefficient: the shear traction balances the frictional strength plus shearImpedance times the slip rate.-->
 		<xsd:attribute name="shearImpedance" type="real64" use="required" />
 		<!--stressSolverName => Name of solver for computing stress.-->
 		<xsd:attribute name="stressSolverName" type="string" use="required" />
@@ -4009,7 +4009,7 @@ Information output from lower logLevels is added with the desired log level
 2
  - The summary of declared fields and coupling-->
 		<xsd:attribute name="logLevel" type="integer" default="0" />
-		<!--shearImpedance => Shear impedance.-->
+		<!--shearImpedance => Shear impedance [Pa.s/m], the radiation damping coefficient: the shear traction balances the frictional strength plus shearImpedance times the slip rate.-->
 		<xsd:attribute name="shearImpedance" type="real64" use="required" />
 		<!--targetRegions => Allowable regions that the solver may be applied to. Note that this does not indicate that the solver will be applied to these regions, only that allocation will occur such that the solver may be applied to these regions. The decision about what regions this solver will beapplied to rests in the EventManager.-->
 		<xsd:attribute name="targetRegions" type="groupNameRef_array" use="required" />
@@ -4227,13 +4227,13 @@ Information output from lower logLevels is added with the desired log level
 2
  - The summary of declared fields and coupling-->
 		<xsd:attribute name="logLevel" type="integer" default="0" />
-		<!--shearImpedance => Shear impedance.-->
+		<!--shearImpedance => Shear impedance [Pa.s/m], the radiation damping coefficient: the shear traction balances the frictional strength plus shearImpedance times the slip rate.-->
 		<xsd:attribute name="shearImpedance" type="real64" use="required" />
 		<!--stressSolverName => Name of solver for computing stress.-->
 		<xsd:attribute name="stressSolverName" type="string" use="required" />
 		<!--targetRegions => Allowable regions that the solver may be applied to. Note that this does not indicate that the solver will be applied to these regions, only that allocation will occur such that the solver may be applied to these regions. The decision about what regions this solver will beapplied to rests in the EventManager.-->
 		<xsd:attribute name="targetRegions" type="groupNameRef_array" use="required" />
-		<!--targetSlipIncrement => Target slip incrmeent for timestep size selction-->
+		<!--targetSlipIncrement => Target slip increment [m] for the time step size selection: the next time step is this value divided by the maximum slip rate over the fault.-->
 		<xsd:attribute name="targetSlipIncrement" type="real64" default="1e-07" />
 		<!--usePhysicsScaling => Enable physics-based scaling of the linear system. Default: true.-->
 		<xsd:attribute name="usePhysicsScaling" type="integer" default="1" />
@@ -4272,11 +4272,11 @@ Information output from lower logLevels is added with the desired log level
 2
  - The summary of declared fields and coupling-->
 		<xsd:attribute name="logLevel" type="integer" default="0" />
-		<!--shearImpedance => Shear impedance.-->
+		<!--shearImpedance => Shear impedance [Pa.s/m], the radiation damping coefficient: the shear traction balances the frictional strength plus shearImpedance times the slip rate.-->
 		<xsd:attribute name="shearImpedance" type="real64" use="required" />
 		<!--targetRegions => Allowable regions that the solver may be applied to. Note that this does not indicate that the solver will be applied to these regions, only that allocation will occur such that the solver may be applied to these regions. The decision about what regions this solver will beapplied to rests in the EventManager.-->
 		<xsd:attribute name="targetRegions" type="groupNameRef_array" use="required" />
-		<!--targetSlipIncrement => Target slip incrmeent for timestep size selction-->
+		<!--targetSlipIncrement => Target slip increment [m] for the time step size selection: the next time step is this value divided by the maximum slip rate over the fault.-->
 		<xsd:attribute name="targetSlipIncrement" type="real64" default="1e-07" />
 		<!--usePhysicsScaling => Enable physics-based scaling of the linear system. Default: true.-->
 		<xsd:attribute name="usePhysicsScaling" type="integer" default="1" />
@@ -4853,15 +4853,15 @@ When set to `all` output both convergence & iteration information to a csv.-->
 		</xsd:choice>
 		<!--allowNonConvergedLinearSolverSolution => Cut time step if linear solution fail without going until max nonlinear iterations.-->
 		<xsd:attribute name="allowNonConvergedLinearSolverSolution" type="integer" default="1" />
-		<!--backgroundStressingRate => Background stressing rate (Pa/s).-->
+		<!--backgroundStressingRate => Background shear stressing rate [Pa/s], added to the shear traction projected on the fault.-->
 		<xsd:attribute name="backgroundStressingRate" type="real64" use="required" />
 		<!--cflFactor => Factor to apply to the `CFL condition <http://en.wikipedia.org/wiki/Courant-Friedrichs-Lewy_condition>`_ when calculating the maximum allowable time step. Values should be in the interval (0,1] -->
 		<xsd:attribute name="cflFactor" type="real64" default="0.5" />
-		<!--directEffect => Rate-and-state friction direct effect parameter.-->
+		<!--directEffect => Rate-and-state friction direct effect parameter a [-]. The stress changes enter the seismicity rate divided by a times the effective normal stress.-->
 		<xsd:attribute name="directEffect" type="real64" use="required" />
-		<!--faultNormalDirection => Fault normal direction-->
+		<!--faultNormalDirection => Fault normal direction, normalized internally. It must be orthogonal to faultShearDirection.-->
 		<xsd:attribute name="faultNormalDirection" type="R1Tensor" default="{0,0,0}" />
-		<!--faultShearDirection => Fault shear direction-->
+		<!--faultShearDirection => Fault shear direction, normalized internally. It must be orthogonal to faultNormalDirection.-->
 		<xsd:attribute name="faultShearDirection" type="R1Tensor" default="{0,0,0}" />
 		<!--initialDt => Initial time-step value required by the solver to the event manager.-->
 		<xsd:attribute name="initialDt" type="real64" default="1e+99" />
@@ -4877,7 +4877,7 @@ Information output from lower logLevels is added with the desired log level
 2
  - The summary of declared fields and coupling-->
 		<xsd:attribute name="logLevel" type="integer" default="0" />
-		<!--stressSolverName => Name of solver for computing stress-->
+		<!--stressSolverName => Name of the solver that computes the stress, called at each time step before the seismicity rate update.-->
 		<xsd:attribute name="stressSolverName" type="string" default="" />
 		<!--targetRegions => Allowable regions that the solver may be applied to. Note that this does not indicate that the solver will be applied to these regions, only that allocation will occur such that the solver may be applied to these regions. The decision about what regions this solver will beapplied to rests in the EventManager.-->
 		<xsd:attribute name="targetRegions" type="groupNameRef_array" use="required" />
@@ -5697,7 +5697,7 @@ When set to `all` output both convergence & iteration information to a csv.-->
 		</xsd:choice>
 		<!--allowNonConvergedLinearSolverSolution => Cut time step if linear solution fail without going until max nonlinear iterations.-->
 		<xsd:attribute name="allowNonConvergedLinearSolverSolution" type="integer" default="1" />
-		<!--anisotropic => Flag to use anisotropic scaling in tolerances and penalties computations-->
+		<!--anisotropic => Flag (0 or 1) for the cell size used in the tolerance and penalty estimates. With 1, the stiffness estimate uses the extent of the cell bounding box along each coordinate direction, and the characteristic length is the extent along x. With 0, both use a length computed from the cell volume.-->
 		<xsd:attribute name="anisotropic" type="integer" default="1" />
 		<!--cflFactor => Factor to apply to the `CFL condition <http://en.wikipedia.org/wiki/Courant-Friedrichs-Lewy_condition>`_ when calculating the maximum allowable time step. Values should be in the interval (0,1] -->
 		<xsd:attribute name="cflFactor" type="real64" default="0.5" />
@@ -5707,9 +5707,9 @@ When set to `all` output both convergence & iteration information to a csv.-->
 		<xsd:attribute name="discretization" type="groupNameRef" use="required" />
 		<!--initialDt => Initial time-step value required by the solver to the event manager.-->
 		<xsd:attribute name="initialDt" type="real64" default="1e+99" />
-		<!--iterPenaltyN => Factor for tuning the iterative penalty coefficient for normal traction-->
+		<!--iterPenaltyN => Factor [-] that sets the normal penalty coefficient of each fracture element: the coefficient is this factor times the average constrained modulus of the two adjacent cells divided by their average characteristic length [Pa/m].-->
 		<xsd:attribute name="iterPenaltyN" type="real64" default="10" />
-		<!--iterPenaltyT => Factor for tuning the iterative penalty coefficient for tangential traction-->
+		<!--iterPenaltyT => Factor [-] that sets the tangential penalty coefficient of each fracture element: the coefficient is this factor times the average constrained modulus of the two adjacent cells divided by their average characteristic length [Pa/m].-->
 		<xsd:attribute name="iterPenaltyT" type="real64" default="0.1" />
 		<!--logLevel => Sets the level of information to write in the standard output (the console typically).
 Information output from lower logLevels is added with the desired log level
@@ -5741,7 +5741,7 @@ Information output from lower logLevels is added with the desired log level
  0 - Infinitesimal Strain 
  1 - Finite Strain-->
 		<xsd:attribute name="strainTheory" type="integer" default="0" />
-		<!--symmetric => Flag to neglect the non-symmetric contribution in the tangential matrix-->
+		<!--symmetric => Flag (0 or 1) to drop the non-symmetric terms of the derivative of the traction with respect to the displacement jump, i.e. the dependence of the tangential traction on the normal jump in sliding. With 1, the contact part of the Jacobian is symmetric.-->
 		<xsd:attribute name="symmetric" type="integer" default="1" />
 		<!--targetRegions => Allowable regions that the solver may be applied to. Note that this does not indicate that the solver will be applied to these regions, only that allocation will occur such that the solver may be applied to these regions. The decision about what regions this solver will beapplied to rests in the EventManager.-->
 		<xsd:attribute name="targetRegions" type="groupNameRef_array" use="required" />
@@ -5750,13 +5750,13 @@ Information output from lower logLevels is added with the desired log level
 * ImplicitDynamic
 * ExplicitDynamic-->
 		<xsd:attribute name="timeIntegrationOption" type="geos_SolidMechanicsLagrangianFEM_TimeIntegrationOption" default="QuasiStatic" />
-		<!--tolJumpN => Factor to adjust the tolerance for normal jump-->
+		<!--tolJumpN => Factor [-] that sets the normal displacement jump tolerance of each fracture element: the tolerance is this factor times the face area times the average Young modulus divided by the normal stiffness estimated from the two adjacent cells [m]. A closed element whose normal jump exceeds this tolerance fails the configuration check.-->
 		<xsd:attribute name="tolJumpN" type="real64" default="1e-07" />
-		<!--tolJumpT => Factor to adjust the tolerance for tangential jump-->
+		<!--tolJumpT => Factor [-] that sets the sliding tolerance of each fracture element: the tolerance is this factor times the face area times the average Young modulus divided by the tangential stiffness estimated from the two adjacent cells [m]. A stick element whose slip increment exceeds this tolerance fails the configuration check.-->
 		<xsd:attribute name="tolJumpT" type="real64" default="1e-05" />
-		<!--tolNormalTrac => Factor to adjust the tolerance for normal traction-->
+		<!--tolNormalTrac => Factor [-] that sets the normal traction tolerance of each fracture element: the tolerance is this factor times the average constrained modulus divided by the average characteristic length of the two adjacent cells, times the normal displacement jump tolerance [Pa]. A normal traction above this tolerance, tension being positive, makes the element open.-->
 		<xsd:attribute name="tolNormalTrac" type="real64" default="0.5" />
-		<!--tolTauLimit => Tolerance for the sliding check-->
+		<!--tolTauLimit => Relative tolerance [-] of the sliding check: a fracture element fails the configuration check when its tangential traction exceeds the limit tangential traction of the friction law times (1 + tolTauLimit).-->
 		<xsd:attribute name="tolTauLimit" type="real64" default="0.05" />
 		<!--usePhysicsScaling => Enable physics-based scaling of the linear system. Default: true.-->
 		<xsd:attribute name="usePhysicsScaling" type="integer" default="1" />
@@ -5783,7 +5783,7 @@ When set to `all` output both convergence & iteration information to a csv.-->
 		<xsd:attribute name="allowNonConvergedLinearSolverSolution" type="integer" default="1" />
 		<!--cflFactor => Factor to apply to the `CFL condition <http://en.wikipedia.org/wiki/Courant-Friedrichs-Lewy_condition>`_ when calculating the maximum allowable time step. Values should be in the interval (0,1] -->
 		<xsd:attribute name="cflFactor" type="real64" default="0.5" />
-		<!--contactPenaltyStiffness => Value of the penetration penalty stiffness. Units of Pressure/length-->
+		<!--contactPenaltyStiffness => Normal penalty stiffness of the embedded fracture elements [Pa/m]: in a closed element, the normal traction is this value times the normal displacement jump, negative in compression.-->
 		<xsd:attribute name="contactPenaltyStiffness" type="real64" use="required" />
 		<!--discretization => Name of discretization object (defined in the :ref:`NumericalMethodsManager`) to use for this solver. For instance, if this is a Finite Element Solver, the name of a :ref:`FiniteElement` should be specified. If this is a Finite Volume Method, the name of a :ref:`FiniteVolume` discretization should be specified.-->
 		<xsd:attribute name="discretization" type="groupNameRef" use="required" />
@@ -5826,7 +5826,7 @@ Information output from lower logLevels is added with the desired log level
 		<xsd:attribute name="timeIntegrationOption" type="geos_SolidMechanicsLagrangianFEM_TimeIntegrationOption" default="QuasiStatic" />
 		<!--usePhysicsScaling => Enable physics-based scaling of the linear system. Default: true.-->
 		<xsd:attribute name="usePhysicsScaling" type="integer" default="1" />
-		<!--useStaticCondensation => Defines whether to use static condensation or not.-->
+		<!--useStaticCondensation => Flag (0 or 1) to eliminate the displacement jumps of the embedded fracture elements cell by cell (static condensation), so that the global linear system only contains the nodal displacements. With 0, the jumps are global unknowns.-->
 		<xsd:attribute name="useStaticCondensation" type="integer" default="0" />
 		<!--writeLinearSystem => Write matrix, rhs, solution to screen ( = 1) or file ( = 2).-->
 		<xsd:attribute name="writeLinearSystem" type="integer" default="0" />
@@ -5852,7 +5852,7 @@ When set to `all` output both convergence & iteration information to a csv.-->
 		<xsd:attribute name="discretization" type="groupNameRef" use="required" />
 		<!--initialDt => Initial time-step value required by the solver to the event manager.-->
 		<xsd:attribute name="initialDt" type="real64" default="1e+99" />
-		<!--localYieldAccelerationBuffer => Buffer parameter for local yield acceleration.-->
+		<!--localYieldAccelerationBuffer => Buffer [-] for the local yield acceleration: the acceleration is applied to a stick element only when the gap between the limit and the current tangential traction, relative to the limit, is at most this value divided by (configuration iteration - 1). Used only when useLocalYieldAcceleration is 1.-->
 		<xsd:attribute name="localYieldAccelerationBuffer" type="real64" default="0.1" />
 		<!--logLevel => Sets the level of information to write in the standard output (the console typically).
 Information output from lower logLevels is added with the desired log level
@@ -5876,9 +5876,9 @@ Information output from lower logLevels is added with the desired log level
 		<xsd:attribute name="newmarkBeta" type="real64" default="0.25" />
 		<!--newmarkGamma => Value of :math:`\gamma` in the Newmark Method for Implicit Dynamic time integration option-->
 		<xsd:attribute name="newmarkGamma" type="real64" default="0.5" />
-		<!--stabilizationName => Name of the stabilization to use in the lagrangian contact solver-->
+		<!--stabilizationName => Name of the finite volume discretization, e.g. a TwoPointFluxApproximation, whose connections between neighboring fracture elements are used to stabilize the traction field.-->
 		<xsd:attribute name="stabilizationName" type="groupNameRef" use="required" />
-		<!--stabilizationScalingCoefficient => It be used to increase the scale of the stabilization entries. A value < 1.0 results in larger entries in the stabilization matrix.-->
+		<!--stabilizationScalingCoefficient => Scaling factor [-] of the cell stiffness estimate used to build the stabilization. The stabilization entries are proportional to the inverse of this estimate, so a value < 1.0 results in larger entries in the stabilization matrix.-->
 		<xsd:attribute name="stabilizationScalingCoefficient" type="real64" default="1" />
 		<!--stiffnessDamping => Value of stiffness based damping coefficient. -->
 		<xsd:attribute name="stiffnessDamping" type="real64" default="0" />
@@ -5893,7 +5893,7 @@ Information output from lower logLevels is added with the desired log level
 * ImplicitDynamic
 * ExplicitDynamic-->
 		<xsd:attribute name="timeIntegrationOption" type="geos_SolidMechanicsLagrangianFEM_TimeIntegrationOption" default="QuasiStatic" />
-		<!--useLocalYieldAcceleration => Flag to enable local acceleration for yield (to accelerate configuration loop convergence).-->
+		<!--useLocalYieldAcceleration => Flag (0 or 1) to enable a local acceleration of the shear yield check of stick elements, to accelerate the convergence of the configuration loop.-->
 		<xsd:attribute name="useLocalYieldAcceleration" type="integer" default="0" />
 		<!--usePhysicsScaling => Enable physics-based scaling of the linear system. Default: true.-->
 		<xsd:attribute name="usePhysicsScaling" type="integer" default="1" />
@@ -6127,13 +6127,13 @@ When set to `all` output both convergence & iteration information to a csv.-->
 		<xsd:attribute name="allowNonConvergedLinearSolverSolution" type="integer" default="1" />
 		<!--cflFactor => Factor to apply to the `CFL condition <http://en.wikipedia.org/wiki/Courant-Friedrichs-Lewy_condition>`_ when calculating the maximum allowable time step. Values should be in the interval (0,1] -->
 		<xsd:attribute name="cflFactor" type="real64" default="0.5" />
-		<!--fractureOrigin => Coordinate of fracture origin-->
+		<!--fractureOrigin => Coordinates of the fracture origin [m], used only by the toughness scaling (toughnessScalingFactor).-->
 		<xsd:attribute name="fractureOrigin" type="R1Tensor" default="{0,0,0}" />
-		<!--fractureRegion => (no description available)-->
+		<!--fractureRegion => Name of the SurfaceElementRegion that receives the fracture elements created when faces are split.-->
 		<xsd:attribute name="fractureRegion" type="groupNameRef" default="Fracture" />
 		<!--initialDt => Initial time-step value required by the solver to the event manager.-->
 		<xsd:attribute name="initialDt" type="real64" default="1e+99" />
-		<!--initialRockToughness => Initial rock toughness of the solid material-->
+		<!--initialRockToughness => Initial rock toughness of the solid material, assigned to every face when non-negative. A face can be split by propagation only when the stress intensity factor on it exceeds its toughness, so a very large value keeps pre-existing fractures from propagating.-->
 		<xsd:attribute name="initialRockToughness" type="real64" use="required" />
 		<!--isPoroelastic => Flag that defines whether the material is poroelastic or not.-->
 		<xsd:attribute name="isPoroelastic" type="integer" default="0" />
@@ -6159,7 +6159,7 @@ Information output from lower logLevels is added with the desired log level
 		<xsd:attribute name="nodeBasedSIF" type="integer" default="0" />
 		<!--targetRegions => Allowable regions that the solver may be applied to. Note that this does not indicate that the solver will be applied to these regions, only that allocation will occur such that the solver may be applied to these regions. The decision about what regions this solver will beapplied to rests in the EventManager.-->
 		<xsd:attribute name="targetRegions" type="groupNameRef_array" use="required" />
-		<!--toughnessScalingFactor => Scaling factor for the rock toughness of the solid material-->
+		<!--toughnessScalingFactor => Toughness scaling factor f [m^-0.5]. When positive, the toughness of each face is multiplied by ( 1 + f * sqrt( d ) ), d being the distance from the face center to fractureOrigin.-->
 		<xsd:attribute name="toughnessScalingFactor" type="real64" default="0" />
 		<!--usePhysicsScaling => Enable physics-based scaling of the linear system. Default: true.-->
 		<xsd:attribute name="usePhysicsScaling" type="integer" default="1" />
@@ -7239,9 +7239,9 @@ Information output from lower logLevels is added with the desired log level
 		</xsd:choice>
 	</xsd:complexType>
 	<xsd:complexType name="BartonBandisType">
-		<!--referenceAperture => Reference hydraulic aperture. It is the aperture at zero normal stress.-->
+		<!--referenceAperture => Reference hydraulic aperture [m]. In the BartonBandis model, it is the hydraulic aperture of a closed fracture at zero normal traction, and it is added to the normal jump of an open fracture. Not used by HydraulicApertureTable.-->
 		<xsd:attribute name="referenceAperture" type="real64" default="1e-06" />
-		<!--referenceNormalStress =>  Reference normal stress.-->
+		<!--referenceNormalStress => Reference normal stress [Pa], positive. The hydraulic aperture of a closed fracture is referenceAperture / ( 1 - 9 * normalTraction / referenceNormalStress ), the normal traction being negative in compression.-->
 		<xsd:attribute name="referenceNormalStress" type="real64" use="required" />
 		<!--name => A name is required for any non-unique nodes-->
 		<xsd:attribute name="name" type="groupName" use="required" />
@@ -7999,13 +7999,13 @@ if the table is requested to be output in the log, and it is too large, a CSV fi
 		<xsd:attribute name="name" type="groupName" use="required" />
 	</xsd:complexType>
 	<xsd:complexType name="CoulombType">
-		<!--defaultCohesion => Default cohesion value-->
+		<!--defaultCohesion => Default value of the cohesion [Pa], the limit tangential traction under zero normal traction. The limit tangential traction is cohesion - frictionCoefficient * normalTraction, the normal traction being negative in compression. Must be non-negative.-->
 		<xsd:attribute name="defaultCohesion" type="real64" use="required" />
-		<!--defaultFrictionCoefficient => Default friction coefficient value-->
+		<!--defaultFrictionCoefficient => Default value of the friction coefficient [-], the tangent of the friction angle. Must be non-negative.-->
 		<xsd:attribute name="defaultFrictionCoefficient" type="real64" use="required" />
-		<!--displacementJumpThreshold => A threshold valued to determine whether a fracture is open or not.-->
+		<!--displacementJumpThreshold => Threshold on the normal displacement jump [m] used to decide whether a fracture element is open, in the fracture state update of SolidMechanicsEmbeddedFractures. The Coulomb and rate-and-state laws declare an element open when its normal jump exceeds -displacementJumpThreshold, the frictionless law when it exceeds +displacementJumpThreshold.-->
 		<xsd:attribute name="displacementJumpThreshold" type="real64" default="2.22045e-16" />
-		<!--shearStiffness => Value of the shear elastic stiffness. Units of Pressure/length-->
+		<!--shearStiffness => Shear elastic stiffness [Pa/m]. In a stick element, the tangential traction is this value times the elastic slip. Used only by SolidMechanicsEmbeddedFractures, which requires it: it has no default value.-->
 		<xsd:attribute name="shearStiffness" type="real64" default="0" />
 		<!--name => A name is required for any non-unique nodes-->
 		<xsd:attribute name="name" type="groupName" use="required" />
@@ -8317,9 +8317,9 @@ For instance, if "oil" is before "gas" in "phaseNames", the table order should b
 		<xsd:attribute name="name" type="groupName" use="required" />
 	</xsd:complexType>
 	<xsd:complexType name="ExponentialDecayPermeabilityType">
-		<!--empiricalConstant => an empirical constant.-->
+		<!--empiricalConstant => Empirical constant C [1/Pa]. The permeability is initialPermeability * exp( -C * sigma_n ), where sigma_n = -t_n and t_n is the normal traction on the fracture, negative in compression.-->
 		<xsd:attribute name="empiricalConstant" type="real64" use="required" />
-		<!--initialPermeability =>  initial permeability of the fracture.-->
+		<!--initialPermeability => Fracture permeability at zero normal traction [m^2], three components.-->
 		<xsd:attribute name="initialPermeability" type="R1Tensor" use="required" />
 		<!--name => A name is required for any non-unique nodes-->
 		<xsd:attribute name="name" type="groupName" use="required" />
@@ -8351,19 +8351,19 @@ For instance, if "oil" is before "gas" in "phaseNames", the table order should b
 		<xsd:attribute name="name" type="groupName" use="required" />
 	</xsd:complexType>
 	<xsd:complexType name="FrictionlessContactType">
-		<!--displacementJumpThreshold => A threshold valued to determine whether a fracture is open or not.-->
+		<!--displacementJumpThreshold => Threshold on the normal displacement jump [m] used to decide whether a fracture element is open, in the fracture state update of SolidMechanicsEmbeddedFractures. The Coulomb and rate-and-state laws declare an element open when its normal jump exceeds -displacementJumpThreshold, the frictionless law when it exceeds +displacementJumpThreshold.-->
 		<xsd:attribute name="displacementJumpThreshold" type="real64" default="2.22045e-16" />
 		<!--name => A name is required for any non-unique nodes-->
 		<xsd:attribute name="name" type="groupName" use="required" />
 	</xsd:complexType>
 	<xsd:complexType name="HydraulicApertureTableType">
-		<!--apertureTableName => Name of the aperture table-->
+		<!--apertureTableName => Name of the 1D table function giving the hydraulic aperture [m] as a function of the normal displacement jump [m]. The last coordinate must be 0, the table needs at least two points, and the slope of its last segment must be below 1.-->
 		<xsd:attribute name="apertureTableName" type="groupNameRef" use="required" />
 		<!--apertureTolerance => Value to be used to avoid floating point errors in expressions involving aperture. For example in the case of dividing by the actual aperture (not the effective aperture that results from the aperture function) this value may be used to avoid the 1/0 error. Note that this value may have some physical significance in its usage, as it may be used to smooth out highly nonlinear behavior associated with 1/0 in addition to avoiding the 1/0 error.-->
 		<xsd:attribute name="apertureTolerance" type="real64" default="1e-09" />
 		<!--clampNegativeNormalJump => Flag (0 or 1) to evaluate the aperture table at max( normal jump, 0 ). When set, the hydraulic aperture of a fracture with a non-positive normal jump is frozen at its value at zero jump (with a zero derivative), i.e. the closure branch of the table is ignored. Intended for contact enforcements that regularize the normal constraint (e.g. augmented Lagrangian), whose non-positive normal jump of a closed fracture is a numerical overlap.-->
 		<xsd:attribute name="clampNegativeNormalJump" type="integer" default="0" />
-		<!--referenceAperture => Reference hydraulic aperture. It is the aperture at zero normal stress.-->
+		<!--referenceAperture => Reference hydraulic aperture [m]. In the BartonBandis model, it is the hydraulic aperture of a closed fracture at zero normal traction, and it is added to the normal jump of an open fracture. Not used by HydraulicApertureTable.-->
 		<xsd:attribute name="referenceAperture" type="real64" default="1e-06" />
 		<!--name => A name is required for any non-unique nodes-->
 		<xsd:attribute name="name" type="groupName" use="required" />
@@ -8483,7 +8483,7 @@ If you want to do a three-phase simulation, please use instead wettingIntermedia
 		<xsd:attribute name="name" type="groupName" use="required" />
 	</xsd:complexType>
 	<xsd:complexType name="ParallelPlatesPermeabilityType">
-		<!--transversalPermeability => Default value of the permeability normal to the surface. If not specified the permeability is updated using the cubic law. -->
+		<!--transversalPermeability => Permeability normal to the fracture plane [m^2], used in the fracture-matrix connections and kept constant. If not specified, this component is updated like the in-plane ones, as hydraulic aperture^2 / 12.-->
 		<xsd:attribute name="transversalPermeability" type="real64" default="-1" />
 		<!--name => A name is required for any non-unique nodes-->
 		<xsd:attribute name="name" type="groupName" use="required" />
@@ -8902,33 +8902,33 @@ If you want to do a three-phase simulation, please use instead wettingIntermedia
 		<xsd:attribute name="name" type="groupName" use="required" />
 	</xsd:complexType>
 	<xsd:complexType name="RateAndStateFrictionAgingLawType">
-		<!--defaultA => Default value of the Rate- and State-dependent friction coefficient a.-->
+		<!--defaultA => Default value of the rate-and-state direct effect parameter a [-]. The friction coefficient is a * asinh( V / ( 2 * referenceVelocity ) * exp( theta / a ) ), with V the slip rate and theta the state variable.-->
 		<xsd:attribute name="defaultA" type="real64" use="required" />
-		<!--defaultB => Default value of the Rate- and State-dependent friction coefficient b.-->
+		<!--defaultB => Default value of the rate-and-state evolution effect parameter b [-], used in the state evolution law (aging law or slip law, selected by the model name).-->
 		<xsd:attribute name="defaultB" type="real64" use="required" />
-		<!--defaultDc => Default value of the Rate- and State-dependent friction characteristic length.-->
+		<!--defaultDc => Default value of the rate-and-state characteristic slip distance Dc [m], used in the state evolution law.-->
 		<xsd:attribute name="defaultDc" type="real64" use="required" />
-		<!--defaultReferenceFrictionCoefficient => Default value of the Rate- and State-dependent friction reference friction coefficient.-->
+		<!--defaultReferenceFrictionCoefficient => Default value of the rate-and-state reference friction coefficient [-], used in the state evolution law. Also the initial value of the friction coefficient.-->
 		<xsd:attribute name="defaultReferenceFrictionCoefficient" type="real64" use="required" />
-		<!--defaultReferenceVelocity => Default value of the Rate- and State-dependent friction reference slip rate.-->
+		<!--defaultReferenceVelocity => Default value of the rate-and-state reference slip rate [m/s].-->
 		<xsd:attribute name="defaultReferenceVelocity" type="real64" use="required" />
-		<!--displacementJumpThreshold => A threshold valued to determine whether a fracture is open or not.-->
+		<!--displacementJumpThreshold => Threshold on the normal displacement jump [m] used to decide whether a fracture element is open, in the fracture state update of SolidMechanicsEmbeddedFractures. The Coulomb and rate-and-state laws declare an element open when its normal jump exceeds -displacementJumpThreshold, the frictionless law when it exceeds +displacementJumpThreshold.-->
 		<xsd:attribute name="displacementJumpThreshold" type="real64" default="2.22045e-16" />
 		<!--name => A name is required for any non-unique nodes-->
 		<xsd:attribute name="name" type="groupName" use="required" />
 	</xsd:complexType>
 	<xsd:complexType name="RateAndStateFrictionSlipLawType">
-		<!--defaultA => Default value of the Rate- and State-dependent friction coefficient a.-->
+		<!--defaultA => Default value of the rate-and-state direct effect parameter a [-]. The friction coefficient is a * asinh( V / ( 2 * referenceVelocity ) * exp( theta / a ) ), with V the slip rate and theta the state variable.-->
 		<xsd:attribute name="defaultA" type="real64" use="required" />
-		<!--defaultB => Default value of the Rate- and State-dependent friction coefficient b.-->
+		<!--defaultB => Default value of the rate-and-state evolution effect parameter b [-], used in the state evolution law (aging law or slip law, selected by the model name).-->
 		<xsd:attribute name="defaultB" type="real64" use="required" />
-		<!--defaultDc => Default value of the Rate- and State-dependent friction characteristic length.-->
+		<!--defaultDc => Default value of the rate-and-state characteristic slip distance Dc [m], used in the state evolution law.-->
 		<xsd:attribute name="defaultDc" type="real64" use="required" />
-		<!--defaultReferenceFrictionCoefficient => Default value of the Rate- and State-dependent friction reference friction coefficient.-->
+		<!--defaultReferenceFrictionCoefficient => Default value of the rate-and-state reference friction coefficient [-], used in the state evolution law. Also the initial value of the friction coefficient.-->
 		<xsd:attribute name="defaultReferenceFrictionCoefficient" type="real64" use="required" />
-		<!--defaultReferenceVelocity => Default value of the Rate- and State-dependent friction reference slip rate.-->
+		<!--defaultReferenceVelocity => Default value of the rate-and-state reference slip rate [m/s].-->
 		<xsd:attribute name="defaultReferenceVelocity" type="real64" use="required" />
-		<!--displacementJumpThreshold => A threshold valued to determine whether a fracture is open or not.-->
+		<!--displacementJumpThreshold => Threshold on the normal displacement jump [m] used to decide whether a fracture element is open, in the fracture state update of SolidMechanicsEmbeddedFractures. The Coulomb and rate-and-state laws declare an element open when its normal jump exceeds -displacementJumpThreshold, the frictionless law when it exceeds +displacementJumpThreshold.-->
 		<xsd:attribute name="displacementJumpThreshold" type="real64" default="2.22045e-16" />
 		<!--name => A name is required for any non-unique nodes-->
 		<xsd:attribute name="name" type="groupName" use="required" />
@@ -9076,11 +9076,11 @@ If you want to do a three-phase simulation, please use instead wettingIntermedia
 		<xsd:attribute name="name" type="groupName" use="required" />
 	</xsd:complexType>
 	<xsd:complexType name="SlipDependentPermeabilityType">
-		<!--initialPermeability =>  initial permeability of the fracture.-->
+		<!--initialPermeability => Fracture permeability at zero slip [m^2], three components.-->
 		<xsd:attribute name="initialPermeability" type="R1Tensor" use="required" />
-		<!--maxPermMultiplier => Maximum permeability multiplier.-->
+		<!--maxPermMultiplier => Maximum permeability multiplier [-], reached for large slip.-->
 		<xsd:attribute name="maxPermMultiplier" type="real64" use="required" />
-		<!--shearDispThreshold => Threshold of shear displacement.-->
+		<!--shearDispThreshold => Shear displacement threshold s_t [m]. The permeability is initialPermeability * ( 1 + ( maxPermMultiplier - 1 ) * tanh( 3 * s / s_t ) ), with s the norm of the tangential displacement jump, so the multiplier reaches 99.5% of its maximum increase at s = s_t.-->
 		<xsd:attribute name="shearDispThreshold" type="real64" use="required" />
 		<!--name => A name is required for any non-unique nodes-->
 		<xsd:attribute name="name" type="groupName" use="required" />
@@ -9372,11 +9372,11 @@ The expected format is "{ waterMax, oilMax }", in that order-->
 		<xsd:attribute name="name" type="groupName" use="required" />
 	</xsd:complexType>
 	<xsd:complexType name="WillisRichardsPermeabilityType">
-		<!--dilationCoefficient => Dilation coefficient (tan of dilation angle).-->
+		<!--dilationCoefficient => Dilation coefficient [-], the tangent of the dilation angle: aperture increase per unit slip.-->
 		<xsd:attribute name="dilationCoefficient" type="real64" use="required" />
-		<!--maxFracAperture => Maximum fracture aperture at zero contact stress.-->
+		<!--maxFracAperture => Hydraulic aperture at zero normal stress and zero slip [m]. The aperture is ( maxFracAperture + dilationCoefficient * s ) / ( 1 + 9 * sigma_n / refClosureStress ), with s the norm of the tangential displacement jump and sigma_n = -t_n, t_n being the normal traction, negative in compression. The permeability is aperture^2 / 12.-->
 		<xsd:attribute name="maxFracAperture" type="real64" use="required" />
-		<!--refClosureStress => Effective normal stress causes 90% reduction in aperture.-->
+		<!--refClosureStress => Reference closure stress [Pa]: the normal stress at which the aperture is reduced by 90%.-->
 		<xsd:attribute name="refClosureStress" type="real64" use="required" />
 		<!--name => A name is required for any non-unique nodes-->
 		<xsd:attribute name="name" type="groupName" use="required" />
@@ -9402,7 +9402,7 @@ The element types are: tetrahedra, pyramids, wedges, hexahedra, pentagonalPrisms
 	</xsd:complexType>
 	<xsd:complexType name="SurfaceElementRegionType">
 		<xsd:choice minOccurs="0" maxOccurs="unbounded" />
-		<!--defaultAperture => The default aperture of newly formed surface elements.-->
+		<!--defaultAperture => Default value of the aperture of the elements of this region [m], must be larger than 0. It also applies to the elements created later by a surface generator.-->
 		<xsd:attribute name="defaultAperture" type="real64" use="required" />
 		<!--faceBlock => The name of the face block in the mesh, or the embedded surface.-->
 		<xsd:attribute name="faceBlock" type="groupNameRef" default="FractureSubRegion" />
