@@ -75,6 +75,21 @@ public:
 
   /**
    * @brief Constructor
+   * @param nodeManager Reference to the NodeManager object.
+   * @param edgeManager Reference to the EdgeManager object.
+   * @param faceManager Reference to the FaceManager object.
+   * @param targetRegionIndex Index of the region the subregion belongs to.
+   * @param elementSubRegion Reference to the subregion on which the kernel operates.
+   * @param finiteElementSpace Placeholder for the finite element space object.
+   * @param inputConstitutiveType The constitutive object.
+   * @param uDofNumber The global dof numbers of the nodal displacements.
+   * @param bDofNumber The global dof numbers of the face bubble displacements.
+   * @param rankOffset dof index offset of current rank
+   * @param inputMatrix Reference to the Jacobian matrix.
+   * @param inputRhs Reference to the RHS vector.
+   * @param inputDt The timestep for the physics update.
+   * @param faceElementList The list of fracture elements of the same type processed by this kernel.
+   * @param pressureDofNumber The global dof numbers of the fracture pressure.
    */
   AssembleForceResidualDerivativeWrtPressure( NodeManager const & nodeManager,
                                               EdgeManager const & edgeManager,
@@ -116,6 +131,7 @@ public:
   {
 public:
 
+    /// Constructor
     GEOS_HOST_DEVICE
     StackVariables():
       Base::StackVariables(),
@@ -154,6 +170,9 @@ public:
     real64 dRbdP[numBdofs];
   };
 
+  /**
+   * @copydoc ::geos::finiteElement::KernelBase::kernelLaunch
+   */
   template< typename POLICY,
             typename KERNEL_TYPE >
   static
@@ -166,6 +185,8 @@ public:
 
   /**
    * @brief Setup for each element
+   * @param k the element index
+   * @param stack the stack variables
    */
   GEOS_HOST_DEVICE
   inline
@@ -208,6 +229,9 @@ public:
 
   /**
    * @brief Complete - compute residuals and Jacobians
+   * @return zero (the residual norm is not tracked by this kernel)
+   * @param k the element index
+   * @param stack the stack variables
    */
   GEOS_HOST_DEVICE
   inline
@@ -343,6 +367,22 @@ public:
 
   /**
    * @brief Constructor
+   * @param nodeManager Reference to the NodeManager object.
+   * @param edgeManager Reference to the EdgeManager object.
+   * @param faceManager Reference to the FaceManager object.
+   * @param targetRegionIndex Index of the region the subregion belongs to.
+   * @param elementSubRegion Reference to the subregion on which the kernel operates.
+   * @param finiteElementSpace Placeholder for the finite element space object.
+   * @param inputConstitutiveType The constitutive object.
+   * @param uDofNumber The global dof numbers of the nodal displacements.
+   * @param bDofNumber The global dof numbers of the face bubble displacements.
+   * @param rankOffset dof index offset of current rank
+   * @param inputMatrix Reference to the Jacobian matrix.
+   * @param inputRhs Reference to the RHS vector.
+   * @param inputDt The timestep for the physics update.
+   * @param faceElementList The list of fracture elements of the same type processed by this kernel.
+   * @param dNormalJump_dU Output: derivative of the normal jump w.r.t. the nodal displacements of each fracture element.
+   * @param dNormalJump_dB Output: derivative of the normal jump w.r.t. the face bubble displacements of each fracture element.
    */
   ComputeNormalJumpDerivatives( NodeManager const & nodeManager,
                                 EdgeManager const & edgeManager,
@@ -386,6 +426,7 @@ public:
   {
 public:
 
+    /// Constructor
     GEOS_HOST_DEVICE
     StackVariables():
       Base::StackVariables(),
@@ -404,6 +445,9 @@ public:
     real64 localDNormalJump_dB[numBdofs];
   };
 
+  /**
+   * @copydoc ::geos::finiteElement::KernelBase::kernelLaunch
+   */
   template< typename POLICY,
             typename KERNEL_TYPE >
   static
@@ -416,6 +460,8 @@ public:
 
   /**
    * @brief Setup for each element
+   * @param k the element index
+   * @param stack the stack variables
    */
   GEOS_HOST_DEVICE
   inline
@@ -443,6 +489,9 @@ public:
 
   /**
    * @brief Complete - compute and store d(normalJump)/dU and d(normalJump)/dB
+   * @return zero, nothing is assembled
+   * @param k the element index
+   * @param stack the stack variables
    */
   GEOS_HOST_DEVICE
   inline
@@ -565,6 +614,23 @@ public:
 
   /**
    * @brief Constructor
+   * @param nodeManager Reference to the NodeManager object.
+   * @param edgeManager Reference to the EdgeManager object.
+   * @param faceManager Reference to the FaceManager object.
+   * @param targetRegionIndex Index of the region the subregion belongs to.
+   * @param elementSubRegion Reference to the subregion on which the kernel operates.
+   * @param finiteElementSpace Placeholder for the finite element space object.
+   * @param inputConstitutiveType The constitutive object.
+   * @param uDofNumber The global dof numbers of the nodal displacements.
+   * @param bDofNumber The global dof numbers of the face bubble displacements.
+   * @param rankOffset dof index offset of current rank
+   * @param inputMatrix Reference to the Jacobian matrix.
+   * @param inputRhs Reference to the RHS vector.
+   * @param inputDt The timestep for the physics update.
+   * @param pressureDofKey the key of the pressure dof numbers
+   * @param fluidModelKey the key of the fluid model names
+   * @param isThermal flag for thermal coupling
+   * @param performStressInitialization flag set during the stress initialization (no update of the porosity state)
    */
   MatrixPressureBubbleKernels( NodeManager const & nodeManager,
                                EdgeManager const & edgeManager,
@@ -728,6 +794,8 @@ public:
 
   /**
    * @brief Setup for each element
+   * @param kk the index of the element in the list processed by this kernel
+   * @param stack the stack variables
    */
   GEOS_HOST_DEVICE
   inline
@@ -762,6 +830,9 @@ public:
 
   /**
    * @brief Quadrature point kernel - compute contributions at each quadrature point
+   * @param kk the index of the element in the list processed by this kernel
+   * @param q the quadrature point index
+   * @param stack the stack variables
    */
   GEOS_HOST_DEVICE
   inline
@@ -841,6 +912,9 @@ public:
 
   /**
    * @brief Complete - assemble residual and Jacobian into global system
+   * @return zero (the residual norm is not tracked by this kernel)
+   * @param kk the index of the element in the list processed by this kernel
+   * @param stack the stack variables
    */
   GEOS_HOST_DEVICE
   inline

@@ -33,12 +33,19 @@ namespace rateAndStateKernels
  * @details For each element, Newton's method solves two equations for the slip rate V and the state variable theta:
  * the scalar force balance |tau| - shearImpedance * V - normalTraction * f( V, theta ) = 0, and the backward Euler
  * discretization of the state evolution law of the friction model.
+ * @tparam FRICTION_LAW_TYPE the rate-and-state friction law type
  */
 template< typename FRICTION_LAW_TYPE >
 class ImplicitFixedStressRateAndStateKernel
 {
 public:
 
+  /**
+   * @brief Constructor
+   * @param subRegion the fault subregion
+   * @param frictionLaw the rate-and-state friction law
+   * @param shearImpedance the shear impedance (radiation damping coefficient)
+   */
   ImplicitFixedStressRateAndStateKernel( SurfaceElementSubRegion & subRegion,
                                          FRICTION_LAW_TYPE const & frictionLaw,
                                          real64 const shearImpedance ):
@@ -61,14 +68,23 @@ public:
   {
 public:
 
+    /// Default constructor
     StackVariables( ) = default;
 
+    /// Jacobian of the two equations with respect to ( stateVariable, slipRate )
     real64 jacobian[2][2]{};
 
+    /// Residuals of the force balance and of the state evolution law
     real64 rhs[2]{};
 
   };
 
+  /**
+   * @brief Evaluate the two residuals and their Jacobian at the current iterate
+   * @param k the fault element index
+   * @param dt the time step
+   * @param stack the stack variables
+   */
   GEOS_HOST_DEVICE
   void setup( localIndex const k,
               real64 const dt,
@@ -95,6 +111,12 @@ public:
     stack.jacobian[1][1] = dStateEvolutionLaw[1]; // derivative of Eq 2 w.r.t. slipRate
   }
 
+  /**
+   * @brief Solve the 2x2 Newton system and update state and slip rate
+   * @details The update is scaled so that the slip rate stays in [0, |tau| / shearImpedance].
+   * @param k the fault element index
+   * @param stack the stack variables
+   */
   GEOS_HOST_DEVICE
   void solve( localIndex const k,
               StackVariables & stack ) const
@@ -127,6 +149,10 @@ public:
     m_slipRate[k]       +=  solution[1];
   }
 
+  /**
+   * @brief Compute the slip velocity vector from the slip rate
+   * @param k the fault element index
+   */
   GEOS_HOST_DEVICE
   void projectSlipRate( localIndex const k ) const
   {
@@ -134,6 +160,10 @@ public:
     projectSlipRateBase( k, frictionCoefficient, m_shearImpedance, m_normalTraction, m_shearTraction, m_slipRate, m_slipVelocity );
   }
 
+  /**
+   * @brief Project the slip rate and save state and slip rate as the start-of-step values
+   * @param k the fault element index
+   */
   GEOS_HOST_DEVICE
   void udpateVariables( localIndex const k ) const
   {
@@ -142,6 +172,12 @@ public:
     m_slipRate_n[k] = m_slipRate[k];
   }
 
+  /**
+   * @brief Check the convergence of the local Newton iterations
+   * @param stack the stack variables
+   * @param tol the tolerance on the l2 norm of the residual
+   * @return a tuple ( converged flag, residual norm )
+   */
   GEOS_HOST_DEVICE
   camp::tuple< int, real64 > checkConvergence( StackVariables const & stack,
                                                real64 const tol ) const
@@ -152,6 +188,10 @@ public:
     return result;
   }
 
+  /**
+   * @brief Reset state and slip rate to their start-of-step values
+   * @param k the fault element index
+   */
   GEOS_HOST_DEVICE
   void resetState( localIndex const k ) const
   {
@@ -159,6 +199,16 @@ public:
     m_slipRate[k] = m_slipRate_n[k];
   }
 
+  /**
+   * @brief Solve the local equations on all elements, halving dt after a failed attempt (5 attempts at most)
+   * @tparam POLICY the policy used in the RAJA kernels
+   * @param subRegion the fault subregion
+   * @param kernel the kernel
+   * @param dt the time step
+   * @param maxNewtonIter the maximum number of Newton iterations
+   * @param newtonTol the Newton tolerance
+   * @return the time step used by the converged attempt
+   */
   template< typename POLICY >
   static real64 solveRateAndStateEquation( SurfaceElementSubRegion & subRegion,
                                            ImplicitFixedStressRateAndStateKernel & kernel,

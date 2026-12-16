@@ -73,7 +73,20 @@ public:
 
   /**
    * @brief Constructor
-   * @copydoc geos::finiteElement::InterfaceKernelBase::InterfaceKernelBase
+   * @param nodeManager Reference to the NodeManager object.
+   * @param edgeManager Reference to the EdgeManager object.
+   * @param faceManager Reference to the FaceManager object.
+   * @param targetRegionIndex Index of the region the subregion belongs to.
+   * @param elementSubRegion Reference to the subregion on which the kernel operates.
+   * @param finiteElementSpace Placeholder for the finite element space object.
+   * @param inputConstitutiveType The constitutive object.
+   * @param uDofNumber The global dof numbers of the nodal displacements.
+   * @param bDofNumber The global dof numbers of the face bubble displacements.
+   * @param rankOffset dof index offset of current rank
+   * @param inputMatrix Reference to the Jacobian matrix.
+   * @param inputRhs Reference to the RHS vector.
+   * @param inputDt The timestep for the physics update.
+   * @param faceElementList The list of fracture elements of the same type processed by this kernel.
    */
   ConformingContactKernelsBase( NodeManager const & nodeManager,
                                 EdgeManager const & edgeManager,
@@ -121,6 +134,7 @@ public:
 
 public:
 
+    /// Constructor.
     GEOS_HOST_DEVICE
     StackVariables():
       localAtu{ {} },
@@ -194,6 +208,15 @@ public:
   }
   //END_kernelLauncher
 
+  /**
+   * @brief Accumulate at a quadrature point the operators that map the nodal displacements (Atu) and the
+   *   bubble displacements (Atb) to the integral of the displacement jump over the element.
+   * @tparam LAMBDA type of the function called at the end with the quadrature weight
+   * @param k The element index.
+   * @param q The quadrature point index.
+   * @param stack The StackVariables object that hold the stack variables relevant to the kernel.
+   * @param lambda The function called with the transformed quadrature weight detJ.
+   */
   template< typename LAMBDA = NoOpFunc >
   GEOS_HOST_DEVICE
   inline

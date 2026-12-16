@@ -30,6 +30,13 @@ namespace geos
 namespace multiphasePoromechanicsConformingFracturesKernels
 {
 
+/**
+ * @class FluxComputeKernel
+ * @brief Compositional multiphase flux kernel on the conforming fracture elements: assembles the fracture fluxes and
+ *        stores their derivatives wrt the normal jump (through the hydraulic aperture) in dR_dAper.
+ * @tparam NUM_EQN number of equations per element
+ * @tparam NUM_DOF number of degrees of freedom per element
+ */
 template< integer NUM_EQN, integer NUM_DOF >
 class FluxComputeKernel
   : public poromechanicsConformingFracturesKernels::
@@ -46,11 +53,17 @@ public:
   template< typename VIEWTYPE >
   using ElementViewConst = ElementRegionManager::ElementViewConst< VIEWTYPE >;
 
+  /// Alias for the abstract flux kernel base class
   using AbstractBase = isothermalCompositionalMultiphaseFVMKernels::FluxComputeKernelBase;
+  /// Type of the accessor to the dof numbers
   using DofNumberAccessor = AbstractBase::DofNumberAccessor;
+  /// Type of the accessors to the compositional flow fields
   using CompFlowAccessors = AbstractBase::CompFlowAccessors;
+  /// Type of the accessors to the multiphase fluid fields
   using MultiFluidAccessors = AbstractBase::MultiFluidAccessors;
+  /// Type of the accessors to the capillary pressure fields
   using CapPressureAccessors = AbstractBase::CapPressureAccessors;
+  /// Type of the accessors to the permeability fields
   using PermeabilityAccessors = AbstractBase::PermeabilityAccessors;
 
   using AbstractBase::m_dt;
@@ -58,9 +71,12 @@ public:
   using AbstractBase::m_gravCoef;
   using AbstractBase::m_pres;
 
+  /// Alias for the base class
   using Base = poromechanicsConformingFracturesKernels::
                  ConformingFracturesFluxKernelBase< isothermalCompositionalMultiphaseFVMKernels::FluxComputeKernel< NUM_EQN, NUM_DOF, SurfaceElementStencilWrapper > >;
+  /// Type of the accessors to the derivative of the fracture permeability wrt the displacement jump
   using FracturePermeabilityAccessors = typename Base::FracturePermeabilityAccessors;
+  /// Type of the accessors to the hydraulic aperture and its derivative wrt the normal jump
   using FractureApertureAccessors = typename Base::FractureApertureAccessors;
   using Base::numDof;
   using Base::numEqn;
@@ -91,6 +107,24 @@ public:
   using Base::m_phaseCapPressure;
   using Base::m_dPhaseCapPressure_dPhaseVolFrac;
 
+  /**
+   * @brief Constructor
+   * @param numPhases the number of fluid phases
+   * @param rankOffset the offset of my MPI rank
+   * @param stencilWrapper reference to the stencil wrapper
+   * @param dofNumberAccessor accessor to the flow dof numbers
+   * @param compFlowAccessors accessor for wrappers registered by the flow solver
+   * @param multiFluidAccessors accessor for wrappers registered by the multiphase fluid model
+   * @param capPressureAccessors accessor for wrappers registered by the capillary pressure model
+   * @param permeabilityAccessors accessor for wrappers registered by the permeability model
+   * @param fracturePermeabilityAccessors accessors to the derivative of the fracture permeability wrt the displacement jump
+   * @param fractureApertureAccessors accessors to the hydraulic aperture and its derivative wrt the normal jump
+   * @param dt time step size
+   * @param localMatrix the local CRS matrix
+   * @param localRhs the local right-hand side vector
+   * @param kernelFlags flags packed together
+   * @param dR_dAper matrix of the derivatives of the fracture flow residuals wrt the normal jump
+   */
   FluxComputeKernel( integer const numPhases,
                      globalIndex const rankOffset,
                      SurfaceElementStencilWrapper const & stencilWrapper,
@@ -153,7 +187,7 @@ public:
    * @tparam FUNC the type of the function that can be used to customize the computation of the flux
    * @param[in] iconn the connection index
    * @param[inout] stack the stack variables
-   * @param[in] NoOpFunc the function used to customize the computation of the flux
+   * @param[in] compFluxKernelOp the function used to customize the computation of the flux
    */
   template< typename FUNC = NoOpFunc >
   GEOS_HOST_DEVICE
@@ -276,6 +310,7 @@ public:
    * @brief Performs the complete phase for the kernel.
    * @param[in] iconn the connection index
    * @param[inout] stack the stack variables
+   * @param kernelOp the function used to customize the assembly (e.g. the thermal terms)
    */
   template< typename FUNC = NoOpFunc >
   GEOS_HOST_DEVICE
@@ -311,6 +346,7 @@ public:
 
 /**
  * @class FluxComputeKernelFactory
+ * @brief Factory creating and launching the compositional multiphase flux kernel on conforming fractures
  */
 class FluxComputeKernelFactory
 {
@@ -319,7 +355,6 @@ public:
   /**
    * @brief Create a new kernel and launch
    * @tparam POLICY the policy used in the RAJA kernel
-   * @tparam STENCILWRAPPER the type of the stencil wrapper
    * @param[in] rankOffset the offset of my MPI rank
    * @param[in] dofKey string to get the element degrees of freedom numbers
    * @param[in] solverName name of the solver (to name accessors)
@@ -328,6 +363,10 @@ public:
    * @param[in] dt time step size
    * @param[inout] localMatrix the local CRS matrix
    * @param[inout] localRhs the local right-hand side vector
+   * @param numComps the number of fluid components
+   * @param numPhases the number of fluid phases
+   * @param kernelFlags flags packed together
+   * @param dR_dAper matrix of the derivatives of the fracture flow residuals wrt the normal jump
    */
   template< typename POLICY >
   static void

@@ -39,6 +39,11 @@ class BartonBandisUpdates
 {
 public:
 
+  /**
+   * @brief Constructor.
+   * @param aperture0 reference hydraulic aperture, at zero normal traction [m]
+   * @param referenceNormalStress reference normal stress [Pa]
+   */
   BartonBandisUpdates( real64 const aperture0,
                        real64 const referenceNormalStress )
     : m_aperture0( aperture0 ),
@@ -106,8 +111,16 @@ public:
   BartonBandis( string const & name,
                 Group * const parent );
 
+  /**
+   * @brief Name under which the model is registered in the catalog.
+   * @return the catalog name
+   */
   static string catalogName() { return "BartonBandis"; }
 
+  /**
+   * @brief Get the catalog name of this model.
+   * @return the catalog name
+   */
   virtual string getCatalogName() const override { return catalogName(); }
 
 
@@ -120,14 +133,16 @@ public:
    */
   KernelWrapper createKernelWrapper() const;
 
+  /// Keys of the data registered by this model
   struct viewKeyStruct : public HydraulicApertureBase::viewKeyStruct
   {
-    /// string/key for reference normal stress
+    /// @return string/key for reference normal stress
     static constexpr char const * referenceNormalStressString() { return "referenceNormalStress"; }
   };
 
 protected:
 
+  /// Check that the reference normal stress is positive
   virtual void postInputInitialization() override;
 
 private:

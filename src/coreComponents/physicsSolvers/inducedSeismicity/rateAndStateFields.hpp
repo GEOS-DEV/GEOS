@@ -32,6 +32,7 @@ namespace fields
 namespace rateAndState
 {
 
+///@cond DO_NOT_DOCUMENT
 DECLARE_FIELD( slipRate,
                "slipRate",
                array1d< real64 >,
@@ -144,6 +145,8 @@ DECLARE_FIELD( error,
                LEVEL_0,
                WRITE_AND_READ,
                "Error for rate-and-state fields" );
+
+///@endcond DO_NOT_DOCUMENT
 
 }
 

@@ -73,7 +73,20 @@ public:
 
   /**
    * @brief Constructor
-   * @copydoc geos::finiteElement::ImplicitKernelBase::ImplicitKernelBase
+   * @param nodeManager Reference to the NodeManager object.
+   * @param edgeManager Reference to the EdgeManager object.
+   * @param faceManager Reference to the FaceManager object.
+   * @param targetRegionIndex Index of the region the subregion belongs to.
+   * @param elementSubRegion Reference to the subregion on which the kernel operates.
+   * @param finiteElementSpace Placeholder for the finite element space object.
+   * @param inputConstitutiveType The constitutive object.
+   * @param uDofNumber The global dof numbers of the nodal displacements.
+   * @param bDofNumber The global dof numbers of the face bubble displacements.
+   * @param rankOffset dof index offset of current rank
+   * @param inputMatrix Reference to the Jacobian matrix.
+   * @param inputRhs Reference to the RHS vector.
+   * @param inputDt The timestep for the physics update.
+   * @param inputGravityVector The gravity vector.
    */
   FaceBubbleKernels( NodeManager const & nodeManager,
                      EdgeManager const & edgeManager,
@@ -224,6 +237,11 @@ public:
   }
   //END_kernelLauncher
 
+  /**
+   * @brief Copy the nodal and bubble displacements and the dof numbers of the bubble element to the stack.
+   * @param kk The index of the element in the list of bubble elements.
+   * @param stack The StackVariables object that hold the stack variables relevant to the kernel.
+   */
   GEOS_HOST_DEVICE
   inline
   void setup( localIndex const kk,
@@ -257,6 +275,15 @@ public:
   }
 
 
+  /**
+   * @brief Accumulate the bubble blocks of the element at a quadrature point.
+   * @details With B and Bb the strain operators of the nodal and bubble shape functions and D the elastic
+   *   stiffness, the blocks -Bb^T D Bb, -Bb^T D B and -B^T D Bb are weighted by detJ and accumulated. The bubble
+   *   residual receives Bb^T ( D B u - sigma ), with sigma the stored stress, which assumes a linear elastic model.
+   * @param kk The index of the element in the list of bubble elements.
+   * @param q The quadrature point index.
+   * @param stack The StackVariables object that hold the stack variables relevant to the kernel.
+   */
   GEOS_HOST_DEVICE
   inline
   void quadraturePointKernel( localIndex const kk,
@@ -325,6 +352,13 @@ public:
 
   }
 
+  /**
+   * @brief Keep the rows and columns of the face carrying the bubble, complete the residuals with the bubble
+   *   terms and assemble them with the bubble blocks.
+   * @param kk The index of the element in the list of bubble elements.
+   * @param stack The StackVariables object that hold the stack variables relevant to the kernel.
+   * @return 0
+   */
   GEOS_HOST_DEVICE
   inline
   real64 complete( localIndex const kk,
@@ -478,7 +512,13 @@ public:
 
   /**
    * @brief Constructor
-   * @copydoc geos::finiteElement::KernelBase::KernelBase
+   * @param nodeManager Reference to the NodeManager object.
+   * @param edgeManager Reference to the EdgeManager object.
+   * @param faceManager Reference to the FaceManager object.
+   * @param targetRegionIndex Index of the region the subregion belongs to.
+   * @param elementSubRegion Reference to the subregion on which the kernel operates.
+   * @param finiteElementSpace Placeholder for the finite element space object.
+   * @param inputConstitutiveType The constitutive object.
    */
   FaceBubbleAverageStressStrain( NodeManager const & nodeManager,
                                  EdgeManager const & edgeManager,
@@ -568,6 +608,11 @@ public:
     return 0.0;
   }
 
+  /**
+   * @brief Copy the node positions and the bubble displacement of the bubble element to the stack.
+   * @param kk The index of the element in the list of bubble elements.
+   * @param stack The StackVariables object that hold the stack variables relevant to the kernel.
+   */
   GEOS_HOST_DEVICE
   inline
   void setup( localIndex const kk,
@@ -591,6 +636,12 @@ public:
     }
   }
 
+  /**
+   * @brief Add the strain and stress of the face bubble to the averages of the element at a quadrature point.
+   * @param kk The index of the element in the list of bubble elements.
+   * @param q The quadrature point index.
+   * @param stack The StackVariables object that hold the stack variables relevant to the kernel.
+   */
   GEOS_HOST_DEVICE
   inline
   void quadraturePointKernel( localIndex const kk,
@@ -621,6 +672,11 @@ public:
     LvArray::tensorOps::scaledAdd< 6 >( stack.avgStress, stressBubble, detJxW );
   }
 
+  /**
+   * @brief Divide the accumulated averages by the element volume and add them to the element fields.
+   * @param kk The index of the element in the list of bubble elements.
+   * @param stack The StackVariables object that hold the stack variables relevant to the kernel.
+   */
   GEOS_HOST_DEVICE
   inline
   void complete( localIndex const kk,

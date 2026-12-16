@@ -70,7 +70,21 @@ public:
 
   /**
    * @brief Constructor
-   * @copydoc geos::finiteElement::InterfaceKernelBase::InterfaceKernelBase
+   * @param nodeManager Reference to the NodeManager object.
+   * @param edgeManager Reference to the EdgeManager object.
+   * @param faceManager Reference to the FaceManager object.
+   * @param targetRegionIndex Index of the region the subregion belongs to.
+   * @param elementSubRegion Reference to the subregion on which the kernel operates.
+   * @param finiteElementSpace Placeholder for the finite element space object.
+   * @param inputConstitutiveType The constitutive object.
+   * @param uDofNumber The global dof numbers of the nodal displacements.
+   * @param bDofNumber The global dof numbers of the face bubble displacements.
+   * @param rankOffset dof index offset of current rank
+   * @param inputMatrix Reference to the Jacobian matrix.
+   * @param inputRhs Reference to the RHS vector.
+   * @param inputDt The timestep for the physics update.
+   * @param faceElementList The list of fracture elements of the same type processed by this kernel.
+   * @param tractionDofKey The key of the traction dof numbers on the fracture subregion
    */
   LagrangeContact( NodeManager const & nodeManager,
                    EdgeManager const & edgeManager,
@@ -115,6 +129,7 @@ public:
   {
 public:
 
+    /// Constructor.
     GEOS_HOST_DEVICE
     StackVariables():
       Base::StackVariables(),
@@ -178,6 +193,9 @@ public:
 
   //***************************************************************************
 
+  /**
+   * @copydoc geos::solidMechanicsConformingContactKernels::ConformingContactKernelsBase::kernelLaunch
+   */
   //START_kernelLauncher
   template< typename POLICY,
             typename KERNEL_TYPE >
@@ -257,6 +275,16 @@ public:
     }
   }
 
+  /**
+   * @brief Accumulate the jump operators and the traction residual at a quadrature point.
+   * @details The traction residual is minus the integral of the jump constraint: g[0] - j[0] for the normal
+   *   component, and (g[i] - gOld[i]) - j[i], i = 1, 2, for the tangential components, with g the displacement
+   *   jump in the local frame, gOld the jump of the previous time step (oldDispJump), and j the target incremental
+   *   jump.
+   * @param k The element index.
+   * @param q The quadrature point index.
+   * @param stack The StackVariables object that hold the stack variables relevant to the kernel.
+   */
   GEOS_HOST_DEVICE
   inline
   void quadraturePointKernel( localIndex const k,
@@ -272,6 +300,14 @@ public:
   }
 
 
+  /**
+   * @brief Assemble the traction contribution of the element.
+   * @details The residuals of the nodal and bubble displacements receive -(R^T Atu)^T t and -(R^T Atb)^T t, with R
+   *   the rotation matrix and t the traction (the Lagrange multiplier) in the local frame.
+   * @param k The element index.
+   * @param stack The StackVariables object that hold the stack variables relevant to the kernel.
+   * @return 0
+   */
   GEOS_HOST_DEVICE
   inline
   real64 complete( localIndex const k,
@@ -314,37 +350,20 @@ public:
 
 protected:
 
+  /// The traction of each element (the Lagrange multiplier) in the local frame.
   arrayView2d< real64 const > const m_traction;
 
+  /// The global dof numbers of the traction.
   arrayView1d< globalIndex const > const m_tDofNumber;
 
+  /// The incremental nodal displacements.
   arrayView2d< real64 const, nodes::INCR_DISPLACEMENT_USD > const m_incrDisp;
 
+  /// The incremental bubble displacements.
   arrayView2d< real64 const > const m_incrBubbleDisp;
 
+  /// The target incremental jump of each element (e.g. the slip imposed by a rate-and-state solver).
   arrayView2d< real64 const > const m_targetIncrementalJump;
-
-  /**
-   * @brief Create the list of finite elements of the same type
-   *   for each FaceElementSubRegion (Triangle or Quadrilateral)
-   *   and of the same fracture state (Stick or Slip).
-   * @param domain The physical domain object
-   */
-  void updateStickSlipList( DomainPartition const & domain );
-
-  /**
-   * @brief Create the list of finite elements of the same type
-   *   for each FaceElementSubRegion (Triangle or Quadrilateral).
-   * @param domain The physical domain object
-   */
-  void createFaceTypeList( DomainPartition const & domain );
-
-  /**
-   * @brief Create the list of elements belonging to CellElementSubRegion
-   *  that are enriched with the bubble basis functions
-   * @param domain The physical domain object
-   */
-  void createBubbleCellList( DomainPartition & domain ) const;
 
   /**
    * @brief Fill global matrix and residual vector

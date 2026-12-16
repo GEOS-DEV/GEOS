@@ -28,15 +28,29 @@
 namespace geos
 {
 
+/**
+ * @class SolidMechanicsAugmentedLagrangianContact
+ * @brief Contact mechanics on conforming fractures with an augmented Lagrangian method.
+ *
+ * The unknowns are the nodal displacements and the bubble displacements of the fracture faces. The traction is
+ * not an unknown of the linear system: it is computed from the Lagrange multiplier estimate and the penalized
+ * displacement jump, and the multipliers and the penalty coefficients are updated in the outer configuration loop.
+ */
 class SolidMechanicsAugmentedLagrangianContact : public ContactSolverBase
 {
 public:
   /// The contact is stabilized with face bubble functions, which carry their own (bubble displacement) DOFs
   static constexpr bool hasFaceBubbles = true;
 
+  /**
+   * @brief Constructor
+   * @param name the name of this instantiation of the solver in the repository
+   * @param parent the parent group of the solver
+   */
   SolidMechanicsAugmentedLagrangianContact( const string & name,
                                             Group * const parent );
 
+  /// Destructor
   ~SolidMechanicsAugmentedLagrangianContact() override;
 
   /**
@@ -53,15 +67,23 @@ public:
    */
   string getCatalogName() const override { return catalogName(); }
 
+  /// Create the finite elements used on the quadrilateral and triangular fracture faces.
   virtual void postInputInitialization() override;
 
+  /**
+   * @brief Register the augmented Lagrangian contact fields on the mesh.
+   * @param meshBodies the group of mesh bodies
+   */
   virtual void registerDataOnMesh( dataRepository::Group & meshBodies ) override final;
 
+  /// Check the quadrature rule on tetrahedral meshes and the solid model used by the face bubble kernels.
   virtual void initializePostInitialConditionsPreSubGroups() override;
 
+  /// @copydoc PhysicsSolverBase::setupDofs
   virtual void setupDofs( DomainPartition const & domain,
                           DofManager & dofManager ) const override;
 
+  /// @copydoc PhysicsSolverBase::setupSystem
   virtual void setupSystem( DomainPartition & domain,
                             DofManager & dofManager,
                             CRSMatrix< real64, globalIndex > & localMatrix,
@@ -69,15 +91,23 @@ public:
                             ParallelVector & solution,
                             bool const setSparsity = true ) override final;
 
+  /// @copydoc PhysicsSolverBase::setSparsityPattern
   virtual void setSparsityPattern( DomainPartition & domain,
                                    DofManager & dofManager,
                                    CRSMatrix< real64, globalIndex > & localMatrix,
                                    SparsityPattern< globalIndex > & pattern ) override final;
 
+  /// @copydoc PhysicsSolverBase::implicitStepSetup
   virtual void implicitStepSetup( real64 const & time_n,
                                   real64 const & dt,
                                   DomainPartition & domain ) override final;
 
+  /**
+   * @brief Complete the time step: accept the solution and save the start-of-step values of the next step.
+   * @param time_n the time at the beginning of the step
+   * @param dt the time step size
+   * @param domain the domain partition
+   */
   virtual void implicitStepComplete( real64 const & time_n,
                                      real64 const & dt,
                                      DomainPartition & domain ) override final;
@@ -90,6 +120,7 @@ public:
    */
   virtual void resetStateToBeginningOfStep( DomainPartition & domain ) override;
 
+  /// @copydoc PhysicsSolverBase::assembleSystem
   virtual void assembleSystem( real64 const time,
                                real64 const dt,
                                DomainPartition & domain,
@@ -97,6 +128,15 @@ public:
                                CRSMatrixView< real64, globalIndex const > const & localMatrix,
                                arrayView1d< real64 > const & localRhs ) override;
 
+  /**
+   * @brief Assemble the contact terms (bubble and nodal contributions of the fracture traction).
+   * @param time the time at the beginning of the step
+   * @param dt the time step size
+   * @param domain the domain partition
+   * @param dofManager the degree-of-freedom manager
+   * @param localMatrix the local system matrix
+   * @param localRhs the local right-hand side vector
+   */
   void assembleContact( real64 const time,
                         real64 const dt,
                         DomainPartition & domain,
@@ -104,26 +144,46 @@ public:
                         CRSMatrixView< real64, globalIndex const > const & localMatrix,
                         arrayView1d< real64 > const & localRhs );
 
+  /**
+   * @brief Assemble the contribution of the fracture fluid pressure to the nodal force residual.
+   * @param domain the domain partition
+   * @param dt the time step size
+   * @param dofManager the degree-of-freedom manager
+   * @param localMatrix the local system matrix
+   * @param localRhs the local right-hand side vector
+   */
   void assembleForceResidualPressureContribution( DomainPartition & domain,
                                                   real64 const & dt,
                                                   DofManager const & dofManager,
                                                   CRSMatrixView< real64, globalIndex const > const & localMatrix,
                                                   arrayView1d< real64 > const & localRhs );
 
+  /**
+   * @brief Compute the norm of the global residual (displacement and contact equations).
+   * @param time_n the time at the beginning of the step
+   * @param dt the time step size
+   * @param domain the domain partition
+   * @param dofManager the degree-of-freedom manager
+   * @param localRhs the local right-hand side vector
+   * @return the norm of the residual
+   */
   virtual real64 calculateResidualNorm( real64 const & time_n,
                                         real64 const & dt,
                                         DomainPartition const & domain,
                                         DofManager const & dofManager,
                                         arrayView1d< real64 const > const & localRhs ) override;
 
+  /// @copydoc PhysicsSolverBase::applySystemSolution
   virtual void applySystemSolution( DofManager const & dofManager,
                                     arrayView1d< real64 const > const & localSolution,
                                     real64 const scalingFactor,
                                     real64 const dt,
                                     DomainPartition & domain ) override;
 
+  /// @copydoc PhysicsSolverBase::updateState
   void updateState( DomainPartition & domain ) override final;
 
+  /// @copydoc PhysicsSolverBase::updateConfiguration
   virtual bool updateConfiguration( DomainPartition & domain,
                                     integer configurationLoopIter ) override final;
 

@@ -39,6 +39,10 @@ class FrictionBaseUpdates
 {
 public:
 
+  /**
+   * @brief Constructor.
+   * @param displacementJumpThreshold threshold on the normal displacement jump above which an element is open [m]
+   */
   FrictionBaseUpdates( real64 const & displacementJumpThreshold )
     : m_displacementJumpThreshold( displacementJumpThreshold )
   {}
@@ -252,11 +256,11 @@ public:
   KernelWrapper createKernelWrapper() const;
 
   /**
-   * @struct Structure to hold scoped key names
+   * @brief Structure to hold scoped key names
    */
   struct viewKeyStruct : public ConstitutiveBase::viewKeyStruct
   {
-    /// string/key for the displacement jump threshold value
+    /// @return string/key for the displacement jump threshold value
     static constexpr char const * displacementJumpThresholdString() { return "displacementJumpThreshold"; }
   };
 

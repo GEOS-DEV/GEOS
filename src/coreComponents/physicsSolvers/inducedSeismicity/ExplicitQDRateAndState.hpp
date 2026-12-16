@@ -22,27 +22,43 @@
 namespace geos
 {
 
+/**
+ * @class ExplicitQDRateAndState
+ * @brief Quasi-dynamic rate-and-state solver with explicit adaptive time stepping.
+ * @details Slip and state are integrated with an embedded Runge-Kutta method
+ * (Bogacki-Shampine 3(2)), and the time step is set by a PID controller on the
+ * embedded error estimate.
+ */
 class ExplicitQDRateAndState : public QDRateAndStateBase
 {
 public:
   /// The default nullary constructor is disabled to avoid compiler auto-generation:
   ExplicitQDRateAndState() = delete;
 
-  /// The constructor needs a user-defined "name" and a parent Group (to place this instance in the tree structure of classes)
+  /**
+   * @brief Constructor
+   * @param name the name of this instantiation of the solver in the repository
+   * @param parent the parent group of the solver
+   */
   ExplicitQDRateAndState( const string & name,
                           Group * const parent );
 
   /// Destructor
   virtual ~ExplicitQDRateAndState() override;
 
+  /// @return the prefix added to the catalog name of solvers derived from this one
   static string derivedSolverPrefix() { return "Explicit";};
 
-  /// This method ties properties with their supporting mesh
+  /**
+   * @brief Register the Runge-Kutta fields on the mesh
+   * @param meshBodies the group containing the mesh bodies
+   */
   virtual void registerDataOnMesh( Group & meshBodies ) override;
 
+  /// Keys of the data registered by this solver
   struct viewKeyStruct : public QDRateAndStateBase::viewKeyStruct
   {
-    /// time step tolerance string (not registered as an input)
+    /// @return time step tolerance string (not registered as an input)
     constexpr static char const * timeStepTol() { return "timeStepTol"; }
   };
 
@@ -88,7 +104,9 @@ public:
 
   /**
    * @brief Updates rate-and-state slip velocity
-   * @param domain
+   * @param time_n the time at the beginning of the step
+   * @param dt the time step
+   * @param domain the domain object
    */
   void updateSlipVelocity( real64 const & time_n,
                            real64 const & dt,
@@ -101,9 +119,11 @@ protected:
   // Should be possible to change RK-method based on the table.
   rateAndStateKernels::BogackiShampine32Table m_butcherTable;
 
-  bool m_successfulStep; // Flag indicating if the adative time step was accepted
+  /// Flag indicating if the adaptive time step was accepted
+  bool m_successfulStep;
 
-  real64 m_stepUpdateFactor; // Factor to update timestep with
+  /// Factor to update timestep with
+  real64 m_stepUpdateFactor;
 
   /**
    * @brief Proportional-integral-derivative controller used for updating time step
@@ -113,6 +133,13 @@ protected:
   {
 public:
 
+    /**
+     * @brief Constructor
+     * @param cparams the three controller exponents (beta0, beta1, beta2)
+     * @param atol absolute error tolerance
+     * @param rtol relative error tolerance
+     * @param safety acceptance safety factor
+     */
     GEOS_HOST_DEVICE
     PIDController( std::array< const real64, 3 > const & cparams,
                    const real64 atol,
@@ -143,15 +170,25 @@ public:
     /// Parameters for the PID error controller
     const std::array< const real64, 3 > controlParameters; // Controller parameters
 
-    real64 const absTol; // absolut tolerence
+    /// Absolute tolerance
+    real64 const absTol;
 
-    real64 const relTol; // relative tolerence
+    /// Relative tolerance
+    real64 const relTol;
 
-    real64 const acceptSafety; // Acceptance safety
+    /// Acceptance safety factor
+    real64 const acceptSafety;
 
-    std::array< real64, 3 > errors; // Errors for current and two previous updates
-                                    // stored as [n+1, n, n-1]
+    /// Errors for the current and two previous updates, stored as [n+1, n, n-1]
+    std::array< real64, 3 > errors;
 
+    /**
+     * @brief Compute the factor by which the time step is multiplied
+     * @param algHighOrder order of the high-order Runge-Kutta solution
+     * @param algLowOrder order of the embedded low-order Runge-Kutta solution
+     * @return the limited update factor 1 + atan( eps0^(beta0/k) eps1^(beta1/k) eps2^(beta2/k) - 1 ),
+     * with eps_i the inverse errors and k = min( algHighOrder, algLowOrder ) + 1
+     */
     real64 computeUpdateFactor( integer const algHighOrder, integer const algLowOrder )
     {
       // PID error controller + limiter
@@ -168,6 +205,7 @@ public:
     }
   };
 
+  /// Time step controller
   PIDController m_controller;
 
 };

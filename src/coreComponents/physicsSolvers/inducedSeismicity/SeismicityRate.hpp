@@ -21,19 +21,31 @@
 namespace geos
 {
 
+/**
+ * @class SeismicityRate
+ * @brief Solver for the seismicity rate of a fault population with a prescribed orientation.
+ * @details The stress from a stress solver (or from boundary conditions on the projected
+ * tractions) is projected on the fault orientation, and the seismicity rate follows from the
+ * closed-form integral solution of Heimisson and Segall (2018) to the Dieterich (1994) ODE.
+ */
 class SeismicityRate : public PhysicsSolverBase
 {
 public:
   /// The default nullary constructor is disabled to avoid compiler auto-generation:
   SeismicityRate() = delete;
 
-  /// The constructor needs a user-defined "name" and a parent Group (to place this instance in the tree structure of classes)
+  /**
+   * @brief Constructor
+   * @param name the name of this instantiation of the solver in the repository
+   * @param parent the parent group of the solver
+   */
   SeismicityRate( const string & name,
                   Group * const parent );
 
   /// Destructor
   virtual ~SeismicityRate() override;
 
+  /// @return the name of this solver in the object catalog
   static string catalogName() { return "SeismicityRate"; }
 
   /**
@@ -41,17 +53,28 @@ public:
    */
   virtual string getCatalogName() const override { return catalogName(); }
 
-  /// This method ties properties with their supporting mesh
+  /**
+   * @brief Register the seismicity rate and projected traction fields on the mesh
+   * @param meshBodies the group containing the mesh bodies
+   */
   virtual void registerDataOnMesh( Group & meshBodies ) override;
 
+  /// Keys of the data registered by this solver
   struct viewKeyStruct : public PhysicsSolverBase::viewKeyStruct
   {
+    /// @return stress solver name string
     static constexpr char const * stressSolverNameString() { return "stressSolverName"; }
+    /// @return initial fault normal traction string
     static constexpr char const * initialFaultNormalTractionString() { return "initialFaultNormalTraction"; }
+    /// @return initial fault shear traction string
     static constexpr char const * initialFaultShearTractionString() { return "initialFaultShearTraction"; }
+    /// @return fault normal direction string
     static constexpr char const * faultNormalDirectionString() { return "faultNormalDirection"; }
+    /// @return fault shear direction string
     static constexpr char const * faultShearDirectionString() { return "faultShearDirection"; }
+    /// @return direct effect string
     static constexpr char const * directEffectString() { return "directEffect"; }
+    /// @return background stressing rate string
     static constexpr char const * backgroundStressingRateString() { return "backgroundStressingRate"; }
   };
 
@@ -106,6 +129,7 @@ public:
    * @brief called in SolverStep before member stress solver is called to
    *  project the initial stress state to pre-defined fault orientations,
    *  only when cycleNumber == 0
+   * @param time_n the current time
    * @param cycleNumber current cycle number
    * @param domain The DomainPartition of the problem
    */
@@ -122,6 +146,7 @@ protected:
    * @param dt the current time step
    * @param cycleNumber the cycle number
    * @param domain the DomainPartion group
+   * @return the time step achieved by the stress solver, or dt when boundary conditions are applied
    */
   real64 updateStresses( real64 const & time_n,
                          real64 const & dt,
@@ -129,7 +154,14 @@ protected:
                          DomainPartition & domain ) const;
 
 
-
+  /**
+   * @brief Build the Voigt tensors that project a stress on the fault normal and shear directions
+   * @details With n the normal and s the shear direction, the normal traction is
+   * sig = n.sigma.n and the shear traction tau = s.sigma.n; the off-diagonal Voigt entries
+   * carry the factor 2 (normal) or the symmetrized sum (shear).
+   * @param faultNormalProjectionTensor the normal projection tensor, filled on output
+   * @param faultShearProjectionTensor the shear projection tensor, filled on output
+   */
   void constructFaultStressProjectionTensors( real64 ( &faultNormalProjectionTensor )[6],
                                               real64 ( &faultShearProjectionTensor )[6] ) const;
 

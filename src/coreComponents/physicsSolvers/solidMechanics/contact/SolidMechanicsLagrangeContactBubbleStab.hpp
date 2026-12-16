@@ -28,13 +28,28 @@ namespace geos
 
 class NumericalMethodsManager;
 
+/**
+ * @class SolidMechanicsLagrangeContactBubbleStab
+ * @brief Contact mechanics on conforming fractures with Lagrange multipliers, stabilized with face bubble
+ *   functions.
+ *
+ * The unknowns are the nodal displacements, the bubble displacements of the fracture faces, and one traction
+ * vector per fracture element. The bubble functions enrich the cells adjacent to the fracture and replace the
+ * TPFA-based stabilization of SolidMechanicsLagrangeContact.
+ */
 class SolidMechanicsLagrangeContactBubbleStab : public ContactSolverBase
 {
 public:
 
+  /**
+   * @brief Constructor
+   * @param name the name of this instantiation of the solver in the repository
+   * @param parent the parent group of the solver
+   */
   SolidMechanicsLagrangeContactBubbleStab( const string & name,
                                            Group * const parent );
 
+  /// Destructor
   ~SolidMechanicsLagrangeContactBubbleStab() override;
 
   /**
@@ -51,21 +66,37 @@ public:
    */
   string getCatalogName() const override { return catalogName(); }
 
+  /// Create the finite elements used on the quadrilateral and triangular fracture faces.
   virtual void postInputInitialization() override;
 
+  /// Check that tetrahedral meshes use the high-order quadrature rule.
   virtual void initializePostInitialConditionsPreSubGroups() override;
 
+  /**
+   * @brief Register the bubble-stabilized contact fields on the mesh.
+   * @param MeshBodies the group of mesh bodies
+   */
   virtual void registerDataOnMesh( Group & MeshBodies ) override final;
 
+  /**
+   * @brief Apply the initial conditions on the mesh at the first cycle, then perform the solver step.
+   * @param time_n the time at the beginning of the step
+   * @param dt the time step size
+   * @param cycleNumber the cycle number
+   * @param domain the domain partition
+   * @return the time step size achieved
+   */
   real64 solverStep( real64 const & time_n,
                      real64 const & dt,
                      integer const cycleNumber,
                      DomainPartition & domain ) override final;
 
+  /// @copydoc PhysicsSolverBase::setupDofs
   virtual void
   setupDofs( DomainPartition const & domain,
              DofManager & dofManager ) const override;
 
+  /// @copydoc PhysicsSolverBase::setupSystem
   virtual void
   setupSystem( DomainPartition & domain,
                DofManager & dofManager,
@@ -74,21 +105,30 @@ public:
                ParallelVector & solution,
                bool const setSparsity = true ) override final;
 
+  /// @copydoc PhysicsSolverBase::setSparsityPattern
   virtual void setSparsityPattern( DomainPartition & domain,
                                    DofManager & dofManager,
                                    CRSMatrix< real64, globalIndex > & localMatrix,
                                    SparsityPattern< globalIndex > & pattern ) override final;
 
+  /// @copydoc PhysicsSolverBase::implicitStepSetup
   virtual void
   implicitStepSetup( real64 const & time_n,
                      real64 const & dt,
                      DomainPartition & domain ) override final;
 
+  /**
+   * @brief Complete the time step: accept the solution and save the start-of-step values of the next step.
+   * @param time_n the time at the beginning of the step
+   * @param dt the time step size
+   * @param domain the domain partition
+   */
   virtual void
   implicitStepComplete( real64 const & time_n,
                         real64 const & dt,
                         DomainPartition & domain ) override final;
 
+  /// @copydoc PhysicsSolverBase::assembleSystem
   virtual void
   assembleSystem( real64 const time,
                   real64 const dt,
@@ -97,6 +137,7 @@ public:
                   CRSMatrixView< real64, globalIndex const > const & localMatrix,
                   arrayView1d< real64 > const & localRhs ) override;
 
+  /// @copydoc PhysicsSolverBase::calculateResidualNorm
   virtual real64
   calculateResidualNorm( real64 const & time,
                          real64 const & dt,
@@ -104,6 +145,7 @@ public:
                          DofManager const & dofManager,
                          arrayView1d< real64 const > const & localRhs ) override;
 
+  /// @copydoc PhysicsSolverBase::applySystemSolution
   virtual void
   applySystemSolution( DofManager const & dofManager,
                        arrayView1d< real64 const > const & localSolution,
@@ -111,18 +153,43 @@ public:
                        real64 const dt,
                        DomainPartition & domain ) override;
 
+  /**
+   * @brief Assemble the contact terms: traction contributions to the nodal and bubble residuals, and the
+   *   traction residual with its derivatives.
+   * @param dt the time step size
+   * @param domain the domain partition
+   * @param dofManager the degree-of-freedom manager
+   * @param localMatrix the local system matrix
+   * @param localRhs the local right-hand side vector
+   */
   void assembleContact( real64 const dt,
                         DomainPartition & domain,
                         DofManager const & dofManager,
                         CRSMatrixView< real64, globalIndex const > const & localMatrix,
                         arrayView1d< real64 > const & localRhs );
 
+  /**
+   * @brief Assemble the bubble blocks of the cells adjacent to the fracture (bubble-bubble, bubble-displacement
+   *   and displacement-bubble).
+   * @param dt the time step size
+   * @param domain the domain partition
+   * @param dofManager the degree-of-freedom manager
+   * @param localMatrix the local system matrix
+   * @param localRhs the local right-hand side vector
+   */
   void assembleStabilization( real64 const dt,
                               DomainPartition & domain,
                               DofManager const & dofManager,
                               CRSMatrixView< real64, globalIndex const > const & localMatrix,
                               arrayView1d< real64 > const & localRhs );
 
+  /**
+   * @brief Compute the norm of the traction residual.
+   * @param domain the domain partition
+   * @param dofManager the degree-of-freedom manager
+   * @param localRhs the local right-hand side vector
+   * @return the norm of the traction residual
+   */
   real64 calculateContactResidualNorm( DomainPartition const & domain,
                                        DofManager const & dofManager,
                                        arrayView1d< real64 const > const & localRhs );

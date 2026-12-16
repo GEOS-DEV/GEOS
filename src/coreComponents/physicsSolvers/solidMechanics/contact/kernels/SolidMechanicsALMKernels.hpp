@@ -76,7 +76,21 @@ public:
 
   /**
    * @brief Constructor
-   * @copydoc geos::finiteElement::InterfaceKernelBase::InterfaceKernelBase
+   * @param nodeManager Reference to the NodeManager object.
+   * @param edgeManager Reference to the EdgeManager object.
+   * @param faceManager Reference to the FaceManager object.
+   * @param targetRegionIndex Index of the region the subregion belongs to.
+   * @param elementSubRegion Reference to the subregion on which the kernel operates.
+   * @param finiteElementSpace Placeholder for the finite element space object.
+   * @param inputConstitutiveType The constitutive object.
+   * @param uDofNumber The global dof numbers of the nodal displacements.
+   * @param bDofNumber The global dof numbers of the face bubble displacements.
+   * @param rankOffset dof index offset of current rank
+   * @param inputMatrix Reference to the Jacobian matrix.
+   * @param inputRhs Reference to the RHS vector.
+   * @param inputDt The timestep for the physics update.
+   * @param faceElementList The list of fracture elements of the same type processed by this kernel.
+   * @param isSymmetric Whether the non-symmetric terms of the traction derivative are dropped (symmetric input)
    */
   ALM( NodeManager const & nodeManager,
        EdgeManager const & edgeManager,
@@ -123,6 +137,7 @@ public:
 
 public:
 
+    /// Constructor.
     GEOS_HOST_DEVICE
     StackVariables():
       Base::StackVariables(),
@@ -176,6 +191,9 @@ public:
 
   //***************************************************************************
 
+  /**
+   * @copydoc geos::solidMechanicsConformingContactKernels::ConformingContactKernelsBase::kernelLaunch
+   */
   //START_kernelLauncher
   template< typename POLICY,
             typename KERNEL_TYPE >
@@ -244,6 +262,16 @@ public:
     }
   }
 
+  /**
+   * @brief Compute the traction of the element with the contact law and assemble its contribution.
+   * @details The traction returned by updateTraction is applied through the jump operators: the residuals of the
+   *   nodal and bubble displacements receive -(R^T Atu)^T t and -(R^T Atb)^T t, with R the rotation matrix, and
+   *   the Jacobian receives the blocks Atu^T R D R^T Atu (and the bubble counterparts), with D the derivative of
+   *   the traction with respect to the jump divided by the face area.
+   * @param k The element index.
+   * @param stack The StackVariables object that hold the stack variables relevant to the kernel.
+   * @return 0
+   */
   GEOS_HOST_DEVICE
   inline
   real64 complete( localIndex const k,
@@ -370,13 +398,16 @@ public:
 
 protected:
 
+  /// The traction of each element (Lagrange multiplier estimate) in the local frame.
   arrayView2d< real64 const > const m_traction;
 
+  /// Whether the non-symmetric terms of the traction derivative are dropped.
   bool const m_symmetric;
 
   /// The array containing the penalty coefficients for each element.
   arrayView2d< real64 const > const m_penalty;
 
+  /// The area of each fracture element.
   arrayView1d< real64 const > const m_faceArea;
 };
 

@@ -28,10 +28,23 @@ namespace geos
 namespace constitutive
 {
 
+/**
+ * @class SlipDependentPermeabilityUpdate
+ * @brief Kernel wrapper of SlipDependentPermeability: fracture permeability that grows with the tangential slip.
+ */
 class SlipDependentPermeabilityUpdate : public PermeabilityBaseUpdate
 {
 public:
 
+  /**
+   * @brief Constructor.
+   * @param permeability permeability of each element and quadrature point [m^2]
+   * @param dPerm_dPressure derivative of the permeability with respect to pressure
+   * @param dPerm_dDispJump derivative of the permeability with respect to the displacement jump
+   * @param shearDispThreshold shear displacement threshold s_t [m]
+   * @param maxPermMultiplier maximum permeability multiplier [-]
+   * @param initialPermeability permeability at zero slip [m^2]
+   */
   SlipDependentPermeabilityUpdate( arrayView3d< real64 > const & permeability,
                                    arrayView3d< real64 > const & dPerm_dPressure,
                                    arrayView4d< real64 > const & dPerm_dDispJump,
@@ -45,12 +58,30 @@ public:
     m_initialPermeability( initialPermeability )
   {}
 
+  /**
+   * @brief Compute the permeability and its derivatives from the displacement jump.
+   * @param dispJump displacement jump in the local frame of the fracture element (normal, tangential 1, tangential 2) [m]
+   * @param initialPermeability permeability at zero slip [m^2]
+   * @param permeability permeability of the quadrature point (output) [m^2]
+   * @param dPerm_dDispJump derivative of each permeability component with respect to each jump component (output)
+   */
   GEOS_HOST_DEVICE
   void compute( real64 const ( &dispJump )[3],
                 R1Tensor const & initialPermeability,
                 arraySlice1d< real64 > const & permeability,
                 arraySlice2d< real64 > const & dPerm_dDispJump ) const;
 
+  /**
+   * @brief Update the permeability of a fracture element from its displacement jump.
+   * @param k index of the fracture element
+   * @param q index of the quadrature point (unused)
+   * @param oldHydraulicAperture hydraulic aperture at the beginning of the time step (unused)
+   * @param newHydraulicAperture current hydraulic aperture (unused)
+   * @param dHydraulicAperture_dNormalJump derivative of the hydraulic aperture with respect to the normal jump (unused)
+   * @param pressure fracture pressure (unused)
+   * @param dispJump displacement jump in the local frame (normal, tangential 1, tangential 2) [m]
+   * @param traction traction in the local frame (unused)
+   */
   GEOS_HOST_DEVICE
   virtual void updateFromApertureAndShearDisplacement( localIndex const k,
                                                        localIndex const q,
@@ -86,16 +117,41 @@ private:
 };
 
 
+/**
+ * @class SlipDependentPermeability
+ * @brief Fracture permeability that increases with the norm s of the tangential displacement jump.
+ *
+ * Each component i is k_i = k0_i * ( 1 + ( maxPermMultiplier - 1 ) * tanh( 3 s / s_t ) ),
+ * with k0 the initial permeability and s_t the shear displacement threshold.
+ */
 class SlipDependentPermeability : public PermeabilityBase
 {
 public:
 
+  /**
+   * @brief Constructor.
+   * @param name name of the model
+   * @param parent parent group
+   */
   SlipDependentPermeability( string const & name, dataRepository::Group * const parent );
 
+  /**
+   * @brief Name under which the model is registered in the catalog.
+   * @return the catalog name
+   */
   static string catalogName() { return "SlipDependentPermeability"; }
 
+  /**
+   * @brief Get the catalog name of this model.
+   * @return the catalog name
+   */
   virtual string getCatalogName() const override { return catalogName(); }
 
+  /**
+   * @brief Allocate the constitutive data (one quadrature point per element).
+   * @param parent group holding the constitutive data
+   * @param numPts number of quadrature points
+   */
   virtual void allocateConstitutiveData( dataRepository::Group & parent,
                                          localIndex const numPts ) override;
 

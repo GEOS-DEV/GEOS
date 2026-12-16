@@ -40,6 +40,11 @@ class HydraulicApertureTableUpdates
 {
 public:
 
+  /**
+   * @brief Constructor.
+   * @param apertureTable table of the hydraulic aperture versus the normal displacement jump
+   * @param clampNegativeNormalJump flag to evaluate the table at max( normal jump, 0 )
+   */
   HydraulicApertureTableUpdates( TableFunction const & apertureTable,
                                  integer const clampNegativeNormalJump )
     : m_apertureTable( apertureTable.createKernelWrapper() ),
@@ -106,10 +111,23 @@ public:
   HydraulicApertureTable( string const & name,
                           Group * const parent );
 
+  /**
+   * @brief Name under which the model is registered in the catalog.
+   * @return the catalog name
+   */
   static string catalogName() { return "HydraulicApertureTable"; }
 
+  /**
+   * @brief Get the catalog name of this model.
+   * @return the catalog name
+   */
   virtual string getCatalogName() const override { return catalogName(); }
 
+  /**
+   * @brief Allocate the constitutive data, validate the aperture table and extend it beyond zero jump.
+   * @param parent group holding the constitutive data
+   * @param numPts number of quadrature points
+   */
   virtual void allocateConstitutiveData( dataRepository::Group & parent,
                                          localIndex const numPts ) override final;
 
@@ -123,23 +141,24 @@ public:
   KernelWrapper createKernelWrapper() const;
 
   /**
-   * @struct Structure to hold scoped key names
+   * @brief Structure to hold scoped key names
    */
   struct viewKeyStruct : public HydraulicApertureBase::viewKeyStruct
   {
-    /// string/key for aperture tolerance
+    /// @return string/key for aperture tolerance
     static constexpr char const * apertureToleranceString() { return "apertureTolerance"; }
 
-    /// string/key for aperture table name
+    /// @return string/key for aperture table name
     static constexpr char const * apertureTableNameString() { return "apertureTableName"; }
 
-    /// string/key for the flag clamping the negative normal jumps
+    /// @return string/key for the flag clamping the negative normal jumps
     static constexpr char const * clampNegativeNormalJumpString() { return "clampNegativeNormalJump"; }
   };
 
 
 protected:
 
+  /// Check that the aperture table name is given and that the table exists
   virtual void postInputInitialization() override;
 
   /**

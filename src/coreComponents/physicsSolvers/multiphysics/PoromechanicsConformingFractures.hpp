@@ -15,7 +15,7 @@
 
 /**
  * @file PoromechanicsConformingFractures.hpp
- *
+ * @brief Common base of the poromechanics solvers with conforming fractures (contact on fracture surface elements).
  */
 
 #ifndef GEOS_PHYSICSSOLVERS_MULTIPHYSICS_POROMECHANICSCONFORMINGFRACTURES_HPP_
@@ -45,21 +45,44 @@
 namespace geos
 {
 
+/**
+ * @class PoromechanicsConformingFractures
+ * @brief Base class of the poromechanics solvers with conforming fractures.
+ * @tparam POROMECHANICS_BASE the bulk poromechanics solver template (single phase or multiphase)
+ * @tparam FLOW_SOLVER the flow solver type
+ * @tparam CONTACT_SOLVER the contact mechanics solver type (Lagrange multipliers, with or without face bubbles, or ALM)
+ *
+ * Couples the flow in the matrix and in the fracture elements with the contact mechanics: the fracture pressure
+ * loads the fracture faces, and the displacement jump sets the fracture aperture, the hydraulic aperture, the
+ * fracture permeability and hence the fracture transmissibilities.
+ */
 template< template< typename, typename > class POROMECHANICS_BASE, typename FLOW_SOLVER = SinglePhaseBase, typename CONTACT_SOLVER = SolidMechanicsLagrangeContact >
 class PoromechanicsConformingFractures : public POROMECHANICS_BASE< FLOW_SOLVER, CONTACT_SOLVER >
 {
 public:
+  /// Alias for the base class
   using Base = POROMECHANICS_BASE< FLOW_SOLVER, CONTACT_SOLVER >;
 
   /// True when the flow is single phase (with or without wells)
   static constexpr bool isSinglePhaseFlow = std::is_base_of_v< SinglePhaseBase, FLOW_SOLVER > ||
                                             std::is_same_v< FLOW_SOLVER, SinglePhaseReservoirAndWells<> >;
 
+  /**
+   * @brief Constructor
+   * @param name the name of this instantiation of the solver
+   * @param parent the parent group of this instantiation of the solver
+   */
   PoromechanicsConformingFractures( const string & name,
                                     dataRepository::Group * const parent )
     : Base( name, parent )
   {}
 
+  /**
+   * @brief Add the bulk poromechanics couplings, plus the fracture pressure coupling with the traction
+   *        (or with the face bubble displacements when the contact solver has face bubbles).
+   * @param domain the physical domain object
+   * @param dofManager degree-of-freedom manager associated with the linear system
+   */
   virtual void setupCoupling( DomainPartition const & domain,
                               DofManager & dofManager ) const override
   {
@@ -82,6 +105,14 @@ public:
     }
   }
 
+  /**
+   * @brief Build the sparsity pattern of the coupled system: the flow pattern (and the mechanics pattern with
+   *        face bubbles), plus the nonzeros of the fracture flux, fracture-matrix and bubble couplings.
+   * @param domain the physical domain object
+   * @param dofManager degree-of-freedom manager associated with the linear system
+   * @param localMatrix the local system matrix
+   * @param pattern the sparsity pattern to fill
+   */
   virtual void setSparsityPattern( DomainPartition & domain,
                                    DofManager & dofManager,
                                    CRSMatrix< real64, globalIndex > & localMatrix,
@@ -153,7 +184,12 @@ public:
     setUpDerivativeFluxResidual_dNormalJump( domain );
   }
 
-  // Face bubbles only
+  /**
+   * @brief Add the nnz of the fracture pressure columns in the face bubble rows (face bubbles only)
+   * @param domain the physical domain object
+   * @param dofManager degree-of-freedom manager associated with the linear system
+   * @param rowLengths the nnz in each row
+   */
   void addPressureForceCouplingNNZ( DomainPartition const & domain,
                                     DofManager const & dofManager,
                                     arrayView1d< localIndex > const & rowLengths ) const
@@ -204,6 +240,12 @@ public:
     } );
   }
 
+  /**
+   * @brief Add the fracture pressure columns to the face bubble rows of the sparsity pattern (face bubbles only)
+   * @param domain the physical domain object
+   * @param dofManager degree-of-freedom manager associated with the linear system
+   * @param pattern the sparsity pattern
+   */
   void addPressureForceCouplingPattern( DomainPartition const & domain,
                                         DofManager const & dofManager,
                                         SparsityPatternView< globalIndex > const & pattern ) const
@@ -260,6 +302,13 @@ public:
     } );
   }
 
+  /**
+   * @brief Add the nnz of the couplings between the matrix cell flow DOFs (pressure, and temperature when thermal)
+   *        and the face bubble DOFs of the cell faces, in both directions (face bubbles only)
+   * @param domain the physical domain object
+   * @param dofManager degree-of-freedom manager associated with the linear system
+   * @param rowLengths the nnz in each row
+   */
   void addMatrixTemperaturePressureBubbleCouplingNNZ( DomainPartition const & domain,
                                                       DofManager const & dofManager,
                                                       arrayView1d< localIndex > const & rowLengths ) const
@@ -317,6 +366,13 @@ public:
     } );
   }
 
+  /**
+   * @brief Add to the sparsity pattern the couplings between the matrix cell flow DOFs and the face bubble DOFs
+   *        of the cell faces, in both directions (face bubbles only)
+   * @param domain the physical domain object
+   * @param dofManager degree-of-freedom manager associated with the linear system
+   * @param pattern the sparsity pattern
+   */
   void addMatrixTemperaturePressureBubbleCouplingPattern( DomainPartition const & domain,
                                                           DofManager const & dofManager,
                                                           SparsityPatternView< globalIndex > const & pattern ) const
@@ -380,6 +436,16 @@ public:
   }
 
 
+  /**
+   * @brief Assemble the coupled system: element-based terms, fracture and fracture-matrix fluxes, then the
+   *        pressure-displacement coupling terms (and the well terms when the flow solver has wells).
+   * @param time_n the time at the beginning of the step
+   * @param dt the time step size
+   * @param domain the physical domain object
+   * @param dofManager degree-of-freedom manager associated with the linear system
+   * @param localMatrix the local system matrix
+   * @param localRhs the local system right-hand side vector
+   */
   virtual void assembleSystem( real64 const time_n,
                                real64 const dt,
                                DomainPartition & domain,
@@ -441,6 +507,12 @@ public:
 
   }
 
+  /**
+   * @brief Set up the step, then recompute the hydraulic aperture, fracture permeability and stencil weights
+   * @param time_n the time at the beginning of the step
+   * @param dt the time step size
+   * @param domain the physical domain object
+   */
   virtual void implicitStepSetup( real64 const & time_n,
                                   real64 const & dt,
                                   DomainPartition & domain ) override
@@ -464,6 +536,11 @@ public:
     }
   }
 
+  /**
+   * @brief Update the bulk and contact states, then the hydraulic aperture, fracture permeability, stencil
+   *        weights and fracture mass (and energy)
+   * @param domain the physical domain object
+   */
   virtual void updateState( DomainPartition & domain ) override
   {
     GEOS_MARK_FUNCTION;
@@ -505,6 +582,11 @@ public:
     }
   }
 
+  /**
+   * @brief Rewind the flow and mechanics states to the beginning of the step and recompute the fracture
+   *        quantities that depend on the displacement jump
+   * @param domain the physical domain object
+   */
   virtual void resetStateToBeginningOfStep( DomainPartition & domain ) override
   {
     GEOS_MARK_FUNCTION;
@@ -697,6 +779,18 @@ protected:
     } );
   }
 
+  /**
+   * @brief Add the nonzeros induced by the flux-normal jump coupling for one family of displacement DOFs
+   * @tparam NODE_INDEX_MAP type of the callback returning the DOF owner index of the a-th node of a face
+   * @tparam NNODE_PER_FACE type of the callback returning the number of DOF owners of a face
+   * @param domain the physical domain object
+   * @param mesh the mesh level
+   * @param dofManager degree-of-freedom manager associated with the linear system
+   * @param pattern the sparsity pattern
+   * @param coupledDisplacementDofNumber the DOF numbers of the coupled displacements (nodes or face bubbles)
+   * @param dofIndirectionCb callback (faceIndex, a) returning the index of the a-th DOF owner of the face
+   * @param numNodesPerFace callback (faceIndex) returning the number of DOF owners of the face
+   */
   template< typename NODE_INDEX_MAP, typename NNODE_PER_FACE >
   void addTransmissibilityCouplingPattern( DomainPartition const & domain,
                                            MeshLevel const & mesh,
@@ -914,6 +1008,16 @@ protected:
     } );
   }
 
+  /**
+   * @brief Assemble the element-based poromechanics terms of the matrix cells, the flow accumulation of the
+   *        fracture elements and the contact terms
+   * @param time_n the time at the beginning of the step
+   * @param dt the time step size
+   * @param domain the physical domain object
+   * @param dofManager degree-of-freedom manager associated with the linear system
+   * @param localMatrix the local system matrix
+   * @param localRhs the local system right-hand side vector
+   */
   void assembleElementBasedContributions( real64 const time_n,
                                           real64 const dt,
                                           DomainPartition & domain,
@@ -946,6 +1050,16 @@ protected:
     this->solidMechanicsSolver()->assembleContact( time_n, dt, domain, dofManager, localMatrix, localRhs );
   }
 
+  /**
+   * @brief Assemble the fracture pressure-displacement coupling blocks (and the bubble couplings with face bubbles).
+   *        Must be called after the fluxes are assembled.
+   * @param time_n the time at the beginning of the step
+   * @param dt the time step size
+   * @param domain the physical domain object
+   * @param dofManager degree-of-freedom manager associated with the linear system
+   * @param localMatrix the local system matrix
+   * @param localRhs the local system right-hand side vector
+   */
   virtual void assembleCouplingTerms( real64 const time_n,
                                       real64 const dt,
                                       DomainPartition const & domain,
@@ -970,13 +1084,35 @@ protected:
 
   }
 
+  // Hidden from Doxygen: the Doxygen configuration does not expand GEOS_UNUSED_PARAM, so the parameter list
+  // cannot be matched with the @param list.
+  /// @cond DO_NOT_DOCUMENT
+  /**
+   * @brief Assemble the derivatives of the mechanics residual with respect to the fracture pressure
+   * @param meshName the name of the mesh
+   * @param mesh the mesh level
+   * @param regionNames the names of the target regions
+   * @param dofManager degree-of-freedom manager associated with the linear system
+   * @param localMatrix the local system matrix
+   * @param localRhs the local system right-hand side vector
+   */
   virtual void assembleForceResidualDerivativeWrtPressure( string const & GEOS_UNUSED_PARAM( meshName ),
                                                            MeshLevel const & mesh,
                                                            string_array const & regionNames,
                                                            DofManager const & dofManager,
                                                            CRSMatrixView< real64, globalIndex const > const & localMatrix,
                                                            arrayView1d< real64 > const & localRhs ) = 0;
+  /// @endcond
 
+  /**
+   * @brief Assemble the derivatives of the fracture flow residuals with respect to the displacements
+   * @param meshName the name of the mesh
+   * @param mesh the mesh level
+   * @param regionNames the names of the target regions
+   * @param dofManager degree-of-freedom manager associated with the linear system
+   * @param localMatrix the local system matrix
+   * @param localRhs the local system right-hand side vector
+   */
   virtual void assembleFluidMassResidualDerivativeWrtDisplacement( string const & meshName,
                                                                    MeshLevel const & mesh,
                                                                    string_array const & regionNames,
@@ -984,6 +1120,8 @@ protected:
                                                                    CRSMatrixView< real64, globalIndex const > const & localMatrix,
                                                                    arrayView1d< real64 > const & localRhs ) = 0;
 
+  // Hidden from Doxygen: the Doxygen configuration does not expand GEOS_UNUSED_PARAM (see above).
+  /// @cond DO_NOT_DOCUMENT
   /**
    * @brief assemble the contribution of matrix cell pressure on bubble DOFs
    * with full Jacobian for fully-implicit coupling.
@@ -999,7 +1137,14 @@ protected:
                                                          CRSMatrixView< real64, globalIndex const > const & GEOS_UNUSED_PARAM( localMatrix ),
                                                          arrayView1d< real64 > const & GEOS_UNUSED_PARAM( localRhs ) )
   { GEOS_WARNING( "Should override" ); };
+  /// @endcond
 
+  /**
+   * @brief After the mechanics solve of a sequential iteration, update the hydraulic aperture, fracture
+   *        permeability and stencil weights, then call the base class
+   * @param domain the physical domain object
+   * @param solverType the index of the solver that has just been solved
+   */
   virtual void mapSolutionBetweenSolvers( DomainPartition & domain, integer const solverType ) override
   {
     GEOS_MARK_FUNCTION;
@@ -1051,6 +1196,11 @@ protected:
     }
   }
 
+  /**
+   * @brief Update the aperture, hydraulic aperture, its derivative w.r.t. the normal jump, the volume change and
+   *        the fracture permeability of every fracture element from the displacement jump
+   * @param domain the physical domain object
+   */
   void updateHydraulicApertureAndFracturePermeability( DomainPartition & domain )
   {
     using namespace constitutive;
@@ -1115,16 +1265,28 @@ protected:
     } );
   }
 
+  /**
+   * @brief Accessor to the owner of the derivative of the fracture flux residuals w.r.t. the normal jumps
+   * @return a reference to the pointer to the matrix
+   */
   std::unique_ptr< CRSMatrix< real64, localIndex > > & getRefDerivativeFluxResidual_dNormalJump()
   {
     return m_derivativeFluxResidual_dNormalJump;
   }
 
+  /**
+   * @brief Accessor to the derivative of the fracture flux residuals w.r.t. the normal jumps
+   * @return a view of the matrix with constant sizes
+   */
   CRSMatrixView< real64, localIndex const > getDerivativeFluxResidual_dNormalJump()
   {
     return m_derivativeFluxResidual_dNormalJump->toViewConstSizes();
   }
 
+  /**
+   * @brief Accessor to the derivative of the fracture flux residuals w.r.t. the normal jumps
+   * @return a constant view of the matrix
+   */
   CRSMatrixView< real64 const, localIndex const > getDerivativeFluxResidual_dNormalJump() const
   {
     return m_derivativeFluxResidual_dNormalJump->toViewConst();
@@ -1133,6 +1295,7 @@ protected:
   /**
    * @brief First row of the energy-balance block appended after all mass-balance rows in
    * getDerivativeFluxResidual_dNormalJump(), or -1 when the flow solver is not thermal.
+   * @return the row offset
    */
   localIndex getDerivativeFluxResidual_dNormalJumpEnergyOffset() const
   {
@@ -1142,6 +1305,7 @@ protected:
   /**
    * @brief Offset of the temperature DOF, and of the energy-balance row, from the first flow DOF of an element.
    * The temperature is packed right after the numFluidComponents() mass DOFs (thermal is single-phase only).
+   * @return the offset
    */
   integer temperatureDofOffset() const
   {
@@ -1151,6 +1315,7 @@ protected:
   /**
    * @brief Number of flow DOFs (and rows) of an element coupled to the displacements: the
    * numFluidComponents() mass ones, then the temperature (energy-balance) one when thermal.
+   * @return the number of coupled flow DOFs per element
    */
   integer numCoupledFlowDofsPerElem() const
   {
@@ -1315,9 +1480,11 @@ protected:
     }
   }
 
+  /// Keys of the data registered by this solver (none besides those of the base class)
   struct viewKeyStruct : public Base::viewKeyStruct
   {};
 
+  /// Maximum number of nodes on a contact face
   static const localIndex m_maxFaceNodes = 11; // Maximum number of nodes on a contact face
 
   /// Derivative, for each fracture-matrix connection (FaceElementToCellStencil) and coupled flow equation, of the flux
@@ -1325,6 +1492,8 @@ protected:
   /// its opposite). The fracture-side half-transmissibility of these connections depends on the hydraulic aperture.
   array2d< real64 > m_dFractureMatrixFlux_dNormalJump;
 
+  /// Derivative of the fracture flux residuals (mass rows, then energy rows when thermal) w.r.t. the normal jump
+  /// of the fracture elements
   std::unique_ptr< CRSMatrix< real64, localIndex > > m_derivativeFluxResidual_dNormalJump;
   /// First row of the energy-balance block in m_derivativeFluxResidual_dNormalJump (-1 if not thermal)
   localIndex m_derivativeFluxResidual_dNormalJumpEnergyOffset = -1;

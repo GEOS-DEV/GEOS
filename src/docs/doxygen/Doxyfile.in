@@ -778,6 +778,30 @@ INPUT = @PROJECT_SOURCE_DIR@/coreComponents/common \
         @PROJECT_SOURCE_DIR@/coreComponents/discretizationMethods \
         @PROJECT_SOURCE_DIR@/coreComponents/events \
         @PROJECT_SOURCE_DIR@/coreComponents/mainInterface \
+        @PROJECT_SOURCE_DIR@/coreComponents/physicsSolvers/solidMechanics/contact \
+        @PROJECT_SOURCE_DIR@/coreComponents/constitutive/contact \
+        @PROJECT_SOURCE_DIR@/coreComponents/constitutive/permeability/SlipDependentPermeability.hpp \
+        @PROJECT_SOURCE_DIR@/coreComponents/constitutive/permeability/WillisRichardsPermeability.hpp \
+        @PROJECT_SOURCE_DIR@/coreComponents/constitutive/permeability/ParallelPlatesPermeability.hpp \
+        @PROJECT_SOURCE_DIR@/coreComponents/constitutive/permeability/ExponentialDecayPermeability.hpp \
+        @PROJECT_SOURCE_DIR@/coreComponents/physicsSolvers/inducedSeismicity \
+        @PROJECT_SOURCE_DIR@/coreComponents/physicsSolvers/multiphysics/PoromechanicsConformingFractures.hpp \
+        @PROJECT_SOURCE_DIR@/coreComponents/physicsSolvers/multiphysics/SinglePhasePoromechanicsConformingFractures.hpp \
+        @PROJECT_SOURCE_DIR@/coreComponents/physicsSolvers/multiphysics/SinglePhasePoromechanicsConformingFracturesALM.hpp \
+        @PROJECT_SOURCE_DIR@/coreComponents/physicsSolvers/multiphysics/MultiphasePoromechanicsConformingFractures.hpp \
+        @PROJECT_SOURCE_DIR@/coreComponents/physicsSolvers/multiphysics/MultiphasePoromechanicsConformingFracturesALM.hpp \
+        @PROJECT_SOURCE_DIR@/coreComponents/physicsSolvers/multiphysics/SinglePhasePoromechanicsEmbeddedFractures.hpp \
+        @PROJECT_SOURCE_DIR@/coreComponents/physicsSolvers/multiphysics/OneWayCoupledFractureFlowContactMechanics.hpp \
+        @PROJECT_SOURCE_DIR@/coreComponents/physicsSolvers/multiphysics/poromechanicsKernels/ConformingFracturesFluxKernelBase.hpp \
+        @PROJECT_SOURCE_DIR@/coreComponents/physicsSolvers/multiphysics/poromechanicsKernels/FractureMatrixFluxKernels.hpp \
+        @PROJECT_SOURCE_DIR@/coreComponents/physicsSolvers/multiphysics/poromechanicsKernels/MultiphasePoromechanicsConformingFractures.hpp \
+        @PROJECT_SOURCE_DIR@/coreComponents/physicsSolvers/multiphysics/poromechanicsKernels/SinglePhasePoromechanicsConformingFractures.hpp \
+        @PROJECT_SOURCE_DIR@/coreComponents/physicsSolvers/multiphysics/poromechanicsKernels/SinglePhasePoromechanicsConformingFracturesALMKernels.hpp \
+        @PROJECT_SOURCE_DIR@/coreComponents/physicsSolvers/multiphysics/poromechanicsKernels/SinglePhasePoromechanicsEmbeddedFractures.hpp \
+        @PROJECT_SOURCE_DIR@/coreComponents/physicsSolvers/multiphysics/poromechanicsKernels/SinglePhasePoromechanicsFractures.hpp \
+        @PROJECT_SOURCE_DIR@/coreComponents/physicsSolvers/multiphysics/poromechanicsKernels/ThermalSinglePhasePoromechanicsConformingFractures.hpp \
+        @PROJECT_SOURCE_DIR@/coreComponents/physicsSolvers/multiphysics/poromechanicsKernels/ThermalSinglePhasePoromechanicsConformingFracturesKernelBase.hpp \
+        @PROJECT_SOURCE_DIR@/coreComponents/physicsSolvers/multiphysics/poromechanicsKernels/ThermalSinglePhasePoromechanicsEmbeddedFractures.hpp \
         @CMAKE_BINARY_DIR@/include/common 
 
 # This tag can be used to specify the character encoding of the source files

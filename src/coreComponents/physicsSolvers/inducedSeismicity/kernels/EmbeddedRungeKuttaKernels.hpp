@@ -42,15 +42,15 @@ namespace rateAndStateKernels
  */
 struct Kutta32Table
 {
-  integer constexpr static algHighOrder = 3;                      // High-order update order
-  integer constexpr static algLowOrder = 2;                       // Low-order update order
-  integer constexpr static numStages = 3;                         // Number of stages
-  real64 const a[2][2] = { { 1.0/2.0, 0.0 },           // Coefficients for stage value updates
-    { -1.0, 2.0 } };                                              // (lower-triangular part of table).
-  real64 const c[3] = { 0.0, 1.0/2.0, 1.0 };           // Coefficients for time increments of substages
-  real64 const b[3] = { 1.0/6.0, 4.0/6.0, 1.0/6.0 };   // Quadrature weights used to step the solution to next time
-  real64 const bStar[3] = { 1.0/2.0, 0.0, 1.0/2.0 };   // Quadrature weights used for low-order comparision solution
-  real64 constexpr static FSAL = false;                           // Not first same as last
+  integer constexpr static algHighOrder = 3;                      ///< High-order update order
+  integer constexpr static algLowOrder = 2;                       ///< Low-order update order
+  integer constexpr static numStages = 3;                         ///< Number of stages
+  real64 const a[2][2] = { { 1.0/2.0, 0.0 },           ///< Coefficients for stage value updates
+    { -1.0, 2.0 } };                                              ///< (lower-triangular part of table).
+  real64 const c[3] = { 0.0, 1.0/2.0, 1.0 };           ///< Coefficients for time increments of substages
+  real64 const b[3] = { 1.0/6.0, 4.0/6.0, 1.0/6.0 };   ///< Quadrature weights used to step the solution to next time
+  real64 const bStar[3] = { 1.0/2.0, 0.0, 1.0/2.0 };   ///< Quadrature weights used for low-order comparision solution
+  real64 constexpr static FSAL = false;                           ///< Not first same as last
 };
 
 /**
@@ -58,17 +58,17 @@ struct Kutta32Table
  */
 struct BogackiShampine32Table
 {
-  integer constexpr static algHighOrder = 3;                                   // High-order update order
-  integer constexpr static algLowOrder = 2;                                    // Low-order update order
-  integer constexpr static numStages = 4;                                      // Number of stages
+  integer constexpr static algHighOrder = 3;                                   ///< High-order update order
+  integer constexpr static algLowOrder = 2;                                    ///< Low-order update order
+  integer constexpr static numStages = 4;                                      ///< Number of stages
+  /// Coefficients for stage value updates (lower-triangular part of table)
   real64 const a[3][3] = { { 1.0/2.0, 0.0, 0.0     },               // Coefficients for stage value updates
     { 0.0, 3.0/4.0, 0.0     },                                                 // (lower-triangular part of table).
     { 2.0/9.0, 1.0/3.0, 4.0/9.0 } };
-  real64 const c[4] = { 0.0, 1.0/2.0, 3.0/4.0, 1.0 };               // Coefficients for time increments of substages
-  real64 const b[4] = { 2.0/9.0, 1.0/3.0, 4.0/9.0, 0.0 };           // Quadrature weights used to step the solution to next time
-  real64 const bStar[4] = { 7.0/24.0, 1.0/4.0, 1.0/3.0, 1.0/8.0};   // Quadrature weights used for low-order comparision solution
-  bool constexpr static FSAL = true;                                           // First same as last (can reuse the last stage rate in next
-                                                                               // update)
+  real64 const c[4] = { 0.0, 1.0/2.0, 3.0/4.0, 1.0 };               ///< Coefficients for time increments of substages
+  real64 const b[4] = { 2.0/9.0, 1.0/3.0, 4.0/9.0, 0.0 };           ///< Quadrature weights used to step the solution to next time
+  real64 const bStar[4] = { 7.0/24.0, 1.0/4.0, 1.0/3.0, 1.0/8.0};   ///< Quadrature weights used for low-order comparision solution
+  bool constexpr static FSAL = true;                                           ///< First same as last (last stage rate reused)
 };
 
 /**
@@ -76,13 +76,20 @@ struct BogackiShampine32Table
  * update used to integrate the solutions, and a lower order update to estimate the error
  * in the time step.
  *
- * @tparam Butcher table defining the Runge-Kutta method.
+ * @tparam TABLE_TYPE Butcher table defining the Runge-Kutta method.
+ * @tparam FRICTION_LAW_TYPE the rate-and-state friction law type
  */
 template< typename TABLE_TYPE, typename FRICTION_LAW_TYPE >
 class EmbeddedRungeKuttaKernel
 {
 
 public:
+  /**
+   * @brief Constructor
+   * @param subRegion the fault subregion
+   * @param frictionLaw the rate-and-state friction law
+   * @param butcherTable the Butcher table of the Runge-Kutta method
+   */
   EmbeddedRungeKuttaKernel( SurfaceElementSubRegion & subRegion,
                             FRICTION_LAW_TYPE const & frictionLaw,
                             TABLE_TYPE butcherTable ):
@@ -103,6 +110,7 @@ public:
 
   /**
    * @brief Initialize slip and state buffers
+   * @param k the fault element index
    */
   GEOS_HOST_DEVICE
   void initialize( localIndex const k ) const
@@ -115,6 +123,7 @@ public:
   /**
    * @brief Re-uses the last stage rate from the previous time step as the first
    * in the next update. Only valid for FSAL (first-same-as-last) Runge-Kutta methods.
+   * @param k the fault element index
    */
   GEOS_HOST_DEVICE
   void updateStageRatesFSAL( localIndex const k ) const
@@ -123,7 +132,9 @@ public:
   }
 
   /**
-   * @brief Updates the stage rates rates (the right-hand-side of the ODEs for slip and state)
+   * @brief Updates the stage rates (the right-hand-side of the ODEs for slip and state)
+   * @param k the fault element index
+   * @param stageIndex the Runge-Kutta stage
    */
   GEOS_HOST_DEVICE
   void updateStageRates( localIndex const k, integer const stageIndex ) const
@@ -135,6 +146,9 @@ public:
 
   /**
    * @brief Update stage values (slip, state and displacement jump) to a Runge-Kutta substage.
+   * @param k the fault element index
+   * @param stageIndex the Runge-Kutta stage
+   * @param dt the time step
    */
   GEOS_HOST_DEVICE
   void updateStageValues( localIndex const k, integer const stageIndex, real64 const dt ) const
@@ -160,6 +174,10 @@ public:
   /**
    * @brief Updates slip, state and displacement jump to the next time computes error the local error
    * in the time step
+   * @param k the fault element index
+   * @param dt the time step
+   * @param absTol the absolute error tolerance
+   * @param relTol the relative error tolerance
    */
   GEOS_HOST_DEVICE
   void updateSolutionAndLocalError( localIndex const k, real64 const dt, real64 const absTol, real64 const relTol ) const
@@ -205,6 +223,10 @@ public:
   /**
    * @brief Updates slip, state and displacement jump to the next time computes error the local error
    * in the time step. Uses the FSAL (first-same-as-last) property.
+   * @param k the fault element index
+   * @param dt the time step
+   * @param absTol the absolute error tolerance
+   * @param relTol the relative error tolerance
    */
   GEOS_HOST_DEVICE
   void updateSolutionAndLocalErrorFSAL( localIndex const k, real64 const dt, real64 const absTol, real64 const relTol ) const
@@ -238,6 +260,11 @@ public:
 
   /**
    * @brief Computes the relative error scaled by error tolerances
+   * @param highOrderApprox the high-order solution
+   * @param lowOrderApprox the low-order solution
+   * @param absTol the absolute error tolerance
+   * @param relTol the relative error tolerance
+   * @return ( high - low ) / ( absTol + relTol * max( |high|, |low| ) )
    */
   GEOS_HOST_DEVICE
   real64 computeError( real64 const highOrderApprox, real64 const lowOrderApprox, real64 const absTol, real64 const relTol ) const
@@ -288,6 +315,19 @@ private:
   TABLE_TYPE m_butcherTable;
 };
 
+/**
+ * @brief Launch the first Runge-Kutta stage on a fault subregion
+ * @details For an FSAL method after an accepted step, the last stage rate of the previous
+ * step is reused; otherwise slip and state are reset to the start of the step and the
+ * first stage rate is computed.
+ * @tparam FRICTION_TYPE the rate-and-state friction law type
+ * @tparam BUTCHER_TABLE_TYPE the Butcher table type
+ * @param subRegion the fault subregion
+ * @param frictionLaw the friction law
+ * @param butcherTable the Butcher table
+ * @param dt the time step
+ * @param successfulStep whether the previous step was accepted
+ */
 template< typename FRICTION_TYPE, typename BUTCHER_TABLE_TYPE >
 void createAndlaunchODEInitialSubStage( SurfaceElementSubRegion & subRegion,
                                         FRICTION_TYPE & frictionLaw,
@@ -315,6 +355,16 @@ void createAndlaunchODEInitialSubStage( SurfaceElementSubRegion & subRegion,
   }
 }
 
+/**
+ * @brief Launch an intermediate Runge-Kutta stage on a fault subregion
+ * @tparam BUTCHER_TABLE_TYPE the Butcher table type
+ * @tparam FRICTION_TYPE the rate-and-state friction law type
+ * @param subRegion the fault subregion
+ * @param frictionLaw the friction law
+ * @param butcherTable the Butcher table
+ * @param stageIndex the stage whose rates are computed
+ * @param dt the time step
+ */
 template< typename BUTCHER_TABLE_TYPE, typename FRICTION_TYPE >
 void createAndlaunchStepRateStateODESubstage( SurfaceElementSubRegion & subRegion,
                                               FRICTION_TYPE & frictionLaw,
@@ -331,6 +381,17 @@ void createAndlaunchStepRateStateODESubstage( SurfaceElementSubRegion & subRegio
   } );
 }
 
+/**
+ * @brief Launch the last Runge-Kutta stage, update the solution to t + dt and compute the local error
+ * @tparam BUTCHER_TABLE_TYPE the Butcher table type
+ * @tparam FRICTION_TYPE the rate-and-state friction law type
+ * @param subRegion the fault subregion
+ * @param frictionLaw the friction law
+ * @param butcherTable the Butcher table
+ * @param relTolerance the relative error tolerance
+ * @param absTolerance the absolute error tolerance
+ * @param dt the time step
+ */
 template< typename BUTCHER_TABLE_TYPE, typename FRICTION_TYPE >
 void createAndlaunchStepRateStateODEAndComputeError( SurfaceElementSubRegion & subRegion,
                                                      FRICTION_TYPE & frictionLaw,

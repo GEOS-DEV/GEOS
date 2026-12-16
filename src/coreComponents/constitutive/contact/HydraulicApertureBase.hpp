@@ -49,9 +49,10 @@ public:
 
 protected:
 
+  /// Keys of the data registered by this model
   struct viewKeyStruct : public ConstitutiveBase::viewKeyStruct
   {
-    /// string/key for aperture under zero normal stress
+    /// @return string/key for aperture under zero normal stress
     static constexpr char const * apertureZeroString() { return "referenceAperture"; }
   };
 

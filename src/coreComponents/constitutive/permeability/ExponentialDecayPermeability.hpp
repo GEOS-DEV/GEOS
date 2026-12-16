@@ -28,10 +28,23 @@ namespace geos
 namespace constitutive
 {
 
+/**
+ * @class ExponentialDecayPermeabilityUpdate
+ * @brief Kernel wrapper of ExponentialDecayPermeability: fracture permeability that decays with the normal stress.
+ */
 class ExponentialDecayPermeabilityUpdate : public PermeabilityBaseUpdate
 {
 public:
 
+  /**
+   * @brief Constructor.
+   * @param permeability permeability of each element and quadrature point [m^2]
+   * @param dPerm_dPressure derivative of the permeability with respect to pressure
+   * @param dPerm_dTraction derivative of the permeability with respect to the traction
+   * @param dPerm_dDispJump derivative of the permeability with respect to the displacement jump (zero for this model)
+   * @param empiricalConstant empirical constant C [1/Pa]
+   * @param initialPermeability permeability at zero normal traction [m^2]
+   */
   ExponentialDecayPermeabilityUpdate( arrayView3d< real64 > const & permeability,
                                       arrayView3d< real64 > const & dPerm_dPressure,
                                       arrayView4d< real64 > const & dPerm_dTraction,
@@ -45,6 +58,14 @@ public:
     m_initialPermeability( initialPermeability )
   {}
 
+  /**
+   * @brief Compute the permeability and its derivatives from the traction.
+   * @param traction traction in the local frame of the fracture element (normal, tangential 1, tangential 2) [Pa]
+   * @param initialPermeability permeability at zero normal traction [m^2]
+   * @param permeability permeability of the quadrature point (output) [m^2]
+   * @param dPerm_dTraction derivative of each permeability component with respect to each traction component (output)
+   * @param dPerm_dDispJump derivative of each permeability component with respect to each jump component (output, zero)
+   */
   GEOS_HOST_DEVICE
   void compute( real64 const ( &traction )[3],
                 R1Tensor const & initialPermeability,
@@ -52,6 +73,17 @@ public:
                 arraySlice2d< real64 > const & dPerm_dTraction,
                 arraySlice2d< real64 > const & dPerm_dDispJump ) const;
 
+  /**
+   * @brief Update the permeability of a fracture element from its traction.
+   * @param k index of the fracture element
+   * @param q index of the quadrature point (unused)
+   * @param oldHydraulicAperture hydraulic aperture at the beginning of the time step (unused)
+   * @param newHydraulicAperture current hydraulic aperture (unused)
+   * @param dHydraulicAperture_dNormalJump derivative of the hydraulic aperture with respect to the normal jump (unused)
+   * @param pressure fracture pressure (unused)
+   * @param dispJump displacement jump in the local frame (unused)
+   * @param traction traction in the local frame (normal, tangential 1, tangential 2) [Pa]
+   */
   GEOS_HOST_DEVICE
   virtual void updateFromApertureAndShearDisplacement( localIndex const k,
                                                        localIndex const q,
@@ -88,16 +120,41 @@ private:
 };
 
 
+/**
+ * @class ExponentialDecayPermeability
+ * @brief Fracture permeability that decays exponentially with the effective normal stress.
+ *
+ * Each component i is k_i = k0_i * exp( -C * sigma_n ), with sigma_n = -t_n, t_n the normal traction
+ * (negative in compression), k0 the initial permeability and C the empirical constant.
+ */
 class ExponentialDecayPermeability : public PermeabilityBase
 {
 public:
 
+  /**
+   * @brief Constructor.
+   * @param name name of the model
+   * @param parent parent group
+   */
   ExponentialDecayPermeability( string const & name, dataRepository::Group * const parent );
 
+  /**
+   * @brief Name under which the model is registered in the catalog.
+   * @return the catalog name
+   */
   static string catalogName() { return "ExponentialDecayPermeability"; }
 
+  /**
+   * @brief Get the catalog name of this model.
+   * @return the catalog name
+   */
   virtual string getCatalogName() const override { return catalogName(); }
 
+  /**
+   * @brief Allocate the constitutive data (one quadrature point per element).
+   * @param parent group holding the constitutive data
+   * @param numPts number of quadrature points
+   */
   virtual void allocateConstitutiveData( dataRepository::Group & parent,
                                          localIndex const numPts ) override;
 

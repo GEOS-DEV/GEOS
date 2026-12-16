@@ -83,7 +83,19 @@ public:
 
   /**
    * @brief Constructor
-   * @copydoc geos::finiteElement::ImplicitKernelBase::ImplicitKernelBase
+   * @param nodeManager Reference to the NodeManager object.
+   * @param edgeManager Reference to the EdgeManager object.
+   * @param faceManager Reference to the FaceManager object.
+   * @param targetRegionIndex Index of the region the subregion belongs to.
+   * @param elementSubRegion Reference to the subregion on which the kernel operates.
+   * @param finiteElementSpace Placeholder for the finite element space object.
+   * @param inputConstitutiveType The constitutive object.
+   * @param embeddedSurfSubRegion Reference to the embedded surface subregion (the fracture elements).
+   * @param uDofNumber The global dof numbers of the nodal displacements.
+   * @param rankOffset dof index offset of current rank
+   * @param inputMatrix Reference to the Jacobian matrix.
+   * @param inputRhs Reference to the RHS vector.
+   * @param inputDt The timestep for the physics update.
    * @param inputGravityVector The gravity vector.
    */
   EFEMJumpUpdate( NodeManager const & nodeManager,

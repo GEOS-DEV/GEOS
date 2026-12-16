@@ -48,10 +48,15 @@ public:
   template< typename VIEWTYPE >
   using ElementViewConst = ElementRegionManager::ElementViewConst< VIEWTYPE >;
 
+  /// Alias for the abstract single-phase flux kernel base class
   using SinglePhaseFVMAbstractBase = singlePhaseFVMKernels::FluxComputeKernelBase;
+  /// Type of the accessor to the dof numbers
   using DofNumberAccessor = SinglePhaseFVMAbstractBase::DofNumberAccessor;
+  /// Type of the accessors to the single-phase flow fields
   using SinglePhaseFlowAccessors = SinglePhaseFVMAbstractBase::SinglePhaseFlowAccessors;
+  /// Type of the accessors to the single-phase fluid fields
   using SinglePhaseFluidAccessors = SinglePhaseFVMAbstractBase::SinglePhaseFluidAccessors;
+  /// Type of the accessors to the permeability fields
   using PermeabilityAccessors = SinglePhaseFVMAbstractBase::PermeabilityAccessors;
   using SinglePhaseFVMAbstractBase::m_dt;
   using SinglePhaseFVMAbstractBase::m_rankOffset;
@@ -62,6 +67,7 @@ public:
   using SinglePhaseFVMAbstractBase::m_dDens;
   using SinglePhaseFVMAbstractBase::m_dMob;
 
+  /// Alias for the single-phase flux kernel on surface element stencils
   using SinglePhaseFVMBase = singlePhaseFVMKernels::FluxComputeKernel< NUM_EQN, NUM_DOF, SurfaceElementStencilWrapper >;
   using SinglePhaseFVMBase::numDof;
   using SinglePhaseFVMBase::numEqn;
@@ -81,26 +87,50 @@ public:
   using SinglePhaseFVMBase::m_sei;
   using SinglePhaseFVMBase::m_ghostRank;
 
+  /// Alias for the base class
   using Base = BASE_KERNEL< NUM_EQN, NUM_DOF >;
 
+  /// Type of the accessors to the thermal single-phase flow fields
   using ThermalSinglePhaseFlowAccessors =
     StencilAccessors< fields::flow::temperature >;
 
+  /// Type of the accessors to the thermal single-phase fluid fields
   using ThermalSinglePhaseFluidAccessors =
     StencilMaterialAccessors< constitutive::SingleFluidBase,
                               fields::singlefluid::enthalpy,
                               fields::singlefluid::dEnthalpy >;
 
+  /// Type of the accessors to the thermal conductivity fields
   using ThermalConductivityAccessors =
     StencilMaterialAccessors< constitutive::SinglePhaseThermalConductivityBase,
                               fields::thermalconductivity::effectiveConductivity >;
 
   /// Fracture permeability derivative, hydraulic aperture and its derivative wrt the normal jump, held by the mass-flux base kernel
   using FracturePermeabilityAccessors = typename Base::FracturePermeabilityAccessors;
+  /// Type of the accessors to the hydraulic aperture and its derivative wrt the normal jump
   using FractureApertureAccessors = typename Base::FractureApertureAccessors;
   using Base::m_dR_dAper;
 
 
+  /**
+   * @brief Constructor
+   * @param rankOffset the offset of my MPI rank
+   * @param stencilWrapper reference to the stencil wrapper
+   * @param flowDofNumberAccessor accessor to the flow dof numbers
+   * @param singlePhaseFlowAccessors accessor for wrappers registered by the flow solver
+   * @param thermalSinglePhaseFlowAccessors accessor for thermal wrappers registered by the flow solver
+   * @param singlePhaseFluidAccessors accessor for wrappers registered by the fluid model
+   * @param thermalSinglePhaseFluidAccessors accessor for thermal wrappers registered by the fluid model
+   * @param permeabilityAccessors accessor for wrappers registered by the permeability model
+   * @param edfmPermeabilityAccessors accessors to the derivative of the fracture permeability wrt the displacement jump
+   * @param thermalConductivityAccessors accessor for wrappers registered by the thermal conductivity model
+   * @param fractureApertureAccessors accessors to the hydraulic aperture and its derivative wrt the normal jump
+   * @param dt time step size
+   * @param localMatrix the local CRS matrix
+   * @param localRhs the local right-hand side vector
+   * @param dR_dAper matrix of the derivatives of the fracture flow residuals wrt the normal jump
+   * @param dR_dAperEnergyOffset first row of the energy-balance block in dR_dAper (-1 if not thermal)
+   */
   ThermalConformingFracturesConnectorBasedAssemblyKernel( globalIndex const rankOffset,
                                                           SurfaceElementStencilWrapper const & stencilWrapper,
                                                           DofNumberAccessor const & flowDofNumberAccessor,
@@ -165,8 +195,7 @@ public:
     using Base::StackVariables::dFlux_dAperture;
     using Base::StackVariables::dLogAperture_dNormalJump;
 
-    // Thermal transmissibility (no derivative wrt conductivity: conductivity is treated explicitly)
-
+    /// Thermal transmissibility of each connection (no derivative wrt conductivity: conductivity is treated explicitly)
     real64 thermalTransmissibility[maxNumConns][2]{};
 
     /// t_j * d(thermalTransmissibility)/d(t_j) of each connection, for every half-transmissibility
@@ -379,6 +408,7 @@ private:
 
 /**
  * @class ThermalConformingFracturesConnectorBasedAssemblyKernelFactory
+ * @brief Factory creating and launching the thermal single-phase flux kernel on conforming fractures
  */
 template< template< integer, integer > class BASE_KERNEL >
 struct ThermalConformingFracturesConnectorBasedAssemblyKernelFactory
@@ -388,13 +418,15 @@ struct ThermalConformingFracturesConnectorBasedAssemblyKernelFactory
    * @brief Create a new kernel and launch
    * @tparam POLICY the policy used in the RAJA kernel
    * @param[in] rankOffset the offset of my MPI rank
-   * @param[in] dofKey string to get the element degrees of freedom numbers
+   * @param[in] flowDofKey string to get the element degrees of freedom numbers
    * @param[in] solverName name of the solver (to name accessors)
    * @param[in] elemManager reference to the element region manager
    * @param[in] stencilWrapper reference to the stencil wrapper
    * @param[in] dt time step size
    * @param[inout] localMatrix the local CRS matrix
    * @param[inout] localRhs the local right-hand side vector
+   * @param dR_dAper matrix of the derivatives of the fracture flow residuals wrt the normal jump
+   * @param dR_dAperEnergyOffset first row of the energy-balance block in dR_dAper (-1 if not thermal)
    */
   template< typename POLICY >
   static void

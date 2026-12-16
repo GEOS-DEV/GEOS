@@ -29,11 +29,13 @@ namespace geos
 namespace thermalSinglePhasePoromechanicsConformingFracturesKernels
 {
 
+/// Thermal single-phase flux kernel on conforming fractures
 template< integer NUM_EQN, integer NUM_DOF >
 using ConnectorBasedAssemblyKernel =
   thermalConformingFracturesKernels::ThermalConformingFracturesConnectorBasedAssemblyKernel< NUM_EQN, NUM_DOF,
                                                                                              singlePhasePoromechanicsConformingFracturesKernels::ConnectorBasedAssemblyKernel >;
 
+/// Factory of the thermal single-phase flux kernel on conforming fractures
 using ConnectorBasedAssemblyKernelFactory =
   thermalConformingFracturesKernels::ThermalConformingFracturesConnectorBasedAssemblyKernelFactory<
     singlePhasePoromechanicsConformingFracturesKernels::ConnectorBasedAssemblyKernel >;

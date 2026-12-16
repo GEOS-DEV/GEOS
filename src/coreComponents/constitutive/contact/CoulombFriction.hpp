@@ -39,6 +39,14 @@ namespace constitutive
 class CoulombFrictionUpdates : public FrictionBaseUpdates
 {
 public:
+  /**
+   * @brief Constructor.
+   * @param displacementJumpThreshold threshold on the normal displacement jump above which an element is open [m]
+   * @param shearStiffness shear stiffness used to compute the elastic slip [Pa/m]
+   * @param cohesion cohesion of each fracture element [Pa]
+   * @param frictionCoefficient friction coefficient of each fracture element [-]
+   * @param elasticSlip elastic slip of each fracture element, two tangential components [m]
+   */
   CoulombFrictionUpdates( real64 const & displacementJumpThreshold,
                           real64 const & shearStiffness,
                           arrayView1d< real64 const > const & cohesion,
@@ -173,12 +181,23 @@ public:
    */
   CoulombFriction( string const & name, Group * const parent );
 
+  /**
+   * @brief Name under which the model is registered in the catalog.
+   * @return the catalog name
+   */
   static string catalogName() { return "Coulomb"; }
 
+  /**
+   * @brief Get the catalog name of this model.
+   * @return the catalog name
+   */
   virtual string getCatalogName() const override { return catalogName(); }
 
-  ///@}
-
+  /**
+   * @brief Allocate the constitutive data (elastic slip with two tangential components).
+   * @param parent group holding the constitutive data
+   * @param numPts number of quadrature points
+   */
   virtual void allocateConstitutiveData( dataRepository::Group & parent,
                                          localIndex const numPts ) override final;
 
@@ -192,27 +211,29 @@ public:
   KernelWrapper createKernelUpdates() const;
 
   /**
-   * @struct Set of "char const *" and keys for data specified in this class.
+   * @brief Set of "char const *" and keys for data specified in this class.
    */
   struct viewKeyStruct : public FrictionBase::viewKeyStruct
   {
-    /// string/key for shear stiffness
+    /// @return string/key for shear stiffness
     static constexpr char const * shearStiffnessString() { return "shearStiffness"; }
 
-    /// string/key for the elastic slip
+    /// @return string/key for the elastic slip
     static constexpr char const * elasticSlipString() { return "elasticSlip"; }
 
-    /// string/key for the default cohesion
+    /// @return string/key for the default cohesion
     static constexpr char const * defaultCohesionString() { return "defaultCohesion"; }
 
-    /// string/key for the default friction coefficient
+    /// @return string/key for the default friction coefficient
     static constexpr char const * defaultFrictionCoefficientString() { return "defaultFrictionCoefficient"; }
   };
 
 protected:
 
+  /// Check that the default cohesion and friction coefficient are not negative and apply them as field defaults
   virtual void postInputInitialization() override;
 
+  /// Check that the cohesion and friction coefficient fields are not negative after the initial conditions
   virtual void initializePostInitialConditionsPreSubGroups() override;
 
 private:

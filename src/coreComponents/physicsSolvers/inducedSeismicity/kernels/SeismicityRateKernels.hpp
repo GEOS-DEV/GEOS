@@ -45,6 +45,10 @@ class SeismicityRateKernel
 {
 public:
 
+  /**
+   * @brief Constructor
+   * @param subRegion the element subregion holding the projected tractions and the seismicity rate
+   */
   SeismicityRateKernel( ElementSubRegionBase & subRegion ):
     m_R( subRegion.getField< fields::inducedSeismicity::seismicityRate >() ),
     m_logDenom( subRegion.getField< fields::inducedSeismicity::logDenom >() ),
@@ -64,6 +68,11 @@ public:
   {
 public:
 
+    /**
+     * @brief Constructor
+     * @param directEffect the direct effect coefficient
+     * @param backgroundStressingRate the background stressing rate
+     */
     GEOS_HOST_DEVICE
     StackVariables( real64 const directEffect,
                     real64 const backgroundStressingRate ):
@@ -74,17 +83,27 @@ public:
       effectiveNormalTraction( 0.0 )
     {}
 
+    /// Direct effect coefficient
     real64 const directEffectValue;
 
+    /// Background stressing rate
     real64 const backgroundStressingRateValue;
 
+    /// Effective normal traction at the initial time, positive in compression
     real64 effectiveNormalTraction_0;
 
+    /// Effective normal traction at the beginning of the time step, positive in compression
     real64 effectiveNormalTraction_n;
 
+    /// Effective normal traction at the end of the time step, positive in compression
     real64 effectiveNormalTraction;
   };
 
+  /**
+   * @brief Set the effective normal tractions, positive in compression, to minus the projected normal tractions
+   * @param k the element index
+   * @param stack the stack variables
+   */
   GEOS_HOST_DEVICE
   void setup( localIndex const k,
               StackVariables & stack ) const
@@ -94,6 +113,13 @@ public:
     stack.effectiveNormalTraction   = -m_sigma[k];
   }
 
+  /**
+   * @brief Advance the log of the denominator of the integral solution over one step, and update the seismicity rate
+   * @param k the element index
+   * @param time_n the time at the beginning of the step
+   * @param dt the time step
+   * @param stack the stack variables
+   */
   GEOS_HOST_DEVICE
   void computeSeismicityRate( localIndex const k,
                               real64 const & time_n,
@@ -120,29 +146,44 @@ public:
 
 protected:
 
+  /// Seismicity rate
   arrayView1d< real64 > m_R;
 
+  /// Log of the denominator of the integral solution
   arrayView1d< real64 > m_logDenom;
 
+  /// Projected normal traction at the initial time
   arrayView1d< real64 const > m_sigma_0;
 
+  /// Projected normal traction at the beginning of the time step
   arrayView1d< real64 const > m_sigma_n;
 
+  /// Projected normal traction at the end of the time step
   arrayView1d< real64 const > m_sigma;
 
+  /// Projected shear traction at the initial time
   arrayView1d< real64 const > m_tau_0;
 
+  /// Projected shear traction at the beginning of the time step
   arrayView1d< real64 const > m_tau_n;
 
+  /// Projected shear traction at the end of the time step
   arrayView1d< real64 const > m_tau;
 };
 
-
+/**
+ * @class SeismicityRateKernelPoroelastic
+ * @brief Seismicity rate kernel in which the pore pressure is subtracted from the compressive normal traction
+ */
 class SeismicityRateKernelPoroelastic : public SeismicityRateKernel
 {
 
 public:
 
+  /**
+   * @brief Constructor
+   * @param subRegion the element subregion holding the projected tractions, the pressure and the seismicity rate
+   */
   SeismicityRateKernelPoroelastic( ElementSubRegionBase & subRegion ):
     SeismicityRateKernel( subRegion ),
     m_pressure_0( subRegion.getField< fields::flow::initialPressure >() ),
@@ -150,6 +191,12 @@ public:
     m_pressure( subRegion.getField< fields::flow::pressure >() )
   {}
 
+  /**
+   * @brief Set the effective normal tractions, positive in compression, to minus the projected normal traction minus
+   * the pressure
+   * @param k the element index
+   * @param stack the stack variables
+   */
   GEOS_HOST_DEVICE
   void setup( localIndex const k,
               StackVariables & stack ) const
@@ -172,6 +219,12 @@ private:
 /**
  * @brief Performs the kernel launch
  * @tparam POLICY the policy used in the RAJA kernels
+ * @tparam ISPORO whether to subtract the pore pressure from the normal traction
+ * @param subRegion the element subregion
+ * @param time_n the time at the beginning of the step
+ * @param dt the time step
+ * @param directEffectValue the direct effect coefficient
+ * @param backgroundStressingRateValue the background stressing rate
  */
 template< typename POLICY, bool ISPORO >
 static void

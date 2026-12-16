@@ -74,7 +74,19 @@ public:
 
   /**
    * @brief Constructor
-   * @copydoc geos::finiteElement::ImplicitKernelBase::ImplicitKernelBase
+   * @param nodeManager Reference to the NodeManager object.
+   * @param edgeManager Reference to the EdgeManager object.
+   * @param faceManager Reference to the FaceManager object.
+   * @param targetRegionIndex Index of the region the subregion belongs to.
+   * @param elementSubRegion Reference to the subregion on which the kernel operates.
+   * @param finiteElementSpace Placeholder for the finite element space object.
+   * @param inputConstitutiveType The constitutive object.
+   * @param embeddedSurfSubRegion Reference to the embedded surface subregion (the fracture elements).
+   * @param uDofNumber The global dof numbers of the nodal displacements.
+   * @param rankOffset dof index offset of current rank
+   * @param inputMatrix Reference to the Jacobian matrix.
+   * @param inputRhs Reference to the RHS vector.
+   * @param inputDt The timestep for the physics update.
    * @param inputGravityVector The gravity vector.
    */
   EFEMKernelsBase( NodeManager const & nodeManager,
@@ -236,6 +248,15 @@ public:
   }
   //END_kernelLauncher
 
+  /**
+   * @brief Accumulate the jump blocks of the cut cell at a quadrature point.
+   * @details With B the strain operator, C the compatibility operator, E the equilibrium operator (scaled by
+   *   -area/volume) and D the elastic stiffness, the blocks E D C (Kww), E D B (Kwu) and B^T D C (Kuw), and the
+   *   vector E sigma, with sigma the effective stress, are weighted by -detJ and accumulated.
+   * @param k The element index.
+   * @param q The quadrature point index.
+   * @param stack The StackVariables object that hold the stack variables relevant to the kernel.
+   */
   GEOS_HOST_DEVICE
   inline
   void quadraturePointKernel( localIndex const k,
@@ -312,29 +333,40 @@ public:
 
 protected:
 
+  /// The displacement jump of each embedded fracture element (local frame: normal, tangent 1, tangent 2).
   arrayView2d< real64 > const m_w;
 
   /// The effective stress at the current time
   arrayView3d< real64 const, solid::STRESS_USD > m_effStress;
 
+  /// The traction of each embedded fracture element in the local frame.
   arrayView2d< real64 const > const m_tractionVec;
 
+  /// The derivative of the traction with respect to the displacement jump.
   arrayView3d< real64 const > const m_dTraction_dJump;
 
+  /// The unit normal vector of each embedded fracture element.
   arrayView2d< real64 const > const m_nVec;
 
+  /// The first unit tangent vector of each embedded fracture element.
   arrayView2d< real64 const > const m_tVec1;
 
+  /// The second unit tangent vector of each embedded fracture element.
   arrayView2d< real64 const > const m_tVec2;
 
+  /// The center of each embedded fracture element.
   arrayView2d< real64 const > const m_surfaceCenter;
 
+  /// The area of each embedded fracture element.
   arrayView1d< real64 const > const m_surfaceArea;
 
+  /// The volume of each cell.
   arrayView1d< real64 const > const m_elementVolume;
 
+  /// The list of cells cut by an embedded fracture.
   SortedArrayView< localIndex const > const m_fracturedElems;
 
+  /// The map from a cell to the embedded fracture elements that cut it.
   ArrayOfArraysView< localIndex const > const m_cellsToEmbeddedSurfaces;
 };
 

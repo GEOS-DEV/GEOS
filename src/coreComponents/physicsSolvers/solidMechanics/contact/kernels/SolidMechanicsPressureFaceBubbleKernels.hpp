@@ -75,7 +75,19 @@ public:
 
   /**
    * @brief Constructor
-   * @copydoc geos::finiteElement::ImplicitKernelBase::ImplicitKernelBase
+   * @param nodeManager Reference to the NodeManager object.
+   * @param edgeManager Reference to the EdgeManager object.
+   * @param faceManager Reference to the FaceManager object.
+   * @param targetRegionIndex Index of the region the subregion belongs to.
+   * @param elementSubRegion Reference to the subregion on which the kernel operates.
+   * @param finiteElementSpace Placeholder for the finite element space object.
+   * @param inputConstitutiveType The constitutive object.
+   * @param uDofNumber The global dof numbers of the nodal displacements.
+   * @param bDofNumber The global dof numbers of the face bubble displacements.
+   * @param rankOffset dof index offset of current rank
+   * @param inputMatrix Reference to the Jacobian matrix.
+   * @param inputRhs Reference to the RHS vector.
+   * @param inputDt The timestep for the physics update.
    */
   PressureFaceBubbleKernels( NodeManager const & nodeManager,
                              EdgeManager const & edgeManager,
@@ -204,6 +216,11 @@ public:
   }
   //END_kernelLauncher
 
+  /**
+   * @brief Copy the incremental displacements, the bubble dof numbers and the cell pressure to the stack.
+   * @param kk The index of the element in the list of bubble elements.
+   * @param stack The StackVariables object that hold the stack variables relevant to the kernel.
+   */
   GEOS_HOST_DEVICE
   inline
   void setup( localIndex const kk,
@@ -237,6 +254,15 @@ public:
   }
 
 
+  /**
+   * @brief Accumulate the pressure term of the bubble residual at a quadrature point, and add the bubble
+   *   volumetric strain increment to the mean total stress used by the fixed-stress porosity update.
+   * @details The bubble residual receives -Bb^T ( -b p I ) detJ, with Bb the bubble strain operator, b the Biot
+   *   coefficient and p the cell pressure.
+   * @param kk The index of the element in the list of bubble elements.
+   * @param q The quadrature point index.
+   * @param stack The StackVariables object that hold the stack variables relevant to the kernel.
+   */
   GEOS_HOST_DEVICE
   inline
   void quadraturePointKernel( localIndex const kk,
@@ -284,6 +310,12 @@ public:
 
   }
 
+  /**
+   * @brief Assemble the bubble residual of the face carrying the bubble.
+   * @param kk The index of the element in the list of bubble elements.
+   * @param stack The StackVariables object that hold the stack variables relevant to the kernel.
+   * @return 0
+   */
   GEOS_HOST_DEVICE
   inline
   real64 complete( localIndex const kk,

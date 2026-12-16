@@ -38,6 +38,10 @@ class FrictionlessContactUpdates : public FrictionBaseUpdates
 {
 public:
 
+  /**
+   * @brief Constructor.
+   * @param displacementJumpThreshold threshold on the normal displacement jump above which an element is open [m]
+   */
   FrictionlessContactUpdates( real64 const & displacementJumpThreshold )
     : FrictionBaseUpdates( displacementJumpThreshold )
   {}
@@ -91,6 +95,10 @@ public:
    */
   static string catalogName() { return "FrictionlessContact"; }
 
+  /**
+   * @brief Get the catalog name of this model.
+   * @return the catalog name
+   */
   virtual string getCatalogName() const override { return catalogName(); }
 
   /// Type of kernel wrapper for in-kernel update

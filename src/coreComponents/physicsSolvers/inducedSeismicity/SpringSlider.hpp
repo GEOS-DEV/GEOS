@@ -25,25 +25,40 @@
 namespace geos
 {
 
+/**
+ * @class SpringSlider
+ * @brief Rate-and-state spring-slider test problem.
+ * @tparam RSSOLVER_TYPE the rate-and-state solver (implicit or explicit) this class derives from
+ * @details The shear traction of each fault element is loaded by a spring, without a stress solver.
+ */
 template< typename RSSOLVER_TYPE = ImplicitQDRateAndState >
 class SpringSlider : public RSSOLVER_TYPE
 {
 public:
 
+  /// Deleted default constructor
   SpringSlider() = delete;
 
+  /**
+   * @brief Constructor
+   * @param name the name of this instantiation of the solver in the repository
+   * @param parent the parent group of the solver
+   */
   SpringSlider( const string & name,
                 dataRepository::Group * const parent );
 
   /// Destructor
   virtual ~SpringSlider() override;
 
+  /// @return the name of this solver in the object catalog
   static string catalogName() { return RSSOLVER_TYPE::derivedSolverPrefix() + "SpringSlider"; }
 
+  /// @return the name of this solver in the object catalog
   virtual string getCatalogName() const override { return catalogName(); }
 
   virtual void registerDataOnMesh( dataRepository::Group & meshBodies ) override;
 
+  /// Keys of the data registered by this solver
   struct viewKeyStruct : public RSSOLVER_TYPE::viewKeyStruct
   {};
 
@@ -52,6 +67,15 @@ public:
                                  const int cycleNumber,
                                  DomainPartition & domain ) const override final;
 
+  /**
+   * @brief Update the shear traction from the spring load
+   * @details tau = tau_n + tauRate * dt - k * deltaSlip, per shear component, with
+   * tauRate = 1e-4 and k = 0.9 times the critical stiffness normalTraction * ( b - a ) / Dc.
+   * @tparam FRICTION_TYPE the type of the rate-and-state friction kernel wrapper
+   * @param subRegion the fault subregion
+   * @param frictionLaw the friction kernel wrapper
+   * @param dt the time step
+   */
   template< typename FRICTION_TYPE >
   void updateShearTraction( SurfaceElementSubRegion & subRegion,
                             FRICTION_TYPE & frictionLaw,

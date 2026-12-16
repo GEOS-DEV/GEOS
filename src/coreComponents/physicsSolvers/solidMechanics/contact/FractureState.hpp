@@ -38,6 +38,7 @@ namespace contact
  */
 struct FractureState
 {
+  /// Contact state of a fracture element.
   enum State : integer
   {
     /// element is closed and does not slide: no normal jump, and no tangential jump other than the elastic slip
@@ -53,6 +54,7 @@ struct FractureState
   };
 };
 
+/// Declare strings associated with the fracture state values.
 ENUM_STRINGS( FractureState::State, "stick", "new_slip", "slip", "open" );
 
 }
