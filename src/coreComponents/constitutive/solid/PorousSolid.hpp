@@ -70,7 +70,7 @@ public:
                                         pressure, pressure_k, pressure_n,
                                         temperature, temperature_k, temperature_n );
 
-    updatePermeabilityFromPorosity( k, q, pressure, false );
+    updatePermeabilityFromPressureAndPorosity( k, q, pressure, false );
   }
 
   GEOS_HOST_DEVICE
@@ -298,9 +298,9 @@ private:
    */
   GEOS_HOST_DEVICE
   void updatePermeabilityFromPressureAndPorosity( localIndex const k,
-                                       localIndex const q,
-                                       real64 const & pressure,
-                                       integer const useInitialPorosity ) const
+                                                  localIndex const q,
+                                                  real64 const & pressure,
+                                                  integer const useInitialPorosity ) const
   {
     localIndex const numQuad = m_porosityUpdate.numGauss();
     if( q != numQuad - 1 )
