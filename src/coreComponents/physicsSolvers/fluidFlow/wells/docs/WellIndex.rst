@@ -119,15 +119,18 @@ Fallback
 If the reservoir element is not a cell element, for instance a surface element of a fracture, or if no chord is found, GEOS falls back to the axis method.
 It snaps the well to the axis with the largest component of :math:`\mathbf{u}` and uses the Peaceman index along that axis with :math:`h` equal to the element size along it.
 
+When several perforations of a well fall in the same element, they share its chord.
+Each perforation takes the part of the well line inside the element that is closer to it than to the next perforations on either side, and its index is scaled by that fraction of the chord.
+Perforations 0.5 m and 1.5 m below the top of a 2 m element each get half of the index of the element, so the element is counted once.
+Without a chord, the perforations share the index equally.
+
 Limits of the method
 =====================
 
-The method has three known limits.
+The method has two known limits.
 
 - On tetrahedra, wedges and pyramids, the transverse sizes :math:`d_1, d_2` come from the bounding box of the element, which overestimates them and the equivalent radius.
   On hexahedra they come from the face centers, which assumes that opposite faces are roughly parallel.
-- The chord is the length of the whole well line inside the element.
-  When several perforations fall in the same element, each of them gets the full chord, so the element is counted more than once.
 - The Peaceman formulas assume steady radial flow far from the ends of the well.
   End effects near the toe and the heel, and the interaction between neighboring wells, are not modeled.
 

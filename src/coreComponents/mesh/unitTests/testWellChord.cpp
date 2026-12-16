@@ -325,6 +325,61 @@ TEST( HexahedronWidths, notAHexahedron )
   EXPECT_FALSE( widths( wedge(), d ) );
 }
 
+/// Shares of a vertical chord from z = 0 to z = 2 among perforations at the given heights
+array1d< real64 > sharesAlongZ( stdVector< real64 > const & heights )
+{
+  localIndex const n = LvArray::integerConversion< localIndex >( heights.size() );
+  array2d< real64 > points( n, 3 );
+  array2d< real64 > dirs( n, 3 );
+  array1d< real64 > lows( n );
+  array1d< real64 > highs( n );
+  array1d< real64 > shares( n );
+  for( localIndex k = 0; k < n; ++k )
+  {
+    points[k][0] = 1;
+    points[k][1] = 1;
+    points[k][2] = heights[k];
+    dirs[k][2] = -1;   // top to bottom
+    lows[k] = heights[k] - 2;
+    highs[k] = heights[k];
+  }
+  PerforationData::chordShares( points.toViewConst(), dirs.toViewConst(), lows.toViewConst(), highs.toViewConst(), shares.toView() );
+  return shares;
+}
+
+TEST( ChordShares, evenlySpaced )
+{
+  // two perforations at 0.5 and 1.5 m: each takes 1 m of the 2 m chord
+  array1d< real64 > const s = sharesAlongZ( { 0.5, 1.5 } );
+  EXPECT_NEAR( s[0], 0.5, TOL );
+  EXPECT_NEAR( s[1], 0.5, TOL );
+}
+
+TEST( ChordShares, unevenlySpaced )
+{
+  // perforations at 0.2, 0.6 and 1.8 m: midpoints at 0.4 and 1.2 m, so 0.4, 0.8 and 0.8 m of the chord
+  array1d< real64 > const s = sharesAlongZ( { 0.2, 0.6, 1.8 } );
+  EXPECT_NEAR( s[0], 0.2, TOL );
+  EXPECT_NEAR( s[1], 0.4, TOL );
+  EXPECT_NEAR( s[2], 0.4, TOL );
+  EXPECT_NEAR( s[0] + s[1] + s[2], 1.0, TOL );
+}
+
+TEST( ChordShares, samePlace )
+{
+  // two perforations at the same depth and one above: the pair splits the lower part
+  array1d< real64 > const s = sharesAlongZ( { 0.5, 0.5, 1.5 } );
+  EXPECT_NEAR( s[0], 0.25, TOL );
+  EXPECT_NEAR( s[1], 0.25, TOL );
+  EXPECT_NEAR( s[2], 0.5, TOL );
+}
+
+TEST( ChordShares, singlePerforation )
+{
+  array1d< real64 > const s = sharesAlongZ( { 0.7 } );
+  EXPECT_NEAR( s[0], 1.0, TOL );
+}
+
 int main( int argc, char * * argv )
 {
   ::testing::InitGoogleTest( &argc, argv );

@@ -397,6 +397,23 @@ TEST_F( WellIndexProjectionTest, verticalAndSlantedWells )
   }
 }
 
+/// Two perforations in one cell share its chord: each gets half of the index of the cell
+TEST_F( WellIndexProjectionTest, twoPerforationsInOneCell )
+{
+  Perm const k{ 1.0e-13, 1.0e-13, 1.0e-14 };
+  // perforations at z = 9.5 m and z = 8.5 m, both in the cell from 8 to 10 m
+  setup( problem( internalMesh( "C3D8" ), "</InternalMesh>",
+                  well( "vertical", 1, { 50, 10, 22 }, { 50, 10, 0 }, 12.5, 13.5 ) +
+                  well( "other", 2, { 10, 10, 22 }, { 10, 10, 0 }, 13, 21 ), k ) );   // the problem has two wells
+  localIndex numChecked = 0;
+  for( PerfInfo const & p : perforations( 1 ) )
+  {
+    EXPECT_NEAR( p.trans, 0.5 * peaceman( DX, DY, DZ, k.kx, k.ky ), 1e-10 * p.trans );
+    ++numChecked;
+  }
+  EXPECT_EQ( MpiWrapper::sum( numChecked ), 2 );
+}
+
 /// Horizontal wells: along y (unchanged index) and along the x-y diagonal
 TEST_F( WellIndexProjectionTest, horizontalWells )
 {
