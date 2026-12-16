@@ -30,6 +30,10 @@ namespace thermalConformingFracturesKernels
 
 /**
  * @class ThermalConformingFracturesConnectorBasedAssemblyKernel
+ * @brief Thermal single-phase flux kernel on the conforming fracture elements: adds the energy fluxes, their
+ *        Jacobian and their derivatives wrt the normal jump to an isothermal kernel.
+ * @tparam NUM_EQN number of equations per element
+ * @tparam NUM_DOF number of degrees of freedom per element
  * @tparam BASE_KERNEL the isothermal ConnectorBasedAssemblyKernel this thermal layer extends (enthalpy-carried
  *   advective flux, conductive flux, energy-balance row/Jacobian assembly, dR_dAper energy-block write).
  *   It is shared by the Lagrange-multiplier and Augmented-Lagrangian contact formulations.

@@ -30,7 +30,17 @@ namespace solidMechanicsConformingContactKernels
 {
 
 /**
- * @copydoc geos::finiteElement::ImplicitKernelBase
+ * @brief Kernel that computes the displacement jump, its increment over the time step and the slip of each
+ *   conforming fracture element.
+ * @details The jump is the average over the element of the displacement of the second face (elemsToFaces[k][1])
+ *   minus the displacement of the first face (elemsToFaces[k][0]), nodal and bubble parts, in the local frame:
+ *   g = R^T ( Atu u + Atb b ) / area and Delta g = R^T ( Atu Delta u + Atb Delta b ) / area, with Delta u and
+ *   Delta b the increments since the beginning of the time step. Column 0 of R is the normal n, computed from
+ *   n_0 - n_1, the normals of the two faces (ComputeRotationMatricesKernel); the face normals point out of their
+ *   cells, so n points from the first face towards the second, and g[0] > 0 means opening. The slip is the norm of
+ *   g[1] and g[2]. Nothing is assembled.
+ * @tparam CONSTITUTIVE_TYPE the friction law (unused)
+ * @tparam FE_TYPE the finite element of the fracture faces
  */
 template< typename CONSTITUTIVE_TYPE,
           typename FE_TYPE >

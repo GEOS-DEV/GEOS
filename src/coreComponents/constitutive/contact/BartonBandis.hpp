@@ -32,8 +32,7 @@ namespace constitutive
 
 /**
  * @class BartonBandisUpdates
- *
- * This class is used for in-kernel hydraulic aperture updates
+ * @brief In-kernel update of the Barton-Bandis hydraulic aperture, see BartonBandis.
  */
 class BartonBandisUpdates
 {
@@ -95,9 +94,19 @@ private:
 
 /**
  * @class BartonBandis
+ * @brief Barton-Bandis hydraulic aperture model.
  *
- * Barton-Bandis hydraulic aperture model: the hydraulic aperture of a closed fracture decreases with the
- * compressive normal traction, and that of an open fracture is the reference aperture plus the normal jump.
+ * Two apertures are distinguished on a fracture element. The mechanical aperture is the normal displacement jump
+ * g_N (positive in opening). It closes to zero, or below with a penalty-type enforcement, when the faces touch. The
+ * hydraulic aperture a_h is the one seen by the flow: it sets the fracture pore volume ( a_h * area ) and the
+ * permeability. It stays positive when the fracture is closed. This model gives
+ * - Open element: a_h = a_0 + g_N;
+ * - other states: a_h = a_0 / ( 1 - 9 * t_N / sigma_ref ), with t_N the normal traction (negative in compression),
+ *   a_0 the reference aperture and sigma_ref the reference normal stress. The factor 9 makes a_h = a_0 / 10, a 90%
+ *   reduction, when the compressive stress -t_N equals sigma_ref; this is the same closure law as in
+ *   WillisRichardsPermeability.
+ * The two branches give a_h = a_0 at g_N = 0 and t_N = 0, so a_h is continuous at opening if the normal traction
+ * vanishes there.
  */
 class BartonBandis : public HydraulicApertureBase
 {

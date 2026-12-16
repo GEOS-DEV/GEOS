@@ -35,11 +35,14 @@ namespace rateAndStateKernels
  * @class ExplicitRateAndStateKernel
  * @brief Solves for the slip rate of each fault element at fixed traction and state
  * @tparam FRICTION_LAW_TYPE the rate-and-state friction law type
- * @details Used by the explicit (Runge-Kutta) solver, where the state variable is integrated
- * separately. The scalar residual is
- * F(V) = |tau| - eta V - sigma_n f( V, theta ),
- * with tau the shear traction, eta the shear impedance, sigma_n the normal traction and f the
- * friction coefficient. Newton updates of V are kept in [0, |tau| / eta].
+ * @details Used by the explicit (Runge-Kutta) solver, where the state variable Psi is integrated
+ * separately by the Runge-Kutta kernels and is fixed here. The only unknown is the slip rate V, and the scalar
+ * residual is the quasi-dynamic force balance
+ *   F( V ) = |tau| - eta * V - sigma_n * mu( V, Psi ),   dF/dV = -eta - sigma_n * dmu/dV,
+ * with tau the shear traction vector, eta the shear impedance, sigma_n the normal traction (positive in compression)
+ * and mu the friction coefficient of constitutive::RateAndStateFriction.
+ * Only the upper end of the bracket [0, |tau| / eta] is enforced: a slip rate above it, before or after a Newton
+ * update, is reset to half of it (the factor 0.5; its origin is not documented). No lower bound is applied.
  */
 template< typename FRICTION_LAW_TYPE >
 class ExplicitRateAndStateKernel
@@ -175,6 +178,8 @@ public:
 
   /**
    * @brief Performs the kernel launch
+   * @details The convergence flag returned by newtonSolve is not checked: after maxNewtonIter iterations the slip
+   * rate is used as is, and dt is always returned as accepted.
    * @tparam POLICY the policy used in the RAJA kernels
    * @param subRegion the fault subregion
    * @param kernel the kernel

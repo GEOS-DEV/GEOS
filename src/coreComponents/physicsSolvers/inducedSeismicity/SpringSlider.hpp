@@ -83,6 +83,12 @@ public:
 
 private:
 
+  /**
+   * @brief Spring loading parameters of one element
+   * @details tauRate = 1e-4 is the shear loading rate, and the spring stiffness is 0.9 times the critical stiffness
+   * normalTraction * ( b - a ) / Dc, which makes the slider unstable. The origin of the values 1e-4 and 0.9 is not
+   * documented.
+   */
   class SpringSliderParameters
   {
 public:

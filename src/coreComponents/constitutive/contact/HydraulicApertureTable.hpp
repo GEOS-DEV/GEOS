@@ -33,8 +33,7 @@ namespace constitutive
 
 /**
  * @class HydraulicApertureTableUpdates
- *
- * This class is used for in-kernel hydraulic aperture updates
+ * @brief In-kernel update of the tabulated hydraulic aperture, see HydraulicApertureTable.
  */
 class HydraulicApertureTableUpdates
 {

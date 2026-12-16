@@ -33,8 +33,13 @@ namespace solidMechanicsConformingContactKernels
 /**
  * @brief Base class of the conforming contact kernels, used by the Lagrange multiplier, bubble stabilization and
  * augmented Lagrangian contact solvers.
+ * @details The quadrature point kernel accumulates the jump operators of each fracture element: Atu maps the nodal
+ * displacements of the two faces (first face elemsToFaces[k][0], then second face) to the integral of the jump
+ * over the element in the global frame, with -N on the first face and +N on the second face, and Atb does the same
+ * for the bubble displacements. The jump in the local frame is g = R^T ( Atu u + Atb b ) / area, with column 0 of
+ * the rotation matrix R the normal pointing from the first face towards the second (see DispJumpUpdate); g[0] > 0
+ * is opening.
  * @copydoc geos::finiteElement::InterfaceKernelBase
- *
  */
 template< typename CONSTITUTIVE_TYPE,
           typename FE_TYPE >

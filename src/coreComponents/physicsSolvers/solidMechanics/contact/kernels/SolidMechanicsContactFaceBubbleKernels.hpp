@@ -33,9 +33,14 @@ namespace solidMechanicsConformingContactKernels
 {
 
 /**
- * @brief Implements kernels for solving quasi-static equilibrium.
+ * @brief Kernel that assembles the face bubble blocks of the cells adjacent to a conforming fracture.
+ * @details Each cell adjacent to the fracture is enriched with the bubble function of its fracture face. The kernel
+ *   assembles, for that face only, the blocks -Bb^T D Bb (bubble-bubble), -Bb^T D B (bubble-displacement) and
+ *   -B^T D Bb (displacement-bubble), with B and Bb the strain operators of the nodal and bubble shape functions and
+ *   D the elastic stiffness, and the corresponding residuals, with the sign convention of the solid mechanics
+ *   kernels (r = f_ext - f_int, Jacobian dr/du). The bubble residual uses the stored stress and assumes a linear
+ *   elastic response of the enrichment.
  * @copydoc geos::finiteElement::ImplicitKernelBase
- *
  */
 template< typename SUBREGION_TYPE,
           typename CONSTITUTIVE_TYPE,

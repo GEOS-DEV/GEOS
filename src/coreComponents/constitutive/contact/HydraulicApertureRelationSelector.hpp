@@ -30,6 +30,12 @@ namespace geos
 namespace constitutive
 {
 
+/**
+ * @brief Call a function with the constant hydraulic aperture model cast to its actual type.
+ * @tparam LAMBDA type of the function
+ * @param contact the hydraulic aperture model (HydraulicApertureTable or BartonBandis)
+ * @param lambda the function, called with the cast model
+ */
 template< typename LAMBDA >
 void constitutiveUpdatePassThru( HydraulicApertureBase const & contact,
                                  LAMBDA && lambda )
@@ -38,6 +44,12 @@ void constitutiveUpdatePassThru( HydraulicApertureBase const & contact,
                                BartonBandis >::execute( contact, std::forward< LAMBDA >( lambda ) );
 }
 
+/**
+ * @brief Call a function with the hydraulic aperture model cast to its actual type.
+ * @tparam LAMBDA type of the function
+ * @param contact the hydraulic aperture model (HydraulicApertureTable or BartonBandis)
+ * @param lambda the function, called with the cast model
+ */
 template< typename LAMBDA >
 void constitutiveUpdatePassThru( HydraulicApertureBase & contact,
                                  LAMBDA && lambda )

@@ -30,9 +30,20 @@ namespace rateAndStateKernels
  *
  * @brief Kernel that solves the rate-and-state equations of each fracture element at fixed tractions.
  *
- * @details For each element, Newton's method solves two equations for the slip rate V and the state variable theta:
- * the scalar force balance |tau| - shearImpedance * V - normalTraction * f( V, theta ) = 0, and the backward Euler
- * discretization of the state evolution law of the friction model.
+ * @details The tractions are fixed during the solve: the shear traction vector tau and the normal traction sigma_n
+ * come from the stress update of the solver. sigma_n is positive in compression here (the quasi-dynamic solver sets
+ * normalTraction = backgroundNormalStress - contact traction, and contact tractions are negative in compression).
+ *
+ * Unknowns per element: the state variable Psi (a friction value, see constitutive::RateAndStateFriction) and the
+ * slip rate V. Newton's method solves
+ *   R0 = |tau| - eta * V - sigma_n * mu( V, Psi ) = 0             (quasi-dynamic force balance, eta = shear impedance)
+ *   R1 = ( Psi - Psi_n ) / dt - g( V, Psi ) = 0                   (backward Euler step of d Psi / dt = g( V, Psi ))
+ * with mu the friction coefficient and g the aging or slip law of the friction model. The unknown vector is
+ * ordered ( Psi, V ), so the Jacobian is
+ *   J = [ -sigma_n dmu/dPsi        -eta - sigma_n dmu/dV ]
+ *       [ 1/dt - dg/dPsi           -dg/dV                ].
+ * The two residuals have different units (stress and 1/s) and are combined unscaled in the l2 norm used by
+ * checkConvergence.
  * @tparam FRICTION_LAW_TYPE the rate-and-state friction law type
  */
 template< typename FRICTION_LAW_TYPE >
@@ -113,7 +124,10 @@ public:
 
   /**
    * @brief Solve the 2x2 Newton system and update state and slip rate
-   * @details The update is scaled so that the slip rate stays in [0, |tau| / shearImpedance].
+   * @details The Newton update ( dPsi, dV ) solves J ( dPsi, dV ) = -R. The slip rate is bracketed in
+   * [0, |tau| / eta]: at the upper end, R0 = -sigma_n mu is not positive for mu, sigma_n >= 0. If V + dV would leave
+   * the bracket, the whole update ( dPsi and dV ) is scaled so that V moves half of the way to the violated bound
+   * (the factor 0.5). The factor 0.5 is a damping choice; its origin is not documented.
    * @param k the fault element index
    * @param stack the stack variables
    */
@@ -201,6 +215,10 @@ public:
 
   /**
    * @brief Solve the local equations on all elements, halving dt after a failed attempt (5 attempts at most)
+   * @details After a failed attempt, Psi and V are reset to their start-of-step values on all elements and the
+   * local time step is halved. After 5 failed attempts the run stops with an error; the origin of the value 5 is not
+   * documented. On success, udpateVariables projects the slip velocity and stores Psi and V as the new start-of-step
+   * values, so that a following substep (see createAndLaunch) starts from them.
    * @tparam POLICY the policy used in the RAJA kernels
    * @param subRegion the fault subregion
    * @param kernel the kernel

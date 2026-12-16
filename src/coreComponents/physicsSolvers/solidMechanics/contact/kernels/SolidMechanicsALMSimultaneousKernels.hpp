@@ -31,7 +31,19 @@ namespace solidMechanicsALMKernels
 {
 
 /**
- * @copydoc geos::finiteElement::ImplicitKernelBase
+ * @brief Augmented Lagrangian contact kernel with a traction linear in the jump (simultaneous = 1).
+ * @details For each fracture element, the traction is tTrial = t + K [ g[0], g[1] - gOld[1], g[2] - gOld[2] ],
+ * with t the multiplier, g the jump, gOld the jump of the previous time step and K the penalty matrix frozen during
+ * the Newton loop: k_N (column 0) on the normal, columns 2, 3, 4 for the tangential entries 11, 22, 12. There is
+ * no return mapping and no state change in this kernel; they happen in the outer loop of the solver.
+ * Residual sign convention: as in the solid mechanics kernels, the assembled residual is r = f_ext - f_int and the
+ * Jacobian is dr/du. The traction of the fracture enters r as -(R^T Atu)^T t on the nodal displacements and
+ * -(R^T Atb)^T t on the bubble displacements, so the nodes of the first face receive + N R t and those of the
+ * second face - N R t. With t_N < 0 in compression, the second face is pushed along +n, away from the first face.
+ * The Jacobian block of the nodal displacements is -Atu^T R ( K / area ) R^T Atu, and similarly for the bubble
+ * blocks (K is stored with a minus sign in the stack).
+ * @tparam CONSTITUTIVE_TYPE the friction law
+ * @tparam FE_TYPE the finite element of the fracture faces
  */
 template< typename CONSTITUTIVE_TYPE,
           typename FE_TYPE >

@@ -454,6 +454,8 @@ void SolidMechanicsLagrangeContact::computeTolerances( DomainPartition & domain 
 
             // Finally, compute tolerances for the given fracture element
 
+            // The factors 1 / 2e7 here and 1 / 2 below are hard-coded; their origin is not documented in the code.
+            // averageBoxSize0 is the extent of the cells along x only.
             normalDisplacementTolerance[kfe] = rotatedInvStiffApprox[ 0 ][ 0 ] * averageYoungModulus / 2.e+7;
             minSubRegionNormalDisplacementTolerance.min( normalDisplacementTolerance[kfe] );
             maxSubRegionNormalDisplacementTolerance.max( normalDisplacementTolerance[kfe] );
@@ -1217,6 +1219,9 @@ void SolidMechanicsLagrangeContact::
           stackArray2d< real64, 2 * 3 * ContactSolverBase::m_maxFaceNodes * 3 > dRdU( 3, 2 * 3 * ContactSolverBase::m_maxFaceNodes );
           stackArray2d< real64, 3 * 3 > dRdT( 3, 3 );
 
+          // Traction residual by state, scaled by the element area Ja (see the class description):
+          //   Stick: Ja g_N and Ja ( g_T - gOld_T ); Slip/NewSlip: Ja g_N and Ja ( t_T - tau_lim s/|s| ); Open: Ja t.
+          // dRdU uses d g / d u = -+ nodalArea R^T for the first (kf = 0) and second (kf = 1) face.
           switch( fractureState[kfe] )
           {
             case contact::FractureState::Stick:
@@ -1974,6 +1979,9 @@ bool SolidMechanicsLagrangeContact::updateConfiguration( DomainPartition & domai
         {
           if( ghostRank[kfe] < 0 )
           {
+            // State transitions (see the class description): Open -> Stick on a closing jump, any -> Open on a
+            // tensile traction, otherwise Stick/NewSlip/Slip from the friction limit with a hysteresis of relative
+            // width m_slidingCheckTolerance around tau_lim.
             integer const originalFractureState = fractureState[kfe];
             if( originalFractureState == FractureState::Open )
             {

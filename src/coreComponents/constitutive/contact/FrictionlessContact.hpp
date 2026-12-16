@@ -31,8 +31,8 @@ namespace constitutive
 
 /**
  * @class FrictionlessContactUpdates
- *
- * This class is used for in-kernel contact relation updates
+ * @brief In-kernel update of FrictionlessContact: an element is Open if g_N exceeds displacementJumpThreshold,
+ * otherwise Stick.
  */
 class FrictionlessContactUpdates : public FrictionBaseUpdates
 {
@@ -73,10 +73,7 @@ public:
 
 /**
  * @class FrictionlessContact
- *
- * This class serves as the interface for implementing contact enforcement constitutive relations.
- * This does not include the actual enforcement algorithm, but only the constitutive relations that
- * govern the behavior of the contact. So things like penalty, or friction, or kinematic constraint.
+ * @brief Contact law without friction: only the normal contact condition is enforced.
  */
 class FrictionlessContact : public FrictionBase
 {

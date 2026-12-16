@@ -55,6 +55,15 @@ public:
     constexpr static char const * targetSlipIncrementString() { return "targetSlipIncrement"; }
   };
 
+  /**
+   * @brief Compute the next time step from the slip rate
+   * @details nextDt = targetSlipIncrement / max( V ), with the maximum slip rate over all fault elements and ranks,
+   * so that the fastest element slips by about targetSlipIncrement in the next step.
+   * @param currentTime the current time (unused)
+   * @param currentDt the current time step (unused)
+   * @param domain the domain object
+   * @return the next time step
+   */
   virtual real64 setNextDt( real64 const & currentTime,
                             real64 const & currentDt,
                             DomainPartition & domain ) override final;

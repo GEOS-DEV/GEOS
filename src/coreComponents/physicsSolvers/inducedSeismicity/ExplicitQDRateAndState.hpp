@@ -74,6 +74,10 @@ public:
 
   /**
    * @brief Evaluates whether an adaptive time step was successful
+   * @details The error of the step is the RMS of the scaled local errors (two slip components and the state) of the
+   * fault elements. The step is accepted when the PID update factor is at least acceptSafety, and then the error
+   * history is shifted. Note: the error is reset for each fault subregion, so only the last subregion counts, and each
+   * rank divides its own sum by its own element count before the sum over ranks.
    * @param domain
    */
   void evalTimestep( DomainPartition & domain );

@@ -32,8 +32,13 @@ namespace constitutive
 
 /**
  * @class FrictionBaseUpdates
+ * @brief In-kernel interface of the friction laws used by the contact solvers.
  *
- * This class is used for in-kernel contact relation updates
+ * Conventions shared by all friction laws and contact solvers. Vectors are expressed in the local frame of the
+ * fracture element: component 0 is normal to the fracture, components 1 and 2 are tangential. The normal traction
+ * t_N is negative in compression, the normal displacement jump g_N is positive in opening. The tangential traction
+ * t_T is bounded by the limit tangential traction norm returned by computeLimitTangentialTractionNorm, which is
+ * positive under compression. The fracture states are those of fields::contact::FractureState.
  */
 class FrictionBaseUpdates
 {
@@ -229,10 +234,11 @@ protected:
 
 /**
  * @class FrictionBase
+ * @brief Base class of the friction laws (frictionless, Coulomb, rate and state) of the contact solvers.
  *
- * This class serves as the interface for implementing contact enforcement constitutive relations.
- * This does not include the actual enforcement algorithm, but only the constitutive relations that
- * govern the behavior of the contact. So things like penalty, or friction, or kinematic constraint.
+ * The law gives the limit tangential traction, the fracture state and, for the augmented Lagrangian solver, the
+ * return mapping of the traction. The enforcement algorithm itself (Lagrange multipliers, augmented Lagrangian,
+ * penalty) is in the solvers. See FrictionBaseUpdates for the sign conventions.
  */
 class FrictionBase : public ConstitutiveBase
 {

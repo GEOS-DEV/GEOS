@@ -75,6 +75,15 @@ struct BogackiShampine32Table
  * @brief Runge-Kutta method used to time integrate slip and state. Uses of a high order
  * update used to integrate the solutions, and a lower order update to estimate the error
  * in the time step.
+ * @details The ODE system per fault element is d( deltaSlip ) / dt = Vvec (two shear components) and
+ * d Psi / dt = g( V, Psi ) (aging or slip law of constitutive::RateAndStateFriction). Stage rates are stored per
+ * element as [ slip rate 1, slip rate 2, state rate ]. The slip velocity used at a stage comes from the
+ * ExplicitRateAndStateKernel solve that the solver runs after the stress update of that stage. The shear components
+ * 1 and 2 of the displacement jump follow the slip increment; its normal component 0 is not changed.
+ * For each component, the local error is ( high - low ) / ( absTol + relTol * max( |high|, |low| ) ); the solver
+ * combines the three components into an RMS error for the PID time step controller.
+ * In the FSAL update, slip and state are not recomputed with the b weights: for the Bogacki-Shampine table the last row
+ * of a equals b, so the last stage values already are the high-order solution.
  *
  * @tparam TABLE_TYPE Butcher table defining the Runge-Kutta method.
  * @tparam FRICTION_LAW_TYPE the rate-and-state friction law type

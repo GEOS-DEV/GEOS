@@ -66,6 +66,30 @@ assembleFluidMassResidualDerivativeWrtDisplacement( string const & GEOS_UNUSED_P
 
   GEOS_MARK_FUNCTION;
 
+  // Blocks dR_p/du (and dR_T/du when thermal) of the fracture flow equations w.r.t. the nodal displacements.
+  // The fracture residuals depend on the displacements only through the normal jump gN of each fracture element,
+  // via the hydraulic aperture Ha( gN ) (dHa/dgN is computed by the hydraulic aperture model in
+  // poromechanicsFracturesKernels::StateUpdateKernel; its traction derivative is not used). The chain rule is
+  //   dR/du = dR/dgN * dgN/du,
+  // with gN the area-weighted average of the nodal normal jumps of the element:
+  //   dgN/du_{a,i} = -Nbar_i * nodalArea_a / area   on face 0,
+  //   dgN/du_{a,i} = +Nbar_i * nodalArea_a / area   on face 1,
+  // where Nbar = normalize( n_face0 - n_face1 ), so gN > 0 in opening (same normal and sign as the pressure
+  // force assembled in assembleForceResidualDerivativeWrtPressure).
+  // Three contributions are assembled:
+  //  1. Accumulation, on the rows of element kfe: the fluid volume is vol = Ha * area, and the porosity and the
+  //     fluid properties do not depend on the displacements, so with M = mass / vol
+  //       dR_p/du = M * dVol/du = M * area * dHa/dgN * dgN/du = M * nodalArea_a * dHa/dgN * (-+ Nbar_i),
+  //     and likewise with the energy per unit volume on the energy row when thermal.
+  //  2. Fluxes between fracture elements, on the rows of element kfe: the flux kernels have stored, in
+  //     getDerivativeFluxResidual_dNormalJump(), the derivative of the flux residual of kfe w.r.t. the normal jump
+  //     of every element kfe2 of its stencils (through the transmissibilities, which depend on Ha and on the
+  //     fracture permeability). Each entry is multiplied by dgN(kfe2)/du, computed with the geometry of kfe2
+  //     (its own Nbar, node count and nodal areas) in computeNormalJumpDerivative.
+  //  3. Fracture-matrix fluxes: the fracture-side half-transmissibility depends on Ha of the fracture element kfe;
+  //     the matrix cell row gets dFlux/dgN * dgN(kfe)/du and the fracture row its opposite.
+  // The right-hand side is not modified here.
+
   // The mass-balance block of getDerivativeFluxResidual_dNormalJump() below is one row per
   // fracture element. When m_isThermal, a second (advective + conductive) block for the energy
   // balance is appended after it - see getDerivativeFluxResidual_dNormalJumpEnergyOffset().

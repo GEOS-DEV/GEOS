@@ -30,7 +30,18 @@ namespace solidMechanicsLagrangeContactKernels
 {
 
 /**
- * @copydoc geos::finiteElement::ImplicitKernelBase
+ * @brief Lagrange multiplier contact kernel of the bubble-stabilized solver (SolidMechanicsLagrangeContactBubbleStab),
+ *   applied to the stick elements.
+ * @details The unknowns are the nodal displacements u, the bubble displacements b and the traction t of each element
+ * in the local frame (column 0 of the rotation matrix R is the normal).
+ * - Force residual (r = f_ext - f_int, as in the solid mechanics kernels): -(R^T Atu)^T t and -(R^T Atb)^T t, so
+ *   the first face receives + N R t and the second face - N R t; with t_N < 0 in compression the second face is
+ *   pushed along +n, away from the first face. Blocks dr_u/dt = -(R^T Atu)^T and dr_b/dt = -(R^T Atb)^T.
+ * - Traction residual, stick constraint: -area ( g[0] - j[0] ) and -area ( g[i] - gOld[i] - j[i] ), i = 1, 2,
+ *   with g = R^T ( Atu u + Atb b ) / area the jump, gOld the jump of the previous time step and j the target
+ *   incremental jump. Blocks dr_t/du = -R^T Atu and dr_t/db = -R^T Atb; dr_t/dt is zero.
+ * @tparam CONSTITUTIVE_TYPE the friction law
+ * @tparam FE_TYPE the finite element of the fracture faces
  */
 template< typename CONSTITUTIVE_TYPE,
           typename FE_TYPE >

@@ -33,8 +33,19 @@ namespace constitutive
 
 /**
  * @class CoulombFrictionUpdates
+ * @brief In-kernel update of the Coulomb friction law with cohesion.
  *
- * This class is used for in-kernel contact relation updates
+ * Local frame and signs as in FrictionBaseUpdates: index 0 is normal, t_N < 0 in compression, g_N > 0 in opening.
+ * The limit tangential traction is tau_lim = c - mu * t_N, with c the cohesion and mu the friction coefficient.
+ *
+ * Lagrange multiplier and embedded fracture solvers (computeShearTraction, updateFractureState, updateElasticSlip):
+ * - Stick: t_T = k_s * ( dg_T + g_T^el ), with dg_T = g_T - g_T^n the slip increment over the time step, g_T^el the
+ *   stored elastic slip and k_s the shear stiffness;
+ * - Slip: t_T = tau_lim * dg_T / |dg_T|, a traction on the Coulomb limit in the direction of the slip increment;
+ * - updateFractureState: Open if g_N > -displacementJumpThreshold, else Stick if |t_T| < tau_lim, else Slip.
+ *
+ * Augmented Lagrangian solver (updateTraction, updateTractionOnly, constraintCheck): a return mapping of the
+ * trial traction, see the comments in the body of updateTraction.
  */
 class CoulombFrictionUpdates : public FrictionBaseUpdates
 {
@@ -167,8 +178,10 @@ private:
 
 /**
  * @class CoulombFriction
+ * @brief Coulomb friction law with cohesion: |t_T| <= c - mu * t_N, with t_N negative in compression.
  *
- * Class to provide a CoulombFriction friction model.
+ * Cohesion and friction coefficient are fields on the fracture elements. The shear stiffness is only used by the
+ * stick branch of computeShearTraction. See CoulombFrictionUpdates for the kernel-side formulas.
  */
 class CoulombFriction : public FrictionBase
 {
@@ -412,6 +425,29 @@ inline void CoulombFrictionUpdates::updateTraction( localIndex const k,
 
   using namespace fields::contact;
 
+  // Return mapping of the augmented Lagrangian method, in the local frame (0 normal, 1 and 2 tangential).
+  // Inputs: traction = multiplier t^k of the current augmented Lagrangian iteration, dispJump = g, oldDispJump =
+  // g^n at the beginning of the time step, penalty[0] = k_N and penalty[1] = k_T (penalty layout in
+  // SolidMechanicsAugmentedLagrangianContact).
+  //
+  // 1. Trial traction. The normal part uses the total normal jump, since the target is g_N = 0 in contact; the
+  //    tangential part uses the slip increment over the time step:
+  //      tTrial_N = t_N + k_N * g_N,   tTrial_T = t_T + k_T * ( g_T - g_T^n ).
+  // 2. Normal part: Open (new t_N = 0) if tTrial_N > normalTractionTolerance, else new t_N = tTrial_N.
+  // 3. Limit tau_lim = c - mu * t_N, evaluated with the multiplier t_N if fixedLimitTau, else with the new t_N.
+  // 4. Tangential part, with psi = min( |tTrial_T| / tau_lim, 1 ):
+  //      new t_T = psi * tau_lim * tTrial_T / |tTrial_T|,
+  //    i.e. tTrial_T itself if it is inside the Coulomb cone (Stick) and its projection on the cone otherwise
+  //    (Slip). Two degenerate cases: |tTrial_T| <= tangentialTractionTolerance keeps tTrial_T (first iteration,
+  //    where t and g are zero), tau_lim <= tangentialTractionTolerance gives Slip with new t_T = 0, or tTrial_T if
+  //    fixedLimitTau.
+  //
+  // Sign of dTraction_dDispJump: it holds the derivative with the sign used by the ALM kernels, which assemble the
+  // traction term of the residual as -A^T R t. Its normal entry is -k_N while d( new t_N ) / d g_N = +k_N, and its
+  // tangential block is -k_T times the derivative of the projection. The off-diagonal terms [1][0] and [2][0],
+  // which come from the dependence of tau_lim on t_N, are only computed when symmetric is false.
+  // The commented-out tanh lines are an unused smooth alternative to the min() in psi.
+
   real64 dLimitTangentialTractionNorm_dTraction = 0.0;
   real64 limitTau = 0.0;
 
@@ -546,6 +582,9 @@ inline void CoulombFrictionUpdates::updateTractionOnly( localIndex const k,
   // TODO: Pass this tol as an argument or define a new class member
   real64 const zero = LvArray::NumericLimits< real64 >::epsilon;
 
+  // Same trial traction and projection on the Coulomb cone as updateTraction, without the derivatives, with the
+  // slip increment passed as deltaDispJump, the limit always evaluated with the trial normal traction, and the
+  // normal component left at its trial value even when it is tensile.
   tractionNew[0] = traction[0] + penalty[0] * dispJump[0];
   tractionNew[1] = traction[1] + penalty[1] * deltaDispJump[1];
   tractionNew[2] = traction[2] + penalty[1] * deltaDispJump[2];
@@ -597,6 +636,12 @@ inline void CoulombFrictionUpdates::constraintCheck( localIndex const k,
                                                      integer & condConv ) const
 {
   using namespace fields::contact;
+
+  // Convergence check of the augmented Lagrangian iterations. condConv = 0: constraints satisfied;
+  // 1: an element that is not Open has a tensile normal traction or an opening jump beyond the tolerance;
+  // 2: interpenetration beyond the tolerance; 3: a Stick element slides more than slidingTolerance;
+  // 4: the tangential traction exceeds the Coulomb limit by more than the relative slidingCheckTolerance.
+  // The later cases overwrite the earlier ones, so condConv reports the last violated condition.
 
   // Compute the slip
   real64 const deltaDisp[2] = { deltaDispJump[1],

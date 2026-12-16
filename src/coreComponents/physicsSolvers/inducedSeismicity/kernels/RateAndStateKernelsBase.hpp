@@ -30,6 +30,20 @@ namespace rateAndStateKernels
 
 // TBD: Pass the kernel and add getters for relevant fields to make this function general purpose and avoid
 // wrappers?
+/**
+ * @brief Compute the slip velocity vector of element k from its slip rate (magnitude)
+ * @details The vector force balance tau - eta * Vvec - sigma_n * mu * Vvec / V = 0, with tau the shear traction vector,
+ * eta the shear impedance, sigma_n the normal traction (positive in compression) and mu the friction coefficient,
+ * makes the slip velocity parallel to the shear traction: Vvec = tau / ( eta + sigma_n * mu / V ).
+ * The expression divides by V, so it is not defined for a zero slip rate.
+ * @param k the fault element index
+ * @param frictionCoefficient the friction coefficient mu of element k
+ * @param shearImpedance the shear impedance eta
+ * @param normalTraction the normal traction of each element, positive in compression
+ * @param shearTraction the shear traction vector of each element
+ * @param slipRate the slip rate V of each element
+ * @param slipVelocity the slip velocity vector of each element, set for element k
+ */
 GEOS_HOST_DEVICE
 static void projectSlipRateBase( localIndex const k,
                                  real64 const frictionCoefficient,
@@ -46,6 +60,19 @@ static void projectSlipRateBase( localIndex const k,
   slipVelocity[k][1] = projectionScaling * shearTraction[k][1];
 }
 
+/**
+ * @brief Run local Newton iterations on all elements of a fault subregion
+ * @details Each iteration calls setup, solve and checkConvergence of the kernel on every element. The loop stops when
+ * every element on every rank has converged, or after maxNewtonIter iterations.
+ * @tparam POLICY the policy used in the RAJA kernels
+ * @tparam KERNEL_TYPE the rate-and-state kernel type
+ * @param subRegion the fault subregion
+ * @param kernel the kernel
+ * @param dt the time step
+ * @param maxNewtonIter the maximum number of Newton iterations
+ * @param newtonTol the tolerance passed to the kernel convergence check
+ * @return true if all elements converged
+ */
 template< typename POLICY, typename KERNEL_TYPE >
 static bool newtonSolve( SurfaceElementSubRegion & subRegion,
                          KERNEL_TYPE & kernel,
@@ -127,7 +154,22 @@ void enforceRateAndVelocityConsistency( FRICTION_TYPE const & frictionLawKernelW
 
 /**
  * @brief Performs the kernel launch
+ * @details The step totalDt is split into at most 5 substeps. Each substep calls the kernel's
+ * solveRateAndStateEquation, which returns the time step it actually integrated (the implicit kernel may halve dt;
+ * the explicit kernel always returns dt). The next substep reuses that accepted step. Because the implicit kernel
+ * only halves dt, the accepted steps are totalDt / 2^m with m non-decreasing, so the substeps never overshoot totalDt.
+ * If dt is still remaining after 5 substeps, it is not integrated, and no error or warning is raised (only the log
+ * line of each substep shows it). The origin of the value 5 is not documented.
+ * @tparam KERNEL_TYPE the rate-and-state kernel template
  * @tparam POLICY the policy used in the RAJA kernels
+ * @tparam FRICTION_TYPE the friction law type
+ * @param subRegion the fault subregion
+ * @param frictionLaw the friction law
+ * @param shearImpedance the shear impedance
+ * @param maxNewtonIter the maximum number of Newton iterations
+ * @param newtonTol the Newton tolerance
+ * @param time_n the time at the beginning of the step (unused)
+ * @param totalDt the time step to integrate
  */
 template< template< typename FRICTION_TYPE > class KERNEL_TYPE,
           typename POLICY,
@@ -149,6 +191,8 @@ createAndLaunch( SurfaceElementSubRegion & subRegion,
 
   real64 dtRemaining = totalDt;
   real64 dt = totalDt;
+  // At most 5 substeps. Any dtRemaining left after the loop is silently not integrated, while the caller
+  // (ImplicitQDRateAndState::updateSlip) still computes the slip increment with the full step totalDt.
   for( integer subStep = 0; subStep < 5 && dtRemaining > 0.0; ++subStep )
   {
     real64 dtAccepted = KERNEL_TYPE< FRICTION_TYPE >::template solveRateAndStateEquation< POLICY >( subRegion, kernel, dt, maxNewtonIter, newtonTol );

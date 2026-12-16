@@ -55,6 +55,28 @@ namespace geos
  * Couples the flow in the matrix and in the fracture elements with the contact mechanics: the fracture pressure
  * loads the fracture faces, and the displacement jump sets the fracture aperture, the hydraulic aperture, the
  * fracture permeability and hence the fracture transmissibilities.
+ *
+ * Conventions (shared with the contact solvers): the local frame of a fracture element has the normal as
+ * component 0 (column 0 of the rotation matrix) and the two tangential directions as components 1 and 2; the
+ * normal jump gN is positive in opening and the normal traction tN is negative in compression.
+ *
+ * Fracture pressure on the faces (total versus effective traction). The fracture pressure p is not part of the
+ * contact traction unknown: it is added to the mechanics residual as a separate force on the two faces of each
+ * fracture element, in assembleForceResidualDerivativeWrtPressure. The contribution is
+ *   R_u += p * d( area * gN )/du,
+ * i.e. the work of the pressure on the opening: on face 0 the nodal force is -p * nodalArea * n and on face 1
+ * it is +p * nodalArea * n, so the pressure pushes the faces apart. Its Jacobian block is dR_u/dp = d( area * gN )/du.
+ *  - Lagrange multiplier contact (no face bubbles): n is the normalized difference of the two face normals
+ *    (Nbar = normalize( n_face0 - n_face1 )) and the nodal areas weight each node; the same assembly is used by
+ *    the single-phase and multiphase solvers (the multiphase one uses the element pressure field, without
+ *    capillary pressure).
+ *  - Augmented Lagrangian contact (face bubbles): n is column 0 of the rotation matrix, and the force is
+ *    p * transpose( Atu ) * n on the nodes and p * transpose( Atb ) * n on the face bubbles, Atu and Atb being the
+ *    jump operators of the contact kernels (poromechanicsALMKernels::AssembleForceResidualDerivativeWrtPressure).
+ *
+ * The total normal stress on a fracture face is therefore tN - p: the contact traction tN carries the effective
+ * (Terzaghi) part only, and the friction law sees the effective normal traction. By contrast, the one-way coupled
+ * solver adds p to the stored normal traction after the mechanics solve (OneWayCoupledFractureFlowContactMechanics).
  */
 template< template< typename, typename > class POROMECHANICS_BASE, typename FLOW_SOLVER = SinglePhaseBase, typename CONTACT_SOLVER = SolidMechanicsLagrangeContact >
 class PoromechanicsConformingFractures : public POROMECHANICS_BASE< FLOW_SOLVER, CONTACT_SOLVER >

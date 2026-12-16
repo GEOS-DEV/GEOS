@@ -38,8 +38,20 @@ class RateAndStateFrictionBase {};
 
 /**
  * @class RateAndStateFriction
+ * @brief Regularized rate-and-state friction law, with the aging law or the slip law for the state.
  *
- * Class to provide a RateAndStateFriction friction model.
+ * Unknowns: the slip rate V and a state variable Psi expressed as a friction value. Parameters per element: direct
+ * effect a, evolution effect b, characteristic slip distance Dc, reference slip rate V0 and reference friction
+ * coefficient mu0.
+ * - Friction: mu = a * asinh( V / ( 2 V0 ) * exp( Psi / a ) ). For V / V0 large this is mu = Psi + a * ln( V / V0 ),
+ *   since asinh( x ) is close to ln( 2 x ); the asinh form keeps mu finite and odd in V at V = 0.
+ * - Aging law (USE_SLIP_LAW false): d Psi / dt = ( b / Dc ) * ( V0 * exp( ( mu0 - Psi ) / b ) - V ).
+ * - Slip law (USE_SLIP_LAW true): d Psi / dt = -( V / Dc ) * ( mu - mu0 + ( b - a ) * ln( V / V0 ) ).
+ * With Psi = mu0 + b * ln( V0 * theta / Dc ) these are the classical aging and slip laws for a state theta in
+ * seconds, d theta / dt = 1 - V theta / Dc and d theta / dt = -( V theta / Dc ) ln( V theta / Dc ); for the slip
+ * law, mu is replaced by its large-V form Psi + a ln( V / V0 ).
+ * The friction coefficient field starts at mu0. updateFractureState only distinguishes Open (g_N above
+ * -displacementJumpThreshold) and Slip, since a rate-and-state fault always slides.
  */
 template< typename USE_SLIP_LAW >
 class RateAndStateFriction : public FrictionBase

@@ -31,7 +31,19 @@ namespace solidMechanicsALMKernels
 {
 
 /**
- * @copydoc geos::finiteElement::ImplicitKernelBase
+ * @brief Augmented Lagrangian contact kernel with the return mapping at each assembly (simultaneous = 0).
+ * @details For each fracture element, the traction tNew is the return mapping of the trial traction
+ * (CoulombFrictionUpdates::updateTraction) evaluated from the multiplier t, the jump g and the penalty
+ * coefficients k_N, k_T (columns 0 and 1 of the penalty array), and its derivative D = -d tNew / d g is the
+ * consistent tangent of the return mapping.
+ * Residual sign convention: as in the solid mechanics kernels, the assembled residual is r = f_ext - f_int and the
+ * Jacobian is dr/du. The traction of the fracture enters r as -(R^T Atu)^T t on the nodal displacements and
+ * -(R^T Atb)^T t on the bubble displacements, so the nodes of the first face receive + N R t and those of the
+ * second face - N R t. With t_N < 0 in compression, the second face is pushed along +n, away from the first face.
+ * Consistently with g = R^T ( Atu u + Atb b ) / area, the Jacobian block of the nodal displacements is
+ * Atu^T R ( D / area ) R^T Atu, and similarly for the bubble blocks.
+ * @tparam CONSTITUTIVE_TYPE the friction law
+ * @tparam FE_TYPE the finite element of the fracture faces
  */
 template< typename CONSTITUTIVE_TYPE,
           typename FE_TYPE >
@@ -289,6 +301,12 @@ public:
     real64 tractionNew[3];
 
     integer fractureState( fields::contact::FractureState::Stick );
+    // m_symmetric is passed both as symmetric and as fixedLimitTau. With symmetric = 1 the limit tau_lim = c - mu t_N
+    // is evaluated with the multiplier t_N of the outer iteration instead of the new normal traction, so it does not
+    // depend on the jump, and the terms d t_T / d g_N are not computed: the tangent D is then the exact derivative
+    // of this frozen-limit mapping and is symmetric. With symmetric = 0 the limit follows the new normal traction
+    // and D includes the non-symmetric terms. The normal and tangential tolerances are machine epsilon here: the
+    // element opens as soon as the trial normal traction is tensile. The state computed here is not stored.
     m_constitutiveUpdate.updateTraction( k,
                                          m_oldDispJump[k],
                                          m_dispJump[k],

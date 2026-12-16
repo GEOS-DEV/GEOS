@@ -32,9 +32,47 @@ namespace geos
  * @class SolidMechanicsAugmentedLagrangianContact
  * @brief Contact mechanics on conforming fractures with an augmented Lagrangian method.
  *
- * The unknowns are the nodal displacements and the bubble displacements of the fracture faces. The traction is
- * not an unknown of the linear system: it is computed from the Lagrange multiplier estimate and the penalized
- * displacement jump, and the multipliers and the penalty coefficients are updated in the outer configuration loop.
+ * The unknowns of the linear system are the nodal displacements u and the bubble displacements b of the fracture
+ * faces. The traction t of each fracture element is not an unknown: it is the Lagrange multiplier estimate,
+ * updated in the outer configuration loop (updateConfiguration). The approach follows Frigo, Castelletto, Cusini,
+ * Settgast and Tchelepi, J. Comput. Phys. (2026), doi:10.1016/j.jcp.2026.114988; where the two differ, the code
+ * is described here.
+ *
+ * Conventions, as in the conforming contact kernels:
+ * - local frame: column 0 of the rotation matrix is the normal n, columns 1 and 2 the tangents;
+ * - jump: g = R^T ( Atu u + Atb b ) / area, the displacement of the second face minus that of the first face,
+ *   in the local frame (DispJumpUpdate); g_N = g[0] > 0 is opening;
+ * - traction: t_N = t[0] < 0 in compression, t_N > 0 is tension; the limit of the Coulomb law is c - mu t_N.
+ *
+ * Penalty array (field iterativePenalty, 5 columns per element):
+ * - column 0: normal penalty k_N = iterPenaltyN * M / h;
+ * - column 1: tangential penalty k_T = iterPenaltyT * M / h;
+ *   with M the average constrained modulus of the two adjacent cells and h their average characteristic length
+ *   (computeTolerances). Columns 0 and 1 are set once per time step and are not changed by the outer loop.
+ * - columns 2, 3, 4: entries 11, 22 and 12 of the tangential block of the derivative of the traction with
+ *   respect to the jump, used by the ALMSimultaneous kernel. In implicitStepSetup (simultaneous only) they are
+ *   k_T, k_T, 0 for stick elements and 0 otherwise; each outer iteration that does not converge overwrites
+ *   them with the consistent tangent of the return mapping (UpdateStateKernel).
+ *
+ * Trial traction and return mapping (CoulombFrictionUpdates::updateTraction):
+ *   tTrial_N = t_N + k_N g_N,   tTrial_T = t_T + k_T ( g_T - g_T^n ),
+ * with g^n the jump at the beginning of the time step; the element opens (zero traction) if tTrial_N is above
+ * the tolerance, and tTrial_T is projected on the Coulomb cone otherwise (Stick inside, Slip on the cone).
+ *
+ * Newton loop (assembleContact): the residual of u and b receives -(R^T Atu)^T tNew and -(R^T Atb)^T tNew.
+ * - simultaneous = 0 (ALM kernel): tNew is the return mapping of the trial traction at each assembly, with its
+ *   consistent tangent;
+ * - simultaneous = 1 (ALMSimultaneous kernel): tNew = t + K [ g_N, g_T - g_T^n ] with K the frozen penalty
+ *   matrix of columns 0, 2, 3, 4, linear in the jump, with no return mapping during the Newton loop.
+ * In both cases t itself only changes in updateConfiguration.
+ *
+ * Outer loop (updateConfiguration), after each converged Newton loop:
+ * 1. tNew is computed from t and the current jump (ComputeTractionKernel or ComputeTractionSimultaneousKernel);
+ * 2. each element is checked (ConstraintCheckKernel, codes in CoulombFrictionUpdates::constraintCheck);
+ * 3. if every element passes, t = tNew and the time step is complete;
+ * 4. otherwise t is replaced by the return mapping of the trial traction (multiplier update
+ *    t = P( t + k g )), the fracture state and the columns 2 to 4 of the penalty array are updated
+ *    (UpdateStateKernel), the stick and slip lists are rebuilt, and Newton restarts.
  */
 class SolidMechanicsAugmentedLagrangianContact : public ContactSolverBase
 {
@@ -333,6 +371,26 @@ private:
                                    DofManager const & dofManager,
                                    SparsityPatternView< globalIndex > const & pattern ) const;
 
+  /**
+   * @brief Compute the tolerances and the penalty coefficients k_N and k_T of each fracture element.
+   * @param domain the physical domain object
+   * @details For each of the two cells adjacent to the element, with E, nu and M = K + 4/3 G its Young modulus,
+   *   Poisson ratio and constrained modulus, a diagonal stiffness is estimated along each coordinate direction j:
+   *   - anisotropic = 1: k_j = E / ((1 + nu)(1 - 2 nu)) * 4/9 * (2 - 3 nu) * V / L_j^2, with V the cell volume and
+   *     L_j the extent of the cell bounding box along j; the characteristic length h is L_x, the extent along x
+   *     only, whatever the orientation of the fracture;
+   *   - anisotropic = 0: k_j = E / ((1 + nu)(1 - 2 nu)) * 4/9 * (2 - 3 nu) * h on quadrilateral faces, with
+   *     h = V^(1/3), and the same without the factor 4/9 on triangular faces, with h = (6 sqrt(2) V)^(1/3), the
+   *     edge of a regular tetrahedron of volume V.
+   *   The code calls this "a stiffness approximation like it was an hexahedron"; the origin of the factors 4/9 and
+   *   (2 - 3 nu), and of dropping 4/9 for triangles, is not documented in the code.
+   *   The compliances of the two cells are added (springs in series), rotated to the local frame,
+   *   C = area * R^T diag( 1/k_0 + 1/k_1 ) R, and E, M and h are averaged over the two cells. Then:
+   *   - normal jump tolerance = C_00 * E * tolJumpN;
+   *   - sliding tolerance = sqrt( C_11^2 + C_22^2 ) * E * tolJumpT;
+   *   - normal traction tolerance = tolNormalTrac * (M / h) * normal jump tolerance;
+   *   - k_N = iterPenaltyN * M / h and k_T = iterPenaltyT * M / h (columns 0 and 1 of the penalty array).
+   */
   void computeTolerances( DomainPartition & domain ) const;
 
   /**
@@ -400,7 +458,9 @@ private:
   /// condition
   real64 m_slidingCheckTolerance = 5.e-02;
 
-  /// Flag to update the Lagrange multiplier at each Newton iteration (true), or only after the Newton loop has converged (false)
+  /// Flag selecting the contact kernel of the Newton loop: 1 for ALMSimultaneous (traction linear in the jump with the
+  /// frozen penalty matrix), 0 for ALM (return mapping at each assembly). In both cases the multiplier is updated in
+  /// updateConfiguration only (see the class description).
   int m_simultaneous = 1;
 
   /// Flag to neglect the non-symmetric contribution in the tangential matrix, i.e., the derivative of tangential traction with respect to

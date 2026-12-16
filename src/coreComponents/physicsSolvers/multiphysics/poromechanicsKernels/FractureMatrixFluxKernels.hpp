@@ -170,6 +170,7 @@ protected:
 
 /**
  * @class FractureMatrixFluxKernelFactory
+ * @brief Factory creating and launching the fracture-matrix flux kernel
  * @tparam IS_THERMAL whether the flow is thermal (mass and energy balances) or not (mass balance only)
  */
 template< bool IS_THERMAL >
