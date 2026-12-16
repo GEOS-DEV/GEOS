@@ -73,6 +73,19 @@ public:
   ~SurfaceGenerator() override;
 
 
+  /**
+   * @enum TipFaceSplitCriterion
+   *
+   * Rule for selecting the tip faces to split around a critical tip node, i.e. a tip node whose SIF-to-toughness
+   * ratio exceeds 1 (node-based SIF only).
+   */
+  enum class TipFaceSplitCriterion : integer
+  {
+    MaxNodeSIF,  //!< default: split the tip faces of a critical node by SIFonFace (max over the face's tip nodes)
+    MinNodeSIF,  //!< split a tip face if the minimum node SIF-to-toughness ratio on one of its tip edges exceeds 1
+    MeanNodeSIF  //!< split a tip face if the mean node SIF-to-toughness ratio on one of its tip edges exceeds 1
+  };
+
   static string catalogName() { return "SurfaceGenerator"; }
   /**
    * @copydoc PhysicsSolverBase::getCatalogName()
@@ -231,16 +244,16 @@ private:
    * @param modifiedObjects
    * @param edgeMode
    */
-  void markRuptureFaceFromEdge( localIndex const edgeID,
-                                localIndex const & trailFaceID,
-                                NodeManager const & nodeManager,
-                                EdgeManager const & edgeManager,
-                                FaceManager & faceManager,
-                                ElementRegionManager const & elementManager,
-                                real64 ( &vecTipNorm )[3],
-                                real64 ( &vecTip )[3],
-                                ModifiedObjectLists & modifiedObjects,
-                                int const edgeMode );
+  void markRuptureFaceFromEdgeSIF( localIndex const edgeID,
+                                   localIndex const & trailFaceID,
+                                   NodeManager const & nodeManager,
+                                   EdgeManager const & edgeManager,
+                                   FaceManager & faceManager,
+                                   ElementRegionManager const & elementManager,
+                                   real64 ( &vecTipNorm )[3],
+                                   real64 ( &vecTip )[3],
+                                   ModifiedObjectLists & modifiedObjects,
+                                   int const edgeMode );
 
   /**
    * @brief
@@ -251,12 +264,12 @@ private:
    * @param faceManager Field @p RuptureState gets modified.
    * @param modifiedObjects
    */
-  void markRuptureFaceFromNode( localIndex const nodeIndex,
-                                NodeManager const & nodeManager,
-                                EdgeManager const & edgeManager,
-                                FaceManager & faceManager,
-                                ElementRegionManager const & elementManager,
-                                ModifiedObjectLists & modifiedObjects );
+  void markRuptureFaceFromNodeSIF( localIndex const nodeIndex,
+                                   NodeManager const & nodeManager,
+                                   EdgeManager const & edgeManager,
+                                   FaceManager & faceManager,
+                                   ElementRegionManager const & elementManager,
+                                   ModifiedObjectLists & modifiedObjects );
 
   /**
    *
@@ -589,6 +602,7 @@ private:
 
 //    //TODO: Once the node-based SIF criterion becomes mature and robust, remove the edge-based criterion.
     constexpr static char const * nodeBasedSIFString() { return "nodeBasedSIF"; }
+    constexpr static char const * tipFaceSplitCriterionString() { return "tipFaceSplitCriterion"; }
   };
 
 
@@ -602,6 +616,9 @@ private:
   array1d< localIndex > m_solidMaterialFullIndex;
 
   int m_nodeBasedSIF;
+
+  /// rule for selecting the tip faces to split around a critical tip node (node-based SIF only)
+  TipFaceSplitCriterion m_tipFaceSplitCriterion = TipFaceSplitCriterion::MaxNodeSIF;
 
   int m_isPoroelastic;
 
@@ -656,6 +673,12 @@ private:
   localIndex m_numFractureElementsBefore = 0;
 
 };
+
+/// Declare strings associated with enumeration values.
+ENUM_STRINGS( SurfaceGenerator::TipFaceSplitCriterion,
+              "maxNodeSIF",
+              "minNodeSIF",
+              "meanNodeSIF" );
 
 } /* namespace geos */
 
