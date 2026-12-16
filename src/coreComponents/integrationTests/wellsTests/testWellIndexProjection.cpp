@@ -102,7 +102,8 @@ string const well( string const & name, int const iwell,
           <Perforation name="perf2"
                        distanceFromHead="{:.15g}"/>
         </InternalWell>)xml",
-    name, iwell, iwell, head[0], head[1], head[2], tail[0], tail[1], tail[2], d1, d2 );
+    name, iwell, iwell, head[0], head[1], head[2], tail[0], tail[1], tail[2], d1,
+    d2 );
 }
 
 /// Horizontal well from head to tail, below a vertical top segment of length STUB (GEOS needs a non-horizontal
@@ -126,7 +127,8 @@ string const horizontalWell( string const & name, int const iwell,
                        distanceFromHead="{:.15g}"/>
         </InternalWell>)xml",
     name, iwell, iwell, head[0], head[1], head[2] + STUB, head[0], head[1], head[2], tail[0], tail[1], tail[2],
-    d1 + STUB, d2 + STUB );
+    d1 + STUB,
+    d2 + STUB );
 }
 
 string const problem( string const & meshOpen, string const & meshClose, string const & wells, Perm const & k )
@@ -212,7 +214,8 @@ string const problem( string const & meshOpen, string const & meshClose, string 
     </FieldSpecifications>
   </Problem>
   )xml",
-    controls, controls, meshOpen, wells, meshClose, k.kx, k.ky, k.kz );
+    controls, controls, meshOpen, wells, meshClose, k.kx, k.ky,
+    k.kz );
 }
 
 /// Peaceman (1983) index of a well of length h along one axis, cell sizes d1, d2 and permeabilities k1, k2 across it

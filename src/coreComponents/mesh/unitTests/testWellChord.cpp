@@ -28,7 +28,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <vector>
 
 using namespace geos;
 
@@ -40,14 +39,14 @@ constexpr real64 TOL = 1e-12;
 /// A convex cell given by its nodes and, for each face, the indices of its nodes in order around the face
 struct Cell
 {
-  std::vector< std::vector< real64 > > nodes;
-  std::vector< std::vector< localIndex > > faces;
+  stdVector< stdVector< real64 > > nodes;
+  stdVector< stdVector< localIndex > > faces;
 };
 
 /// Shift every node of a cell, e.g. to field coordinates
 Cell translate( Cell cell, real64 const dx, real64 const dy, real64 const dz )
 {
-  for( std::vector< real64 > & n : cell.nodes )
+  for( stdVector< real64 > & n : cell.nodes )
   {
     n[0] += dx;
     n[1] += dy;
@@ -59,7 +58,7 @@ Cell translate( Cell cell, real64 const dx, real64 const dy, real64 const dz )
 /// Reverse the node order of every face, which reverses the face normals
 Cell reverseFaces( Cell cell )
 {
-  for( std::vector< localIndex > & f : cell.faces )
+  for( stdVector< localIndex > & f : cell.faces )
   {
     std::reverse( f.begin(), f.end() );
   }
@@ -83,7 +82,7 @@ real64 chord( Cell const & cell, real64 const (&point)[3], real64 const (&direct
 
   real64 tMin = -LvArray::NumericLimits< real64 >::max;
   real64 tMax = LvArray::NumericLimits< real64 >::max;
-  for( std::vector< localIndex > const & f : cell.faces )
+  for( stdVector< localIndex > const & f : cell.faces )
   {
     array1d< localIndex > indices;
     for( localIndex const i : f )
@@ -105,28 +104,28 @@ real64 chord( Cell const & cell, real64 const (&point)[3], real64 const (&direct
 Cell wedge()
 {
   return { { { 0, 0, 0 }, { 4, 0, 0 }, { 0, 4, 0 }, { 0, 0, 2 }, { 4, 0, 2 }, { 0, 4, 2 } },
-           { { 0, 2, 1 }, { 3, 4, 5 }, { 0, 1, 4, 3 }, { 1, 2, 5, 4 }, { 2, 0, 3, 5 } } };
+    { { 0, 2, 1 }, { 3, 4, 5 }, { 0, 1, 4, 3 }, { 1, 2, 5, 4 }, { 2, 0, 3, 5 } } };
 }
 
 /// Pyramid: square base [-2,2] x [-2,2] at z = 0, apex at (0,0,2), so the cell is |x| + z <= 2 and |y| + z <= 2
 Cell pyramid()
 {
   return { { { -2, -2, 0 }, { 2, -2, 0 }, { 2, 2, 0 }, { -2, 2, 0 }, { 0, 0, 2 } },
-           { { 0, 3, 2, 1 }, { 0, 1, 4 }, { 1, 2, 4 }, { 2, 3, 4 }, { 3, 0, 4 } } };
+    { { 0, 3, 2, 1 }, { 0, 1, 4 }, { 1, 2, 4 }, { 2, 3, 4 }, { 3, 0, 4 } } };
 }
 
 /// Tetrahedron: corner of the unit cube, x + y + z <= 1
 Cell tetrahedron()
 {
   return { { { 0, 0, 0 }, { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } },
-           { { 0, 2, 1 }, { 0, 1, 3 }, { 1, 2, 3 }, { 2, 0, 3 } } };
+    { { 0, 2, 1 }, { 0, 1, 3 }, { 1, 2, 3 }, { 2, 0, 3 } } };
 }
 
 /// Hexahedron: box [0,4] x [0,4] x [0,2]
 Cell hexahedron()
 {
   return { { { 0, 0, 0 }, { 4, 0, 0 }, { 4, 4, 0 }, { 0, 4, 0 }, { 0, 0, 2 }, { 4, 0, 2 }, { 4, 4, 2 }, { 0, 4, 2 } },
-           { { 0, 3, 2, 1 }, { 4, 5, 6, 7 }, { 0, 1, 5, 4 }, { 1, 2, 6, 5 }, { 2, 3, 7, 6 }, { 3, 0, 4, 7 } } };
+    { { 0, 3, 2, 1 }, { 4, 5, 6, 7 }, { 0, 1, 5, 4 }, { 1, 2, 6, 5 }, { 2, 3, 7, 6 }, { 3, 0, 4, 7 } } };
 }
 
 real64 const SIN60 = std::sqrt( 3.0 ) / 2;
