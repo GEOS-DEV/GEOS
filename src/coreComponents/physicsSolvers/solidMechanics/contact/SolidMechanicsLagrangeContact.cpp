@@ -239,6 +239,25 @@ void SolidMechanicsLagrangeContact::implicitStepSetup( real64 const & time_n,
   computeTolerances( domain );
   computeFaceDisplacementJump( domain );
 
+  // Store the fracture state at the beginning of the step, used by resetStateToBeginningOfStep when the step is cut.
+  // implicitStepComplete also stores it, but oldFractureState is not written to restart files, so after a restart
+  // it would still hold its default value (Stick) during the first step.
+  forDiscretizationOnMeshTargets( domain.getMeshBodies(), [&] ( string const &,
+                                                                MeshLevel & mesh,
+                                                                string_array const & )
+  {
+    mesh.getElemManager().forElementSubRegions< FaceElementSubRegion >( [&]( FaceElementSubRegion & subRegion )
+    {
+      arrayView1d< integer const > const fractureState = subRegion.getField< contact::fractureState >();
+      arrayView1d< integer > const oldFractureState = subRegion.getField< contact::oldFractureState >();
+
+      forAll< parallelHostPolicy >( subRegion.size(), [=] ( localIndex const kfe )
+      {
+        oldFractureState[kfe] = fractureState[kfe];
+      } );
+    } );
+  } );
+
   SolidMechanicsLagrangianFEM::implicitStepSetup( time_n, dt, domain );
 }
 
