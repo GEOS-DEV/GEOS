@@ -241,18 +241,26 @@ numElementsFromByteSize( localIndex const byteSize )
 /// @cond DO_NOT_DOCUMENT
 namespace detail
 {
+// Scale the value capacity of an array-of-arrays-like container proportionally to its new capacity.
+// Note: reserveValues() is a non-const member, so the trait must be tested on T, not on T const
+// (testing T const made this overload unreachable).
 template< typename T >
-std::enable_if_t< traits::HasMemberFunction_reserveValues< T const > >
+std::enable_if_t< traits::HasMemberFunction_reserveValues< T > >
 reserveValuesIfAvailable( T & value, localIndex const newCapacity )
 {
-  localIndex const oldCapacity = value.size();
+  localIndex const oldSize = value.size();
+  if( oldSize == 0 )
+  {
+    // No values to extrapolate the per-array value capacity from.
+    return;
+  }
   double const oldValueCapacity = value.valueCapacity();
-  localIndex const newValueCapacity = oldValueCapacity * newCapacity / oldCapacity;
+  localIndex const newValueCapacity = oldValueCapacity * newCapacity / oldSize;
   value.reserveValues( newValueCapacity );
 }
 
 template< typename T >
-std::enable_if_t< !traits::HasMemberFunction_reserveValues< T const > >
+std::enable_if_t< !traits::HasMemberFunction_reserveValues< T > >
 reserveValuesIfAvailable( T &, localIndex const )
 {}
 }

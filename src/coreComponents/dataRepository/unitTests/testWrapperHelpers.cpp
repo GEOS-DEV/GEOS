@@ -124,8 +124,57 @@ TEST( wrapperHelpers, size )
 /// TODO: byteSizeOfElement
 /// TODO: byteSize
 /// TODO: numElementsFromByteSize
-/// TODO: reserve
 /// TODO: capacity
+
+template< typename AOA >
+void checkReserveScalesValueCapacity()
+{
+  // 4 arrays with a capacity of 3 values each: value capacity 12, i.e. 3 values per array.
+  AOA aoa;
+  aoa.resize( 4, 3 );
+  ASSERT_EQ( aoa.size(), 4 );
+  ASSERT_EQ( aoa.valueCapacity(), 12 );
+
+  // Doubling the number of arrays must keep 3 values per array: value capacity >= 24.
+  wrapperHelpers::reserve( aoa, 8 );
+  EXPECT_GE( aoa.capacity(), 8 );
+  EXPECT_GE( aoa.valueCapacity(), 24 );
+  EXPECT_EQ( aoa.size(), 4 );
+
+  // Shrinking requests never release memory.
+  wrapperHelpers::reserve( aoa, 2 );
+  EXPECT_GE( aoa.valueCapacity(), 24 );
+}
+
+TEST( wrapperHelpers, reserveScalesValueCapacity )
+{
+  checkReserveScalesValueCapacity< ArrayOfArrays< int > >();
+  checkReserveScalesValueCapacity< ArrayOfArrays< real64 > >();
+  checkReserveScalesValueCapacity< ArrayOfSets< localIndex > >();
+}
+
+TEST( wrapperHelpers, reserveEmptyArrayOfArrays )
+{
+  // No array to extrapolate a per-array value capacity from: only the array capacity grows.
+  ArrayOfArrays< int > aoa;
+  wrapperHelpers::reserve( aoa, 10 );
+  EXPECT_GE( aoa.capacity(), 10 );
+  EXPECT_EQ( aoa.valueCapacity(), 0 );
+  EXPECT_EQ( aoa.size(), 0 );
+}
+
+TEST( wrapperHelpers, reserveWithoutValues )
+{
+  // Types without reserveValues() are only reserved.
+  array1d< int > arr;
+  wrapperHelpers::reserve( arr, 10 );
+  EXPECT_GE( arr.capacity(), 10 );
+
+  SortedArray< int > set;
+  set.insert( 1 );
+  wrapperHelpers::reserve( set, 10 );
+  EXPECT_EQ( set.size(), 1 );
+}
 
 using ArrayTypes = ::testing::Types<
   array2d< int, RAJA::PERM_IJ >
