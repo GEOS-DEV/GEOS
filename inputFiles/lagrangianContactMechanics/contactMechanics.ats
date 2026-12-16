@@ -18,6 +18,17 @@ curvecheck_params["script_instructions"] = [[
 ]]
 curvecheck_params["curves"] = "traction"
 
+# Fracture state sequence (stick, slip, open) checked against the load tables of the deck
+state_sequence_curvecheck_params = {}
+state_sequence_curvecheck_params["filename"] = "fractureStateSequence.hdf5"
+state_sequence_curvecheck_params["tolerance"] = [1e-10, 1e-6, 1e-8]
+state_sequence_curvecheck_params["script_instructions"] = [
+    ["./scripts/fractureStateSequence.py", "check_fracture_state", "fractureState"],
+    ["./scripts/fractureStateSequence.py", "check_traction", "traction"],
+    ["./scripts/fractureStateSequence.py", "check_displacement_jump", "displacementJump"]
+]
+state_sequence_curvecheck_params["curves"] = [["fractureState"], ["traction"], ["displacementJump"]]
+
 decks = [
     TestDeck(
         name="ContactMechanics_SimpleCubes_smoke",
@@ -199,7 +210,24 @@ decks = [
         partitions=((1, 1, 1), (2, 2, 1)),
         restart_step=0,
         check_step=10,
-        restartcheck_params=RestartcheckParameters(**restartcheck_params))
+        restartcheck_params=RestartcheckParameters(**restartcheck_params)),
+    TestDeck(
+        name="ContactMechanics_RestartWithCut_smoke",
+        description=
+        "Lagrange contact: restart from an open fault, the first step after the restart is cut",
+        partitions=((1, 1, 1), (2, 2, 1)),
+        restart_step=3,
+        check_step=5,
+        restartcheck_params=RestartcheckParameters(**restartcheck_params)),
+    TestDeck(
+        name="ContactMechanics_FractureStateSequence_smoke",
+        description=
+        "Lagrange contact: one fault goes from stick to slip to open (structured grid)",
+        partitions=((1, 1, 1), (2, 2, 1)),
+        restart_step=0,
+        check_step=4,
+        restartcheck_params=RestartcheckParameters(**restartcheck_params),
+        curvecheck_params=CurveCheckParameters(**state_sequence_curvecheck_params))
 ]
 
 generate_geos_tests(decks)

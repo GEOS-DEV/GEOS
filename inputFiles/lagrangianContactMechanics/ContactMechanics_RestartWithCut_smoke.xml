@@ -1,0 +1,81 @@
+<?xml version="1.0" ?>
+
+<!-- Restart followed by a time-step cut, with a Lagrange-multiplier fault.
+     All fault elements see the same load and change state together, so the number of
+     configuration attempts per step is known. With maxNumConfigurationAttempts="2":
+       step 1 (t = 0 to 1): compression, no tangential motion   stick -> stick          1 attempt
+       step 2 (t = 1 to 2): tangential motion of 0.2            stick -> slip           2 attempts
+       step 3 (t = 2 to 3): tension                             slip  -> open           2 attempts
+       step 4 (t = 3 to 4): more tension                        open  -> open           1 attempt
+                            restart file written at the end of this step (cycle 3)
+       step 5 (t = 4 to 5): closing, then tangential motion of 0.2
+         full dt of 1:      open -> stick -> slip needs 3 attempts, so the step is cut
+         t = 4 to 4.5:      closing at constant tangential position   open  -> stick   2 attempts
+         t = 4.5 to 5:      tangential motion of 0.2                  stick -> slip    2 attempts
+     The integrated test restarts from cycle 3 and compares the final state with the full run.
+     After the cut, the fracture state must go back to its value at the start of step 5 (open). -->
+<Problem>
+  <Included>
+    <File
+      name="./FractureStateSequence_base.xml"/>
+  </Included>
+
+  <Solvers
+    gravityVector="{ 0.0, 0.0, 0.0 }">
+    <SolidMechanicsLagrangeContact
+      name="lagrangiancontact"
+      stabilizationName="TPFAstabilization"
+      discretization="FE1"
+      targetRegions="{ Region, Fracture }"
+      logLevel="1">
+      <NonlinearSolverParameters
+        newtonTol="1.0e-8"
+        logLevel="2"
+        newtonMaxIter="20"
+        maxNumConfigurationAttempts="2"
+        lineSearchAction="None"
+        maxTimeStepCuts="4"/>
+      <LinearSolverParameters
+        directParallel="0"/>
+    </SolidMechanicsLagrangeContact>
+  </Solvers>
+
+  <Functions>
+    <TableFunction
+      name="normalDisplacementFunction"
+      inputVarNames="{ time }"
+      coordinates="{ 0.0, 1.0, 2.0, 3.0, 4.0, 4.5, 5.0 }"
+      values="{ 0.0, -0.02, -0.02, 0.02, 0.04, -0.02, -0.02 }"/>
+
+    <TableFunction
+      name="shearDisplacementFunction"
+      inputVarNames="{ time }"
+      coordinates="{ 0.0, 1.0, 2.0, 3.0, 4.0, 4.5, 5.0 }"
+      values="{ 0.0, 0.0, 0.2, 0.2, 0.2, 0.2, 0.4 }"/>
+  </Functions>
+
+  <Events
+    maxTime="5.0">
+    <SoloEvent
+      name="preFracture"
+      target="/Solvers/SurfaceGen"/>
+
+    <PeriodicEvent
+      name="solverApplications"
+      beginTime="0.0"
+      forceDt="1.0"
+      target="/Solvers/lagrangiancontact"/>
+
+    <!-- Written after the solver: the file of cycle 3 holds the state at t = 4 -->
+    <PeriodicEvent
+      name="restarts"
+      cycleFrequency="3"
+      target="/Outputs/restartOutput"/>
+
+    <PeriodicEvent
+      name="outputs"
+      timeFrequency="1"
+      targetExactTimestep="0"
+      target="/Outputs/vtkOutput"/>
+  </Events>
+</Problem>
