@@ -6315,7 +6315,7 @@ When set to `all` output both convergence & iteration information to a csv.-->
 * massRate
 * uninitialized-->
 		<xsd:attribute name="control" type="geos_ConstraintTypeId" use="required" />
-		<!--enableCrossflow => Flag to enable crossflow: 
+		<!--enableCrossflow => Flag to enable crossflow, used by compositional wells only (ignored by single-phase wells): 
  - If the flag is set to 1, both reservoir-to-well flow and well-to-reservoir flow are allowed at the perforations. 
  - If the flag is set to 0, an injector only allows well-to-reservoir flow and a producer only allows reservoir-to-well flow at the perforations.-->
 		<xsd:attribute name="enableCrossflow" type="integer" default="1" />
@@ -6569,7 +6569,7 @@ When set to `all` output both convergence & iteration information to a csv.-->
 * massRate
 * uninitialized-->
 		<xsd:attribute name="control" type="geos_ConstraintTypeId" use="required" />
-		<!--enableCrossflow => Flag to enable crossflow: 
+		<!--enableCrossflow => Flag to enable crossflow, used by compositional wells only (ignored by single-phase wells): 
  - If the flag is set to 1, both reservoir-to-well flow and well-to-reservoir flow are allowed at the perforations. 
  - If the flag is set to 0, an injector only allows well-to-reservoir flow and a producer only allows reservoir-to-well flow at the perforations.-->
 		<xsd:attribute name="enableCrossflow" type="integer" default="1" />

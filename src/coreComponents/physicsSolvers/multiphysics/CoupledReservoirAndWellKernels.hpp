@@ -37,6 +37,49 @@ namespace coupledReservoirAndWellKernels
 using namespace constitutive;
 
 /**
+ * @struct CrossflowDetectionKernel
+ * @brief Count the open perforations where the fluid flows against the well type
+ */
+struct CrossflowDetectionKernel
+{
+  /**
+   * @brief Launch the kernel
+   * @tparam POLICY the policy used in the RAJA kernel
+   * @param[in] numComps the number of fluid components
+   * @param[in] isProducer flag indicating whether the well is a producer
+   * @param[in] perforationData the perforation data of the well
+   * @return the number of perforations with crossflow on this rank
+   */
+  template< typename POLICY >
+  static integer
+  launch( integer const numComps,
+          bool const isProducer,
+          PerforationData const & perforationData )
+  {
+    arrayView2d< real64 const > const compPerfRate = perforationData.getField< fields::well::compPerforationRate >();
+    arrayView1d< integer const > const perfStatus = perforationData.getField< fields::perforation::perforationStatus >();
+
+    // a positive rate is from the reservoir into the well: crossflow for an injector, normal flow for a producer
+    real64 const sign = isProducer ? -1.0 : 1.0;
+
+    RAJA::ReduceSum< ReducePolicy< POLICY >, integer > numCrossflowPerforations( 0 );
+    forAll< POLICY >( perforationData.size(), [=] GEOS_HOST_DEVICE ( localIndex const iperf )
+    {
+      bool isCrossflow = false;
+      for( integer ic = 0; ic < numComps; ++ic )
+      {
+        isCrossflow = isCrossflow || ( sign * compPerfRate[iperf][ic] > LvArray::NumericLimits< real64 >::epsilon );
+      }
+      if( perfStatus[iperf] && isCrossflow )
+      {
+        numCrossflowPerforations += 1;
+      }
+    } );
+    return numCrossflowPerforations.get();
+  }
+};
+
+/**
  * @class FaceBasedAssemblyKernel
  * @tparam NUM_COMP number of fluid components
  * @brief Define the interface for the assembly kernel in charge of flux terms
@@ -93,9 +136,6 @@ public:
 
                                                arrayView1d< real64 > const & localRhs,
                                                CRSMatrixView< real64, globalIndex const > const & localMatrix,
-                                               bool const & detectCrossflow,
-                                               integer const isProducer,
-                                               integer & numCrossFlowPerforations,
                                                BitFlags< isothermalCompositionalMultiphaseBaseKernels::KernelFlags > kernelFlags )
     :
     m_dt( dt ),
@@ -112,9 +152,6 @@ public:
     m_resElementIndex( perforationData->getField< fields::perforation::reservoirElementIndex >() ),
     m_localRhs( localRhs ),
     m_localMatrix( localMatrix ),
-    m_detectCrossflow( detectCrossflow ),
-    m_wellIsProducer( isProducer ),
-    m_numCrossFlowPerforations( numCrossFlowPerforations ),
     m_useTotalMassEquation ( kernelFlags.isSet( isothermalCompositionalMultiphaseBaseKernels::KernelFlags::TotalMassEquation ) )
   { }
 
@@ -177,16 +214,6 @@ public:
         localPerf[TAG::RES * numComp + ic] = m_dt * m_compPerfRate[iperf][ic];
         localPerf[TAG::WELL * numComp + ic] = -m_dt * m_compPerfRate[iperf][ic];
 
-        if( m_detectCrossflow )
-        {
-          // positive rate: from the reservoir into the well, which is crossflow for an injector;
-          // negative rate: from the well into the reservoir, which is crossflow for a producer
-          real64 const rate = m_wellIsProducer ? -m_compPerfRate[iperf][ic] : m_compPerfRate[iperf][ic];
-          if( rate > LvArray::NumericLimits< real64 >::epsilon )
-          {
-            m_numCrossFlowPerforations += 1;
-          }
-        }
         for( integer ke = 0; ke < 2; ++ke )
         {
           localIndex localDofIndexPres = ke * resNumDOF;
@@ -279,9 +306,6 @@ protected:
   arrayView1d< real64 > const m_localRhs;
   CRSMatrixView< real64, globalIndex const >  m_localMatrix;
 
-  bool const m_detectCrossflow;
-  integer const m_wellIsProducer;
-  integer & m_numCrossFlowPerforations;
   integer const m_useTotalMassEquation;
 };
 
@@ -316,9 +340,6 @@ public:
                    PerforationData const * const perforationData,
                    MultiFluidBase const & fluid,
                    BitFlags< isothermalCompositionalMultiphaseBaseKernels::KernelFlags > kernelFlags,
-                   bool const & detectCrossflow,
-                   integer const isProducer,
-                   integer & numCrossFlowPerforations,
                    arrayView1d< real64 > const & localRhs,
                    CRSMatrixView< real64, globalIndex const > const & localMatrix
                    )
@@ -329,7 +350,7 @@ public:
 
       using kernelType = IsothermalCompositionalMultiPhaseFluxKernel< NUM_COMP, 0 >;
       kernelType kernel( dt, rankOffset, wellDofKey, subRegion, resDofNumber, perforationData,
-                         fluid, localRhs, localMatrix, detectCrossflow, isProducer, numCrossFlowPerforations, kernelFlags );
+                         fluid, localRhs, localMatrix, kernelFlags );
       kernelType::template launch< POLICY >( perforationData->size(), kernel );
     } );
 
@@ -656,8 +677,6 @@ public:
                                             MultiFluidBase const & fluid,
                                             arrayView1d< real64 > const & localRhs,
                                             CRSMatrixView< real64, globalIndex const > const & localMatrix,
-                                            bool const & detectCrossflow,
-                                            integer & numCrossFlowPerforations,
                                             BitFlags< isothermalCompositionalMultiphaseBaseKernels::KernelFlags > kernelFlags )
     : Base( dt,
             rankOffset,
@@ -668,9 +687,6 @@ public:
             fluid,
             localRhs,
             localMatrix,
-            detectCrossflow,
-            isProducer,
-            numCrossFlowPerforations,
             kernelFlags ),
     m_thermalEffectsEnabled( thermalEffectsEnabled ),
     m_isProducer( isProducer ),
@@ -825,8 +841,6 @@ public:
                    PerforationData const * const perforationData,
                    MultiFluidBase const & fluid,
                    BitFlags< isothermalCompositionalMultiphaseBaseKernels::KernelFlags > kernelFlags,
-                   bool const & detectCrossflow,
-                   integer & numCrossFlowPerforations,
                    arrayView1d< real64 > const & localRhs,
                    CRSMatrixView< real64, globalIndex const > const & localMatrix
                    )
@@ -837,7 +851,7 @@ public:
 
       using kernelType = ThermalCompositionalMultiPhaseFluxKernel< NUM_COMP, 1 >;
       kernelType kernel( dt, thermalEffectsEnabled, isProducer, rankOffset, wellDofKey, subRegion, resDofNumber, perforationData,
-                         fluid, localRhs, localMatrix, detectCrossflow, numCrossFlowPerforations, kernelFlags );
+                         fluid, localRhs, localMatrix, kernelFlags );
       kernelType::template launch< POLICY >( perforationData->size(), kernel );
     } );
 

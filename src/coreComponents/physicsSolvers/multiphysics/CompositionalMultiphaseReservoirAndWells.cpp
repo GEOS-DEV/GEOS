@@ -379,7 +379,6 @@ assembleCouplingTerms( real64 const time_n,
       string const wellDofKey = dofManager.getKey( Base::wellSolver()->wellElementDofName() );
       areWellsShut = 0;
 
-      integer numCrossflowPerforations=0;
       if( isThermal ( )  )
       {
         coupledReservoirAndWellKernels::
@@ -395,8 +394,6 @@ assembleCouplingTerms( real64 const time_n,
                                                      perforationData,
                                                      fluid,
                                                      kernelFlags,
-                                                     detectCrossflow,
-                                                     numCrossflowPerforations,
                                                      localRhs,
                                                      localMatrix );
       }
@@ -413,20 +410,20 @@ assembleCouplingTerms( real64 const time_n,
                                                      perforationData,
                                                      fluid,
                                                      kernelFlags,
-                                                     detectCrossflow,
-                                                     wellControls.isProducer(),
-                                                     numCrossflowPerforations,
                                                      localRhs,
                                                      localMatrix );
       }
 
       if( detectCrossflow )                                                         // check to avoid communications if not needed
       {
+        integer const numCrossflowPerforations =
+          coupledReservoirAndWellKernels::CrossflowDetectionKernel::
+            launch< parallelDevicePolicy<> >( numComps, wellControls.isProducer(), *perforationData );
         globalIndex const totalNumCrossflowPerforations = MpiWrapper::sum( numCrossflowPerforations );
         if( totalNumCrossflowPerforations > 0 )
         {
           GEOS_LOG_LEVEL_RANK_0( logInfo::Crossflow, GEOS_FMT( "CompositionalMultiphaseReservoir '{}': Warning! Crossflow detected at {} perforations in well {}. "
-                                                               "To disable crossflow, you can use the field '{}' in the WellControls '{}' section",
+                                                               "To disable crossflow, set the field '{}' to 0 in the well block '{}'",
                                                                this->getName(), totalNumCrossflowPerforations, subRegion.getName(),
                                                                WellControls::viewKeyStruct::enableCrossflowString(), wellControls.getName() ));
         }
