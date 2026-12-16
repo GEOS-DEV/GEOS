@@ -30,7 +30,8 @@ where:
 - :math:`k_{0,i}` is the permeability at the initial state (zero volumetric strain),
 - :math:`n_i` is the exponent of the porosity ratio for the permeability component :math:`i`.
 
-The derivative of the permeability with respect to the volumetric strain is also computed:
+The derivative of the permeability with respect to the volumetric strain is also computed (it is not yet used in the
+Jacobian of the fully coupled scheme, see the remarks below):
 
 .. math::
    \frac{ \partial k_i }{ \partial \epsilon_v } = n_i \, k_i \, \frac{ 1 - \phi }{ \phi }
@@ -61,6 +62,14 @@ Remarks
   Otherwise, the initial permeability field is used as :math:`k_0`.
 - Under strong compaction (:math:`\epsilon_v < \ln( 1 - \phi_0 )`), the computed porosity would become negative:
   it is clamped to a small positive value, and the permeability no longer changes with the volumetric strain.
+- In the fully coupled scheme, the permeability is updated from the current volumetric strain at each Newton
+  iteration, but the derivative :math:`\partial k_i / \partial \epsilon_v` is not yet assembled into the Jacobian:
+  the derivative of the fluxes with respect to the displacement through the permeability is neglected. The residual
+  is exact, so the converged solution is unaffected, but Newton may need more iterations when the permeability is
+  strongly sensitive to the strain (large exponents :math:`n_i` or large strains). The derivative is computed and
+  stored (``dPerm_dVolStrain``) for a future implementation of this coupling term.
+  In the sequential (fixed-stress) scheme, the permeability is updated by the mechanics step and used by the next
+  flow step, so this derivative is not needed.
 
 
 Parameters

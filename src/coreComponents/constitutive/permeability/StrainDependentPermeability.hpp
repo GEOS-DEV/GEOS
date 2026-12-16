@@ -101,7 +101,8 @@ private:
   /// Minimum porosity used to keep the porosity ratio defined
   static constexpr real64 minPorosity = 1.0e-6;
 
-  /// Derivative of the permeability w.r.t. the volumetric strain
+  /// Derivative of the permeability w.r.t. the volumetric strain.
+  /// Not yet used by the flux kernels: the fully coupled Jacobian neglects d(flux)/d(displacement) through k(e_v).
   arrayView3d< real64 > m_dPerm_dVolStrain;
 
   /// Permeability at the initial state

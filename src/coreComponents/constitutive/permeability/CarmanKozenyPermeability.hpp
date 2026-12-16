@@ -65,7 +65,8 @@ public:
 
 private:
 
-  /// dPermeability_dPorosity
+  /// dPermeability_dPorosity.
+  /// Not yet used by the flux kernels: the flux derivatives through k(phi) are neglected in the Jacobian.
   arrayView3d< real64 > m_dPerm_dPorosity;
 
   /// Particle diameter
