@@ -191,7 +191,7 @@ using ViewTypeConst = LvArray::typeManipulation::ViewTypeConst< T >;
 
 /// True if T is or inherits from string.
 template< typename T >
-constexpr bool is_string = std::is_base_of< string, T >::value;
+constexpr bool is_string = concepts::StringLike< T >;
 
 /// True if T is an instantiation of LvArray::Array.
 template< typename T >
@@ -219,9 +219,7 @@ constexpr bool is_sorted_array_type = traits::is_sorted_array_view< T > || trait
 
 /// True if T is a Tensor class.
 template< typename T >
-constexpr bool is_tensorT = std::is_same< std::remove_const_t< T >, R1Tensor >::value ||
-                            std::is_same< std::remove_const_t< T >, R1Tensor32 >::value ||
-                            std::is_same< std::remove_const_t< T >, R2SymTensor >::value;
+constexpr bool is_tensorT = concepts::Tensor< T >;
 
 /// True of T has operator=() defined.
 template< typename T >

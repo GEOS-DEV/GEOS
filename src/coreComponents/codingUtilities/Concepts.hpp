@@ -109,6 +109,20 @@ concept HasValueType = requires { typename T::value_type; };
 template< typename SRC, typename DST >
 concept StreamableInto = requires { std::declval< SRC & >() >> std::declval< DST & >(); };
 
+/// @c T is one of the fixed-size tensor types (R1Tensor, R1Tensor32, R2SymTensor), possibly const.
+template< typename T >
+concept Tensor = std::same_as< std::remove_const_t< T >, R1Tensor > ||
+                 std::same_as< std::remove_const_t< T >, R1Tensor32 > ||
+                 std::same_as< std::remove_const_t< T >, R2SymTensor >;
+
+/// @c T is @c string or a class derived from it (e.g. Path).
+template< typename T >
+concept StringLike = std::is_base_of_v< string, T >;
+
+/// @c T holds a single value, as opposed to a container: arithmetic, tensor or string-like.
+template< typename T >
+concept ScalarLike = std::is_arithmetic_v< T > || Tensor< T > || StringLike< T >;
+
 } // namespace concepts
 
 } // namespace geos

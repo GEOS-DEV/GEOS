@@ -133,6 +133,32 @@ operator<<( std::ostream & stream, Helper< T > const & value )
 template< typename T >
 using DefaultValue = internal::Helper< T >;
 
+/**
+ * @brief Placeholder type standing for the default value of a type that has none.
+ *
+ * It keeps signatures such as @c Wrapper<T>::setDefaultValue( DefaultValueType<T> const & ) well-formed
+ * for every @p T (a @c void @c const @c & parameter would not be), while their @c requires clause
+ * makes them unusable.
+ */
+struct NoDefaultValue
+{};
+
+/**
+ * @tparam T the type to check
+ * @brief True if @p T has a default value (see DefaultValue).
+ */
+template< typename T >
+concept HasDefaultValue = DefaultValue< T >::has_default_value;
+
+/**
+ * @tparam T the type to check
+ * @brief Type of the default value of @p T, or NoDefaultValue if @p T has none.
+ */
+template< typename T >
+using DefaultValueType = std::conditional_t< HasDefaultValue< T >,
+                                             typename DefaultValue< T >::value_type,
+                                             NoDefaultValue >;
+
 } // namespace dataRepository
 } // namespace geos
 

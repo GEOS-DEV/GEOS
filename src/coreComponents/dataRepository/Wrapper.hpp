@@ -82,7 +82,7 @@ public:
     m_data( new T() ),
     m_default()
   {
-    if( traits::is_tensorT< T > || std::is_arithmetic< T >::value || traits::is_string< T > )
+    if constexpr ( concepts::ScalarLike< T > )
     {
       setSizedFromParent( 0 );
     }
@@ -105,7 +105,7 @@ public:
     m_data( object.release() ),
     m_default()
   {
-    if( traits::is_tensorT< T > || std::is_arithmetic< T >::value || traits::is_string< T > )
+    if constexpr ( concepts::ScalarLike< T > )
     {
       setSizedFromParent( 0 );
     }
@@ -128,7 +128,7 @@ public:
     m_data( object ),
     m_default()
   {
-    if( traits::is_tensorT< T > || std::is_arithmetic< T >::value || traits::is_string< T > )
+    if constexpr ( concepts::ScalarLike< T > )
     {
       setSizedFromParent( 0 );
     }
@@ -440,17 +440,17 @@ public:
     static void copy( U const &, localIndex const, localIndex const )
     {}
 
-    template< typename U=T >
-    static std::enable_if_t< traits::hasCopyAssignmentOp< U > >
-    copyData( U & destinationData, U const & sourceData )
+    static void copyData( T & destinationData, T const & sourceData )
     {
-      destinationData = sourceData;
+      if constexpr ( traits::hasCopyAssignmentOp< T > )
+      {
+        destinationData = sourceData;
+      }
+      else
+      {
+        GEOS_UNUSED_VAR( destinationData, sourceData );
+      }
     }
-
-    template< typename U=T >
-    static std::enable_if_t< !traits::hasCopyAssignmentOp< U > >
-    copyData( U &, U const & )
-    {}
   };
   /// @endcond
 
@@ -600,35 +600,30 @@ public:
 
   /**
    * @brief Provide access to wrapped object converted to a view, if possible.
-   * @tparam U dummy template parameter to enable SFINAE (do not change)
    * @return the view for wrapped object
    *
    * This is used mainly for @p LvArray classes (arrays, etc.) that can convert
    * themselves into views. For other types, a regular reference is returned.
    */
-  template< typename _T=T, typename=std::enable_if_t< traits::HasMemberFunction_toView< _T > > >
-  GEOS_DECLTYPE_AUTO_RETURN referenceAsView()
+  GEOS_DECLTYPE_AUTO_RETURN referenceAsView() requires concepts::Viewable< T >
   { return m_data->toView(); }
 
   /**
    * @copydoc referenceAsView()
    */
-  template< typename _T=T, typename=std::enable_if_t< !traits::HasMemberFunction_toView< _T > > >
-  T & referenceAsView()
+  T & referenceAsView() requires ( !concepts::Viewable< T > )
   { return *m_data; }
 
   /**
    * @copydoc referenceAsView()
    */
-  template< typename _T=T, typename=std::enable_if_t< traits::HasMemberFunction_toView< _T > > >
-  GEOS_DECLTYPE_AUTO_RETURN referenceAsView() const
+  GEOS_DECLTYPE_AUTO_RETURN referenceAsView() const requires concepts::Viewable< T >
   { return m_data->toViewConst(); }
 
   /**
    * @copydoc referenceAsView()
    */
-  template< typename _T=T, typename=std::enable_if_t< !traits::HasMemberFunction_toView< _T > > >
-  T const & referenceAsView() const
+  T const & referenceAsView() const requires ( !concepts::Viewable< T > )
   { return *m_data; }
 
   ///@}
@@ -650,7 +645,6 @@ public:
    * @brief Accessor for m_default.
    * @return reference to const m_default member
    */
-  template< typename U=T >
   DefaultValue< T > const &
   getDefaultValueStruct() const
   {
@@ -662,9 +656,8 @@ public:
    * @brief Accessor for default value.
    * @return reference to const T
    */
-  template< typename U=T >
-  std::enable_if_t< DefaultValue< U >::has_default_value, typename DefaultValue< U >::value_type const & >
-  getDefaultValue() const
+  DefaultValueType< T > const &
+  getDefaultValue() const requires HasDefaultValue< T >
   {
     return m_default.value;
   }
@@ -674,9 +667,8 @@ public:
    * @param defaultVal the new default value
    * @return pointer to Wrapper<T>
    */
-  template< typename U=T >
-  std::enable_if_t< DefaultValue< U >::has_default_value, Wrapper< T > & >
-  setDefaultValue( typename DefaultValue< U >::value_type const & defaultVal )
+  Wrapper< T > &
+  setDefaultValue( DefaultValueType< T > const & defaultVal ) requires HasDefaultValue< T >
   {
     m_default.value = defaultVal;
     return *this;
@@ -686,27 +678,21 @@ public:
    * @brief Set and apply for default value.
    * @param defaultVal the new default value
    * @return pointer to Wrapper<T>
+   *
+   * For arrays, every value of the array is set to @p defaultVal.
    */
-  template< typename U=T >
-  std::enable_if_t< !traits::is_array< U > && DefaultValue< U >::has_default_value, Wrapper< T > & >
-  setApplyDefaultValue( typename DefaultValue< U >::value_type const & defaultVal )
+  Wrapper< T > &
+  setApplyDefaultValue( DefaultValueType< T > const & defaultVal ) requires HasDefaultValue< T >
   {
     m_default.value = defaultVal;
-    *m_data = m_default.value;
-    return *this;
-  }
-
-  /**
-   * @brief Set and apply for default value.
-   * @param defaultVal the new default value
-   * @return pointer to Wrapper<T>
-   */
-  template< typename U=T >
-  std::enable_if_t< traits::is_array< U > && DefaultValue< U >::has_default_value, Wrapper< T > & >
-  setApplyDefaultValue( typename DefaultValue< U >::value_type const & defaultVal )
-  {
-    m_default.value = defaultVal;
-    m_data->template setValues< serialPolicy >( m_default.value );
+    if constexpr ( traits::is_array< T > )
+    {
+      m_data->template setValues< serialPolicy >( m_default.value );
+    }
+    else
+    {
+      *m_data = m_default.value;
+    }
     return *this;
   }
 
