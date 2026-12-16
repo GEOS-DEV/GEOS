@@ -303,6 +303,26 @@ public:
                               unordered_map< globalIndex, localIndex > const & globalToLocalWellElementMap,
                               globalIndex elemOffsetGlobal );
 
+  /**
+   * @brief Clip the line point + t * direction by the plane of one face of a convex element.
+   *        The face normal is flipped if needed so that it points out of the element.
+   *        A face whose plane is parallel to the line leaves the bounds unchanged.
+   * @param[in] faceCenter a point of the face plane, usually the face center
+   * @param[in] faceNormal normal to the face, inward or outward
+   * @param[in] elemCenter a point inside the element, usually the element center
+   * @param[in] point a point of the line
+   * @param[in] direction unit vector along the line
+   * @param[inout] tMin lower bound of the line parameter inside the element
+   * @param[inout] tMax upper bound of the line parameter inside the element
+   */
+  static void clipLineByFacePlane( real64 const (&faceCenter)[3],
+                                   real64 const (&faceNormal)[3],
+                                   real64 const (&elemCenter)[3],
+                                   real64 const (&point)[3],
+                                   real64 const (&direction)[3],
+                                   real64 & tMin,
+                                   real64 & tMax );
+
   ///@}
 
   /**

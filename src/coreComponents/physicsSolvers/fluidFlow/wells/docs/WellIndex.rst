@@ -182,6 +182,7 @@ The table gives the median error over the elements away from the top and bottom,
 The axis method underestimates the index up to 45 degrees, where it treats the well as vertical with the element height as its length, and overestimates it beyond, where it uses the full horizontal element size for a well that runs only a few meters inside the element.
 The projection method stays within 11 % at every angle.
 The unit test ``testWellIndexProjection`` checks the implementation against the formulas of this page for vertical, horizontal, deviated, anisotropic, off-center, dipping and tetrahedral cases.
+The unit test ``testWellChord`` checks the chord on single wedge, pyramid, tetrahedral and hexahedral cells against exact lengths, including a well parallel to a face, reversed face orientations and cells in field coordinates.
 
 Example
 ========

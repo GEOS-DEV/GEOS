@@ -330,6 +330,9 @@ bool PerforationData::getChordInReservoirElement( MeshLevel const & mesh,
   arrayView2d< real64 const > const elemCenter = subRegion->getElementCenter();
   arrayView2d< localIndex const > const elemToFaces = subRegion->faceList().toViewConst();
 
+  real64 const linePoint[3] = { point[0], point[1], point[2] };
+  real64 const center[3] = { elemCenter[ei][0], elemCenter[ei][1], elemCenter[ei][2] };
+
   // the line is point + t * direction; each face plane bounds t from below (entering) or from above (exiting)
   real64 tMin = -LvArray::NumericLimits< real64 >::max;
   real64 tMax = LvArray::NumericLimits< real64 >::max;
@@ -340,34 +343,47 @@ bool PerforationData::getChordInReservoirElement( MeshLevel const & mesh,
     {
       continue;
     }
-    real64 normal[3] = { faceNormal[iface][0], faceNormal[iface][1], faceNormal[iface][2] };
-    real64 toFace[3] = { faceCenter[iface][0] - elemCenter[ei][0],
-                         faceCenter[iface][1] - elemCenter[ei][1],
-                         faceCenter[iface][2] - elemCenter[ei][2] };
-    if( LvArray::tensorOps::AiBi< 3 >( normal, toFace ) < 0 )
-    {
-      LvArray::tensorOps::scale< 3 >( normal, -1.0 );   // outward normal
-    }
-    real64 const normalDotDir = LvArray::tensorOps::AiBi< 3 >( normal, direction );
-    if( fabs( normalDotDir ) < 1e-12 )
-    {
-      continue;   // face parallel to the well
-    }
-    real64 const t = ( normal[0] * ( faceCenter[iface][0] - point[0] )
-                       + normal[1] * ( faceCenter[iface][1] - point[1] )
-                       + normal[2] * ( faceCenter[iface][2] - point[2] ) ) / normalDotDir;
-    if( normalDotDir > 0 )
-    {
-      tMax = LvArray::math::min( tMax, t );
-    }
-    else
-    {
-      tMin = LvArray::math::max( tMin, t );
-    }
+    real64 const fCenter[3] = { faceCenter[iface][0], faceCenter[iface][1], faceCenter[iface][2] };
+    real64 const fNormal[3] = { faceNormal[iface][0], faceNormal[iface][1], faceNormal[iface][2] };
+    clipLineByFacePlane( fCenter, fNormal, center, linePoint, direction, tMin, tMax );
   }
 
   chord = tMax - tMin;
   return std::isfinite( chord ) && chord > 0 && tMax < LvArray::NumericLimits< real64 >::max && tMin > -LvArray::NumericLimits< real64 >::max;
+}
+
+void PerforationData::clipLineByFacePlane( real64 const (&faceCenter)[3],
+                                           real64 const (&faceNormal)[3],
+                                           real64 const (&elemCenter)[3],
+                                           real64 const (&point)[3],
+                                           real64 const (&direction)[3],
+                                           real64 & tMin,
+                                           real64 & tMax )
+{
+  real64 normal[3] = { faceNormal[0], faceNormal[1], faceNormal[2] };
+  real64 toFace[3] = { faceCenter[0] - elemCenter[0],
+                       faceCenter[1] - elemCenter[1],
+                       faceCenter[2] - elemCenter[2] };
+  if( LvArray::tensorOps::AiBi< 3 >( normal, toFace ) < 0 )
+  {
+    LvArray::tensorOps::scale< 3 >( normal, -1.0 );   // outward normal
+  }
+  real64 const normalDotDir = LvArray::tensorOps::AiBi< 3 >( normal, direction );
+  if( fabs( normalDotDir ) < 1e-12 )
+  {
+    return;   // face parallel to the well
+  }
+  real64 const t = ( normal[0] * ( faceCenter[0] - point[0] )
+                     + normal[1] * ( faceCenter[1] - point[1] )
+                     + normal[2] * ( faceCenter[2] - point[2] ) ) / normalDotDir;
+  if( normalDotDir > 0 )
+  {
+    tMax = LvArray::math::min( tMax, t );
+  }
+  else
+  {
+    tMin = LvArray::math::max( tMin, t );
+  }
 }
 
 void PerforationData::connectToWellElements( LineBlockABC const & lineBlock,
