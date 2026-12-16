@@ -34,15 +34,17 @@ SlipDependentPermeability::SlipDependentPermeability( string const & name, Group
 {
   registerWrapper( viewKeyStruct::shearDispThresholdString(), &m_shearDispThreshold ).
     setInputFlag( InputFlags::REQUIRED ).
-    setDescription( "Threshold of shear displacement." );
+    setDescription( "Shear displacement threshold s_t [m]. The permeability is initialPermeability * "
+                    "( 1 + ( maxPermMultiplier - 1 ) * tanh( 3 * s / s_t ) ), with s the norm of the tangential "
+                    "displacement jump, so the multiplier reaches 99.5% of its maximum increase at s = s_t." );
 
   registerWrapper( viewKeyStruct::maxPermMultiplierString(), &m_maxPermMultiplier ).
     setInputFlag( InputFlags::REQUIRED ).
-    setDescription( "Maximum permeability multiplier." );
+    setDescription( "Maximum permeability multiplier [-], reached for large slip." );
 
   registerWrapper( viewKeyStruct::initialPermeabilityString(), &m_initialPermeability ).
     setInputFlag( InputFlags::REQUIRED ).
-    setDescription( " initial permeability of the fracture." );
+    setDescription( "Fracture permeability at zero slip [m^2], three components." );
 
   registerField< fields::permeability::dPerm_dDispJump >( &m_dPerm_dDispJump );
 }

@@ -47,23 +47,25 @@ SeismicityRate::SeismicityRate( const string & name,
 {
   this->registerWrapper( viewKeyStruct::directEffectString(), &m_directEffect ).
     setInputFlag( InputFlags::REQUIRED ).
-    setDescription( "Rate-and-state friction direct effect parameter." );
+    setDescription( "Rate-and-state friction direct effect parameter a [-]. The stress changes enter the seismicity rate "
+                    "divided by a times the effective normal stress." );
 
   this->registerWrapper( viewKeyStruct::backgroundStressingRateString(), &m_backgroundStressingRate ).
     setInputFlag( InputFlags::REQUIRED ).
-    setDescription( "Background stressing rate (Pa/s)." );
+    setDescription( "Background shear stressing rate [Pa/s], added to the shear traction projected on the fault." );
 
   this->registerWrapper( viewKeyStruct::stressSolverNameString(), &m_stressSolverName ).
     setInputFlag( InputFlags::OPTIONAL ).
-    setDescription( "Name of solver for computing stress" );
+    setDescription( "Name of the solver that computes the stress, called at each time step before the seismicity rate "
+                    "update." );
 
   this->registerWrapper( viewKeyStruct::faultNormalDirectionString(), &m_faultNormalDirection ).
     setInputFlag( InputFlags::OPTIONAL ).
-    setDescription( "Fault normal direction" );
+    setDescription( "Fault normal direction, normalized internally. It must be orthogonal to faultShearDirection." );
 
   this->registerWrapper( viewKeyStruct::faultShearDirectionString(), &m_faultShearDirection ).
     setInputFlag( InputFlags::OPTIONAL ).
-    setDescription( "Fault shear direction" );
+    setDescription( "Fault shear direction, normalized internally. It must be orthogonal to faultNormalDirection." );
 
   this->getWrapper< string >( viewKeyStruct::discretizationString() ).
     setInputFlag( InputFlags::FALSE );

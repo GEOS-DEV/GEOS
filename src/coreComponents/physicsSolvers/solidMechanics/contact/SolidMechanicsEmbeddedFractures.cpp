@@ -53,11 +53,14 @@ SolidMechanicsEmbeddedFractures::SolidMechanicsEmbeddedFractures( const string &
   registerWrapper( viewKeyStruct::useStaticCondensationString(), &m_useStaticCondensation ).
     setInputFlag( InputFlags::OPTIONAL ).
     setApplyDefaultValue( 0 ).
-    setDescription( "Defines whether to use static condensation or not." );
+    setDescription( "Flag (0 or 1) to eliminate the displacement jumps of the embedded fracture elements cell by cell "
+                    "(static condensation), so that the global linear system only contains the nodal displacements. "
+                    "With 0, the jumps are global unknowns." );
 
   getWrapperBase( viewKeyStruct::contactPenaltyStiffnessString() ).
     setInputFlag( InputFlags::REQUIRED ).
-    setDescription( "Value of the penetration penalty stiffness. Units of Pressure/length" );
+    setDescription( "Normal penalty stiffness of the embedded fracture elements [Pa/m]: in a closed element, the normal "
+                    "traction is this value times the normal displacement jump, negative in compression." );
 }
 
 void SolidMechanicsEmbeddedFractures::postInputInitialization()

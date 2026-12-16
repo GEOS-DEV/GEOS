@@ -42,7 +42,8 @@ QDRateAndStateBase::QDRateAndStateBase( const string & name,
 {
   this->registerWrapper( viewKeyStruct::shearImpedanceString(), &m_shearImpedance ).
     setInputFlag( InputFlags::REQUIRED ).
-    setDescription( "Shear impedance." );
+    setDescription( "Shear impedance [Pa.s/m], the radiation damping coefficient: the shear traction balances the "
+                    "frictional strength plus shearImpedance times the slip rate." );
 }
 
 QDRateAndStateBase::~QDRateAndStateBase()

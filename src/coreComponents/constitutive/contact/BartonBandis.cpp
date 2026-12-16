@@ -35,7 +35,9 @@ BartonBandis::BartonBandis( string const & name, Group * const parent ):
 {
   registerWrapper( viewKeyStruct::referenceNormalStressString(), &m_referenceNormalStress ).
     setInputFlag( InputFlags::REQUIRED ).
-    setDescription( " Reference normal stress." );
+    setDescription( "Reference normal stress [Pa], positive. The hydraulic aperture of a closed fracture is "
+                    "referenceAperture / ( 1 - 9 * normalTraction / referenceNormalStress ), the normal traction being "
+                    "negative in compression." );
 }
 
 void BartonBandis::postInputInitialization()

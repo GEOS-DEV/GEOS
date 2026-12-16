@@ -50,7 +50,9 @@ EmbeddedSurfaceGenerator::EmbeddedSurfaceGenerator( const string & name,
   registerWrapper( viewKeyStruct::fractureRegionNameString(), &m_fractureRegionName ).
     setRTTypeName( rtTypes::CustomTypes::groupNameRef ).
     setInputFlag( dataRepository::InputFlags::OPTIONAL ).
-    setApplyDefaultValue( "FractureRegion" );
+    setApplyDefaultValue( "FractureRegion" ).
+    setDescription( "Name of the SurfaceElementRegion that receives the embedded fracture elements. Its subRegionType "
+                    "must be embeddedElement." );
 
   registerWrapper( viewKeyStruct::targetObjectsNameString(), &m_targetObjectsName ).
     setRTTypeName( rtTypes::CustomTypes::groupNameRefArray ).

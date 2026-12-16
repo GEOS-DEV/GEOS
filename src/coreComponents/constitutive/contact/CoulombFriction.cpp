@@ -34,7 +34,8 @@ CoulombFriction::CoulombFriction( string const & name, Group * const parent ):
 
   registerWrapper( viewKeyStruct::shearStiffnessString(), &m_shearStiffness ).
     setInputFlag( InputFlags::OPTIONAL ).
-    setDescription( "Value of the shear elastic stiffness. Units of Pressure/length" );
+    setDescription( "Shear elastic stiffness [Pa/m]. In a stick element, the tangential traction is this value times the "
+                    "elastic slip. Used only by SolidMechanicsEmbeddedFractures, which requires it: it has no default value." );
 
   registerWrapper( viewKeyStruct::elasticSlipString(), &m_elasticSlip ).
     setApplyDefaultValue( 0.0 ).
@@ -42,11 +43,13 @@ CoulombFriction::CoulombFriction( string const & name, Group * const parent ):
 
   registerWrapper( viewKeyStruct::defaultCohesionString(), &m_defaultCohesion ).
     setInputFlag( InputFlags::REQUIRED ).
-    setDescription( "Default cohesion value" );
+    setDescription( "Default value of the cohesion [Pa], the limit tangential traction under zero normal traction. "
+                    "The limit tangential traction is cohesion - frictionCoefficient * normalTraction, the normal "
+                    "traction being negative in compression. Must be non-negative." );
 
   registerWrapper( viewKeyStruct::defaultFrictionCoefficientString(), &m_defaultFrictionCoefficient ).
     setInputFlag( InputFlags::REQUIRED ).
-    setDescription( "Default friction coefficient value" );
+    setDescription( "Default value of the friction coefficient [-], the tangent of the friction angle. Must be non-negative." );
 
   // register fields
   registerField< fields::contact::cohesion >( &m_cohesion );

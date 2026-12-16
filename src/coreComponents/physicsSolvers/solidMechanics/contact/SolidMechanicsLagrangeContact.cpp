@@ -63,22 +63,28 @@ SolidMechanicsLagrangeContact::SolidMechanicsLagrangeContact( const string & nam
   registerWrapper( viewKeyStruct::stabilizationNameString(), &m_stabilizationName ).
     setRTTypeName( rtTypes::CustomTypes::groupNameRef ).
     setInputFlag( InputFlags::REQUIRED ).
-    setDescription( "Name of the stabilization to use in the lagrangian contact solver" );
+    setDescription( "Name of the finite volume discretization, e.g. a TwoPointFluxApproximation, whose connections between "
+                    "neighboring fracture elements are used to stabilize the traction field." );
 
   registerWrapper( viewKeyStruct::stabilizationScalingCoefficientString(), &m_stabilizationScalingCoefficient ).
     setInputFlag( InputFlags::OPTIONAL ).
     setApplyDefaultValue( 1.0 ).
-    setDescription( "It can be used to increase the scale of the stabilization entries. A value < 1.0 results in larger entries in the stabilization matrix." );
+    setDescription( "Scaling factor [-] of the cell stiffness estimate used to build the stabilization. The stabilization "
+                    "entries are proportional to the inverse of this estimate, so a value < 1.0 results in larger entries "
+                    "in the stabilization matrix." );
 
   registerWrapper( viewKeyStruct::useLocalYieldAccelerationString(), &m_useLocalYieldAcceleration ).
     setInputFlag( InputFlags::OPTIONAL ).
     setApplyDefaultValue( 0 ).
-    setDescription( "Flag to enable local acceleration for yield (to accelerate configuration loop convergence)." );
+    setDescription( "Flag (0 or 1) to enable a local acceleration of the shear yield check of stick elements, to accelerate "
+                    "the convergence of the configuration loop." );
 
   registerWrapper( viewKeyStruct::localYieldAccelerationBufferString(), &m_localYieldAccelerationBuffer ).
     setInputFlag( InputFlags::OPTIONAL ).
     setApplyDefaultValue( 0.1 ).
-    setDescription( "Buffer parameter for local yield acceleration." );
+    setDescription( "Buffer [-] for the local yield acceleration: the acceleration is applied to a stick element only when "
+                    "the gap between the limit and the current tangential traction, relative to the limit, is at most this "
+                    "value divided by (configuration iteration - 1). Used only when useLocalYieldAcceleration is 1." );
 }
 
 void SolidMechanicsLagrangeContact::postInputInitialization()

@@ -69,7 +69,8 @@ VTKMeshGenerator::VTKMeshGenerator( string const & name,
   registerWrapper( viewKeyStruct::faceBlockNamesString(), &m_faceBlockNames ).
     setRTTypeName( rtTypes::CustomTypes::groupNameRefArray ).
     setInputFlag( InputFlags::OPTIONAL ).
-    setDescription( "For multi-block files, names of the face mesh block." );
+    setDescription( "For multi-block files, names of the 2D face blocks to import, for example faults or fractures. "
+                    "A SurfaceElementRegion uses one of them through its faceBlock attribute." );
 
   registerWrapper( viewKeyStruct::partitionRefinementString(), &m_partitionRefinement ).
     setInputFlag( InputFlags::OPTIONAL ).

@@ -35,7 +35,9 @@ HydraulicApertureBase::HydraulicApertureBase( string const & name,
   registerWrapper( viewKeyStruct::apertureZeroString(), &m_aperture0 ).
     setInputFlag( dataRepository::InputFlags::OPTIONAL ).
     setApplyDefaultValue( 1e-6 ).
-    setDescription( "Reference hydraulic aperture. It is the aperture at zero normal stress." );
+    setDescription( "Reference hydraulic aperture [m]. In the BartonBandis model, it is the hydraulic aperture of a "
+                    "closed fracture at zero normal traction, and it is added to the normal jump of an open fracture. "
+                    "Not used by HydraulicApertureTable." );
 }
 
 } /* namespace constitutive */
