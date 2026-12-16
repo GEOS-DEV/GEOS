@@ -19,6 +19,9 @@
 
 #include "PerforationData.hpp"
 
+#include <algorithm>
+#include <tuple>
+
 #include "common/MpiWrapper.hpp"
 #include "mesh/DomainPartition.hpp"
 #include "mesh/PerforationFields.hpp"
@@ -132,6 +135,13 @@ void PerforationData::computeWellTransmissibility( MeshLevel const & mesh,
   arrayView2d< real64 const, nodes::REFERENCE_POSITION_USD > const & X = nodeManager.referencePosition();
   WellElementSubRegion::NodeMapType const & elemToNodeMap = wellElemSubRegion.nodeList();
 
+  // what the second pass needs to share the chord among the perforations of one element
+  array1d< integer > isComputed( size() );
+  array1d< integer > hasChord( size() );
+  array1d< real64 > tLow( size() );
+  array1d< real64 > tHigh( size() );
+  array2d< real64 > direction( size(), 3 );
+
   // for all the local perforations on this well
   for( localIndex iperf = 0; iperf < size(); ++iperf )
   {
@@ -152,6 +162,8 @@ void PerforationData::computeWellTransmissibility( MeshLevel const & mesh,
       }
       continue;
     }
+
+    isComputed[iperf] = 1;
 
     // get the indices of the reservoir element
     localIndex const er  = m_toMeshElements.m_toElementRegion   [iperf];
@@ -188,6 +200,10 @@ void PerforationData::computeWellTransmissibility( MeshLevel const & mesh,
                                  X[bottomNode][2] };
     LvArray::tensorOps::subtract< 3 >( topToBottomVec, X[topNode] );
     LvArray::tensorOps::normalize< 3 >( topToBottomVec );
+    for( int i = 0; i < 3; ++i )
+    {
+      direction[iperf][i] = topToBottomVec[i];
+    }
 
     arrayView1d< real64 const > const wellElemRadius =
       wellElemSubRegion.getReference< array1d< real64 > >( WellElementSubRegion::viewKeyStruct::radiusString() );
@@ -239,8 +255,10 @@ void PerforationData::computeWellTransmissibility( MeshLevel const & mesh,
 
     // length of the well line inside the reservoir element (chord through the perforation along the well direction)
     real64 chord = 0;
-    if( getChordInReservoirElement( mesh, er, esr, ei, m_location[iperf], topToBottomVec, chord ) )
+    if( getChordInReservoirElement( mesh, er, esr, ei, m_location[iperf], topToBottomVec, tLow[iperf], tHigh[iperf] ) )
     {
+      hasChord[iperf] = 1;
+      chord = tHigh[iperf] - tLow[iperf];
       // projection method: one Peaceman index per axis for the projections of the chord, combined in quadrature.
       // For a well along an axis, this is the Peaceman index of that axis with h equal to the element size.
       real64 const hx = chord * fabs( topToBottomVec[0] );
@@ -265,6 +283,118 @@ void PerforationData::computeWellTransmissibility( MeshLevel const & mesh,
                            d1, d2, h, k1, k2 );
       m_wellTransmissibility[iperf] = peacemanIndex( d1, d2, h, k1, k2 );
     }
+  }
+
+  // second pass: when several perforations of this well fall in the same element, they share its chord
+  array1d< localIndex > order;
+  for( localIndex iperf = 0; iperf < size(); ++iperf )
+  {
+    if( isComputed[iperf] )
+    {
+      order.emplace_back( iperf );
+    }
+  }
+  auto const elementOf = [&]( localIndex const iperf )
+  {
+    return std::make_tuple( m_toMeshElements.m_toElementRegion[iperf],
+                            m_toMeshElements.m_toElementSubRegion[iperf],
+                            m_toMeshElements.m_toElementIndex[iperf] );
+  };
+  std::sort( order.begin(), order.end(), [&]( localIndex const a, localIndex const b )
+  {
+    return elementOf( a ) < elementOf( b );
+  } );
+
+  localIndex first = 0;
+  while( first < order.size() )
+  {
+    localIndex last = first + 1;
+    while( last < order.size() && elementOf( order[last] ) == elementOf( order[first] ) )
+    {
+      ++last;
+    }
+    localIndex const n = last - first;
+    if( n > 1 )
+    {
+      bool allChords = true;
+      for( localIndex k = first; k < last; ++k )
+      {
+        allChords = allChords && hasChord[order[k]];
+      }
+      array2d< real64 > points( n, 3 );
+      array2d< real64 > dirs( n, 3 );
+      array1d< real64 > lows( n );
+      array1d< real64 > highs( n );
+      array1d< real64 > shares( n );
+      for( localIndex k = 0; k < n; ++k )
+      {
+        localIndex const iperf = order[first + k];
+        for( int i = 0; i < 3; ++i )
+        {
+          points[k][i] = m_location[iperf][i];
+          dirs[k][i] = direction[iperf][i];
+        }
+        lows[k] = tLow[iperf];
+        highs[k] = tHigh[iperf];
+      }
+      if( allChords )
+      {
+        chordShares( points.toViewConst(), dirs.toViewConst(), lows.toViewConst(), highs.toViewConst(), shares.toView() );
+      }
+      else
+      {
+        // without a chord, the element size along the well is shared equally
+        shares.setValues< serialPolicy >( 1.0 / n );
+      }
+      for( localIndex k = 0; k < n; ++k )
+      {
+        m_wellTransmissibility[order[first + k]] *= shares[k];
+      }
+    }
+    first = last;
+  }
+}
+
+void PerforationData::chordShares( arrayView2d< real64 const > const & points,
+                                   arrayView2d< real64 const > const & directions,
+                                   arrayView1d< real64 const > const & tLow,
+                                   arrayView1d< real64 const > const & tHigh,
+                                   arrayView1d< real64 > const & shares )
+{
+  localIndex const n = points.size( 0 );
+  for( localIndex i = 0; i < n; ++i )
+  {
+    real64 const chord = tHigh[i] - tLow[i];
+    real64 lower = -LvArray::NumericLimits< real64 >::max;
+    real64 upper = LvArray::NumericLimits< real64 >::max;
+    localIndex numCoincident = 0;
+    for( localIndex j = 0; j < n; ++j )
+    {
+      if( j == i )
+      {
+        continue;
+      }
+      // position of perforation j along the well line of perforation i
+      real64 const t = ( points[j][0] - points[i][0] ) * directions[i][0]
+                       + ( points[j][1] - points[i][1] ) * directions[i][1]
+                       + ( points[j][2] - points[i][2] ) * directions[i][2];
+      if( fabs( t ) <= 1e-9 * chord )
+      {
+        ++numCoincident;
+      }
+      else if( t < 0 )
+      {
+        lower = LvArray::math::max( lower, t );
+      }
+      else
+      {
+        upper = LvArray::math::min( upper, t );
+      }
+    }
+    // perforation i takes the part of the chord closer to it than to the next perforations on each side
+    real64 const a = ( lower > -LvArray::NumericLimits< real64 >::max ) ? LvArray::math::max( tLow[i], lower / 2 ) : tLow[i];
+    real64 const b = ( upper < LvArray::NumericLimits< real64 >::max ) ? LvArray::math::min( tHigh[i], upper / 2 ) : tHigh[i];
+    shares[i] = ( chord > 0 ) ? LvArray::math::max( b - a, 0.0 ) / chord / ( 1 + numCoincident ) : 1.0 / n;
   }
 }
 
@@ -469,9 +599,11 @@ bool PerforationData::getChordInReservoirElement( MeshLevel const & mesh,
                                                   localIndex const er, localIndex const esr, localIndex const ei,
                                                   arraySlice1d< real64 const > const & point,
                                                   real64 const (&direction)[3],
-                                                  real64 & chord ) const
+                                                  real64 & tMin,
+                                                  real64 & tMax ) const
 {
-  chord = 0;
+  tMin = 0;
+  tMax = 0;
   ElementRegionManager const & elemManager = mesh.getElemManager();
   ElementRegionBase const & region = elemManager.getRegion< ElementRegionBase >( er );
   ElementSubRegionBase const & subRegionBase = region.getSubRegion< ElementSubRegionBase >( esr );
@@ -491,8 +623,8 @@ bool PerforationData::getChordInReservoirElement( MeshLevel const & mesh,
   real64 const center[3] = { elemCenter[ei][0], elemCenter[ei][1], elemCenter[ei][2] };
 
   // the line is point + t * direction; each face plane bounds t from below (entering) or from above (exiting)
-  real64 tMin = -LvArray::NumericLimits< real64 >::max;
-  real64 tMax = LvArray::NumericLimits< real64 >::max;
+  tMin = -LvArray::NumericLimits< real64 >::max;
+  tMax = LvArray::NumericLimits< real64 >::max;
   for( localIndex kf = 0; kf < elemToFaces.size( 1 ); ++kf )
   {
     localIndex const iface = elemToFaces[ei][kf];
@@ -505,7 +637,7 @@ bool PerforationData::getChordInReservoirElement( MeshLevel const & mesh,
     clipLineByFacePlane( fCenter, fNormal, center, linePoint, direction, tMin, tMax );
   }
 
-  chord = tMax - tMin;
+  real64 const chord = tMax - tMin;
   return std::isfinite( chord ) && chord > 0 && tMax < LvArray::NumericLimits< real64 >::max && tMin > -LvArray::NumericLimits< real64 >::max;
 }
 

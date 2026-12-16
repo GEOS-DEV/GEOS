@@ -334,6 +334,23 @@ public:
    */
   static bool hexahedronWidths( real64 const (&faceCenters)[6][3], real64 ( &widths )[3] );
 
+  /**
+   * @brief Shares of the chord of one element among the perforations of a well that fall in it.
+   *        Each perforation takes the part of its well line inside the element that is closer to it than to the
+   *        next perforations on either side; perforations at the same place split their part equally.
+   *        For perforations on one straight line the shares add up to one.
+   * @param[in] points locations of the perforations
+   * @param[in] directions unit vectors along the well at each perforation
+   * @param[in] tLow where the well line of each perforation enters the element, relative to the perforation
+   * @param[in] tHigh where it leaves the element
+   * @param[out] shares fraction of the chord given to each perforation
+   */
+  static void chordShares( arrayView2d< real64 const > const & points,
+                           arrayView2d< real64 const > const & directions,
+                           arrayView1d< real64 const > const & tLow,
+                           arrayView1d< real64 const > const & tHigh,
+                           arrayView1d< real64 > const & shares );
+
   ///@}
 
   /**
@@ -399,14 +416,16 @@ private:
    * @param[in] ei  index of the reservoir element
    * @param[in] point location of the perforation
    * @param[in] direction unit vector along the well
-   * @param[out] chord length of the well line inside the element
+   * @param[out] tMin where the line point + t * direction enters the element
+   * @param[out] tMax where the line leaves the element; the chord is tMax - tMin
    * @return true if the chord could be computed (cell element, finite positive length), false otherwise
    */
   bool getChordInReservoirElement( MeshLevel const & mesh,
                                    localIndex const er, localIndex const esr, localIndex const ei,
                                    arraySlice1d< real64 const > const & point,
                                    real64 const (&direction)[3],
-                                   real64 & chord ) const;
+                                   real64 & tMin,
+                                   real64 & tMax ) const;
 
   ///@}
 
