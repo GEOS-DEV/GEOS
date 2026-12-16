@@ -56,10 +56,12 @@
   </Mesh>
 
   <Geometry>
+    <!-- The box contains all the nodes of the matrix cell at the crack center (cells of 15/11 m by 10/7 m by 10/7 m),
+         so the source set is not empty on this coarse mesh -->
     <Box
       name="source"
-      xMin="{ -0.1, 4.4, -1.1 }"
-      xMax="{  1.1, 5.6,  1.1 }"/>
+      xMin="{ -0.1, 4.2, -1.1 }"
+      xMax="{  1.5, 5.8,  1.1 }"/>
     <Disc
       name="FracturePlane"
       normal="{ 0, 1, 0 }"
