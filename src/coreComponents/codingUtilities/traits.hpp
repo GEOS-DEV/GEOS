@@ -24,6 +24,7 @@
 #include "common/DataTypes.hpp"
 #include "LvArray/src/typeManipulation.hpp"
 #include "LvArray/src/bufferManipulation.hpp"
+#include "Concepts.hpp"
 #include "SFINAE_Macros.hpp"
 
 // System includes
@@ -37,28 +38,31 @@ namespace traits
 
 /**
  * @brief Defines a static constexpr bool HasMemberFunction_data< @p CLASS >
- *        that is true iff the method @p CLASS ::data() exists and the return value is convertable to a pointer.
+ *        that is true iff the method @p CLASS ::data() exists (the return type is not checked).
  * @tparam CLASS The type to test.
  */
-HAS_MEMBER_FUNCTION( data, void const *, );
+template< typename CLASS >
+static constexpr bool HasMemberFunction_data = concepts::HasData< CLASS >;
 
 /**
  * @brief Defines a static constexpr bool HasMemberFunction_begin< @p CLASS >
- *        that is true iff the method @p CLASS ::begin() exists and the return value is convertable to a pointer.
+ *        that is true iff the method @p CLASS ::begin() exists.
  * @tparam CLASS The type to test.
  */
-HAS_MEMBER_FUNCTION_NO_RTYPE( begin, );
+template< typename CLASS >
+static constexpr bool HasMemberFunction_begin = concepts::HasBegin< CLASS >;
 
 /**
  * @brief Defines a static constexpr bool HasMemberFunction_end< @p CLASS >
- *        that is true iff the method @p CLASS ::end() exists and the return value is convertable to a pointer.
+ *        that is true iff the method @p CLASS ::end() exists.
  * @tparam CLASS The type to test.
  */
-HAS_MEMBER_FUNCTION_NO_RTYPE( end, );
+template< typename CLASS >
+static constexpr bool HasMemberFunction_end = concepts::HasEnd< CLASS >;
 
 /// True iff @p T is a range-like type, i.e. has begin() and end() member functions
 template< typename T >
-constexpr bool is_range_like = HasMemberFunction_begin< T > && HasMemberFunction_end< T >;
+constexpr bool is_range_like = concepts::RangeLike< T >;
 
 /**
  * @brief Defines a static constexpr bool HasMemberFunction_move< @p CLASS >
@@ -66,42 +70,47 @@ constexpr bool is_range_like = HasMemberFunction_begin< T > && HasMemberFunction
  * @tparam CLASS The type to test.
  */
 template< typename CLASS >
-static constexpr bool HasMemberFunction_move = LvArray::bufferManipulation::HasMemberFunction_move< CLASS >;
+static constexpr bool HasMemberFunction_move = concepts::Movable< CLASS >;
 
 /**
  * @brief Defines a static constexpr bool HasMemberFunction_setName< @p CLASS >
  *        that is true iff the method @p CLASS ::setName( string ) exists.
  * @tparam CLASS The type to test.
  */
-HAS_MEMBER_FUNCTION_NO_RTYPE( setName, string() );
+template< typename CLASS >
+static constexpr bool HasMemberFunction_setName = concepts::Nameable< CLASS >;
 
 /**
  * @brief Defines a static constexpr bool HasMemberFunction_size< @p CLASS >
- *        that is true iff the method @p CLASS ::size() exists and the return value is convertable to a localIndex.
+ *        that is true iff the method @p CLASS ::size() exists (the return type is not checked).
  * @tparam CLASS The type to test.
  */
-HAS_MEMBER_FUNCTION( size, localIndex, );
+template< typename CLASS >
+static constexpr bool HasMemberFunction_size = concepts::HasSize< CLASS >;
 
 /**
  * @brief Defines a static constexpr bool HasMemberFunction_capacity< @p CLASS >
- *        that is true iff the method @p CLASS ::capacity() exists and the return value is convertable to a localIndex.
+ *        that is true iff the method @p CLASS ::capacity() exists (the return type is not checked).
  * @tparam CLASS The type to test.
  */
-HAS_MEMBER_FUNCTION( capacity, localIndex, );
+template< typename CLASS >
+static constexpr bool HasMemberFunction_capacity = concepts::HasCapacity< CLASS >;
 
 /**
  * @brief Defines a static constexpr bool HasMemberFunction_resize< @p CLASS >
  *        that is True iff the method @p CLASS ::resize( int ) exists.
  * @tparam CLASS The type to test.
  */
-HAS_MEMBER_FUNCTION_NO_RTYPE( resize, 0 );
+template< typename CLASS >
+static constexpr bool HasMemberFunction_resize = concepts::Resizable< CLASS >;
 
 /**
  * @brief Defines a static constexpr bool HasMemberFunction_resizeDefault< @p CLASS >
- *        that is true iff the method @p CLASS ::resizeDefault( int, int, int) exists.
+ *        that is true iff the method @p CLASS ::resizeDefault( int, int ) exists.
  * @tparam CLASS The type to test.
  */
-HAS_MEMBER_FUNCTION_NO_RTYPE( resizeDefault, 0, 0 );
+template< typename CLASS >
+static constexpr bool HasMemberFunction_resizeDefault = concepts::ResizableDefault< CLASS >;
 
 
 /**
@@ -109,14 +118,16 @@ HAS_MEMBER_FUNCTION_NO_RTYPE( resizeDefault, 0, 0 );
  *        that is true iff the method @p CLASS ::reserve( localIndex ) exists.
  * @tparam CLASS The type to test.
  */
-HAS_MEMBER_FUNCTION_NO_RTYPE( reserve, localIndex( 55 ) );
+template< typename CLASS >
+static constexpr bool HasMemberFunction_reserve = concepts::Reservable< CLASS >;
 
 /**
  * @brief Defines a static constexpr bool HasMemberFunction_reserveValues< @p CLASS >
  *        that is true iff the method @p CLASS ::reserveValues( localIndex ) exists.
  * @tparam CLASS The type to test.
  */
-HAS_MEMBER_FUNCTION_NO_RTYPE( reserveValues, localIndex( 55 ) );
+template< typename CLASS >
+static constexpr bool HasMemberFunction_reserveValues = concepts::ReservableValues< CLASS >;
 
 /**
  * @brief Defines a static constexpr bool HasMemberFunction_toView< @p CLASS >
@@ -124,7 +135,7 @@ HAS_MEMBER_FUNCTION_NO_RTYPE( reserveValues, localIndex( 55 ) );
  * @tparam CLASS The type to test.
  */
 template< typename CLASS >
-static constexpr bool HasMemberFunction_toView = LvArray::typeManipulation::HasMemberFunction_toView< CLASS >;
+static constexpr bool HasMemberFunction_toView = concepts::Viewable< CLASS >;
 
 /**
  * @brief Defines a static constexpr bool with two template parameter CanStreamInto
@@ -132,14 +143,16 @@ static constexpr bool HasMemberFunction_toView = LvArray::typeManipulation::HasM
  * @tparam SRC The type of the source.
  * @tparam DST The type of the destination.
  */
-IS_VALID_EXPRESSION_2( CanStreamInto, SRC, DST, std::declval< SRC & >() >> std::declval< DST & >() );
+template< typename SRC, typename DST >
+static constexpr bool CanStreamInto = concepts::StreamableInto< SRC, DST >;
 
 /**
  * @brief Defines a static constexpr bool HasMemberType_value_type< @p CLASS >
- *        that is true iff @p CLASS ::value_type is valid and not an enum.
+ *        that is true iff @p CLASS ::value_type names a type.
  * @tparam CLASS The type to test.
  */
-HAS_ALIAS( value_type );
+template< typename CLASS >
+static constexpr bool HasAlias_value_type = concepts::HasValueType< CLASS >;
 
 namespace internal
 {
