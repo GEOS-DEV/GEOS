@@ -252,14 +252,11 @@ void WellControls::registerWellDataOnMesh( WellElementSubRegion & subRegion )
     registerWrapper< real64 >( viewKeyStruct::currentMassRateString() );
   }
 
-  // If estimator is used including thermal effects set during constraint evaluation
-  // otherwise they are always included
+  // Thermal wells always include the thermal effects. The isothermal estimator, when enabled,
+  // turns them off only while it solves the well on its own and turns them back on after.
   if( isThermal() )
   {
-    if( m_estimateSolution == 0 )
-    {
-      enableThermalEffects( true );
-    }
+    enableThermalEffects( true );
   }
 }
 
