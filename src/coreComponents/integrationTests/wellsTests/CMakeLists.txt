@@ -1,5 +1,6 @@
 # Specify list of tests
 set( gtest_geosx_tests
+          testCrossflowDetection.cpp
           testIsothermalReservoirCompositionalMultiphaseMSWells.cpp 
           testIsothermalReservoirCompositionalMultiphaseSSWells.cpp 
           testOpenClosePerf.cpp
