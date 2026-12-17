@@ -166,6 +166,15 @@ public:
 
   virtual void resetStateToBeginningOfStep( DomainPartition & domain ) override;
 
+  /**
+   * @brief Recompute the fields derived from the displacement after SolidMechanicsStateReset zeroed it.
+   * @param domain the domain partition
+   *
+   * The default does nothing. Solvers that store quantities computed from the displacement
+   * (for instance the fracture aperture of SolidMechanicsLagrangeContact) override it.
+   */
+  virtual void updateStateAfterReset( DomainPartition & GEOS_UNUSED_PARAM( domain ) ) {}
+
   virtual void implicitStepComplete( real64 const & time,
                                      real64 const & dt,
                                      DomainPartition & domain ) override;
