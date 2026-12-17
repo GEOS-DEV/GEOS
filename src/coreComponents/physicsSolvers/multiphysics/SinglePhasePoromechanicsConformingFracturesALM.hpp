@@ -112,22 +112,20 @@ public:
 
     // Wells contribute their own dof labels and need an extra reduction level
     // to keep the well block out of the coarse grid, so they get a separate
-    // strategy.
-    if( this->m_isThermal )
-    {
-      if( this->m_linearSolverParameters.get().preconditionerType == LinearSolverParameters::PreconditionerType::mgr )
-        GEOS_ERROR( GEOS_FMT( "{}: MGR strategy is not implemented for {}", this->getName(), this->getCatalogName() ) );
-    }
-
+    // strategy. The thermal variants add the temperature to the coarse grid
+    // (and the well temperature to the well block).
+    using StrategyType = LinearSolverParameters::MGR::StrategyType;
     if constexpr ( hasWells )
     {
-      linearSolverParameters.mgr.strategy =
-        LinearSolverParameters::MGR::StrategyType::singlePhasePoromechanicsConformingFracturesALMReservoirFVM;
+      linearSolverParameters.mgr.strategy = this->m_isThermal
+                                            ? StrategyType::thermalSinglePhasePoromechanicsConformingFracturesALMReservoirFVM
+                                            : StrategyType::singlePhasePoromechanicsConformingFracturesALMReservoirFVM;
     }
     else
     {
-      linearSolverParameters.mgr.strategy =
-        LinearSolverParameters::MGR::StrategyType::singlePhasePoromechanicsConformingFracturesALM;
+      linearSolverParameters.mgr.strategy = this->m_isThermal
+                                            ? StrategyType::thermalSinglePhasePoromechanicsConformingFracturesALM
+                                            : StrategyType::singlePhasePoromechanicsConformingFracturesALM;
     }
 
     linearSolverParameters.mgr.separateComponents = true;

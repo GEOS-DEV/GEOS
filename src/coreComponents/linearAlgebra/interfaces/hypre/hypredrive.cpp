@@ -35,6 +35,9 @@
 #include "linearAlgebra/interfaces/hypre/mgrStrategies/ThermalCompositionalMultiphaseFVM.hpp"
 #include "linearAlgebra/interfaces/hypre/mgrStrategies/ThermalCompositionalMultiphaseReservoirFVM.hpp"
 #include "linearAlgebra/interfaces/hypre/mgrStrategies/ThermalMultiphasePoromechanics.hpp"
+#include "linearAlgebra/interfaces/hypre/mgrStrategies/ThermalSinglePhasePoromechanicsConformingFractures.hpp"
+#include "linearAlgebra/interfaces/hypre/mgrStrategies/ThermalSinglePhasePoromechanicsConformingFracturesALM.hpp"
+#include "linearAlgebra/interfaces/hypre/mgrStrategies/ThermalSinglePhasePoromechanicsConformingFracturesALMReservoirFVM.hpp"
 #include "linearAlgebra/interfaces/hypre/mgrStrategies/ThermalSinglePhasePoromechanics.hpp"
 #include "linearAlgebra/interfaces/hypre/mgrStrategies/ThermalSinglePhasePoromechanicsReservoirFVM.hpp"
 #include "linearAlgebra/interfaces/hypre/mgrStrategies/ThermalSinglePhaseReservoirFVM.hpp"
@@ -454,6 +457,9 @@ bool strategyUsesCompositionalSemanticLabels( LinearSolverParameters::MGR::Strat
     case StrategyType::singlePhasePoromechanicsConformingFractures:
     case StrategyType::singlePhasePoromechanicsConformingFracturesALM:
     case StrategyType::singlePhasePoromechanicsConformingFracturesALMReservoirFVM:
+    case StrategyType::thermalSinglePhasePoromechanicsConformingFractures:
+    case StrategyType::thermalSinglePhasePoromechanicsConformingFracturesALM:
+    case StrategyType::thermalSinglePhasePoromechanicsConformingFracturesALMReservoirFVM:
     case StrategyType::singlePhasePoromechanicsReservoirFVM:
     case StrategyType::thermalSinglePhasePoromechanicsReservoirFVM:
     case StrategyType::hydrofracture:
@@ -984,8 +990,7 @@ enum class AMGFlavor
   pressure,
   pressureTemperature,
   displacementFiltered,
-  displacement,
-  almDisplacement
+  displacement
 };
 
 struct LevelAMGBlock
@@ -1068,25 +1073,23 @@ MGRSpecialization getSpecialization( LinearSolverParameters::MGR::StrategyType c
     }
     case StrategyType::singlePhasePoromechanicsEmbeddedFractures:
     case StrategyType::singlePhasePoromechanicsConformingFractures:
+    case StrategyType::thermalSinglePhasePoromechanicsConformingFractures:
     {
       MGRSpecialization specialization;
-      specialization.coarseFlavor = AMGFlavor::pressure;
+      specialization.coarseFlavor = ( strategy == StrategyType::thermalSinglePhasePoromechanicsConformingFractures )
+                                    ? AMGFlavor::pressureTemperature
+                                    : AMGFlavor::pressure;
       specialization.fRelaxAMGLevels = { LevelAMGBlock{ 1, AMGFlavor::displacement } };
       specialization.cycle = "v(1,0)";
       return specialization;
     }
     case StrategyType::singlePhasePoromechanicsConformingFracturesALM:
-    {
-      MGRSpecialization specialization;
-      specialization.coarseFlavor = AMGFlavor::pressure;
-      specialization.cycle = "v(1,0)";
-      return specialization;
-    }
+    case StrategyType::thermalSinglePhasePoromechanicsConformingFracturesALM:
     case StrategyType::singlePhasePoromechanicsConformingFracturesALMReservoirFVM:
+    case StrategyType::thermalSinglePhasePoromechanicsConformingFracturesALMReservoirFVM:
     {
       MGRSpecialization specialization;
       specialization.coarseFlavor = AMGFlavor::pressure;
-      specialization.fRelaxAMGLevels = { LevelAMGBlock{ 1, AMGFlavor::almDisplacement } };
       specialization.cycle = "v(1,0)";
       return specialization;
     }
@@ -1387,12 +1390,6 @@ void appendAMGByFlavor( std::ostringstream & stream,
       appendDisplacementAMG( stream, indentLevel, hypre::mgr::displacementAMGParameters( 0, false ) );
       break;
     }
-    case AMGFlavor::almDisplacement:
-    {
-      appendDisplacementAMG( stream, indentLevel,
-                             hypre::mgr::almReservoirDisplacementAMGParameters( mgrParams.separateComponents ) );
-      break;
-    }
   }
 }
 
@@ -1441,12 +1438,17 @@ bool buildStrategyYaml( LinearSolverParameters const & params,
   }
 
   std::ostringstream stream;
-  if( params.mgr.strategy == LinearSolverParameters::MGR::StrategyType::singlePhasePoromechanicsConformingFracturesALM )
+  using StrategyType = LinearSolverParameters::MGR::StrategyType;
+  if( params.mgr.strategy == StrategyType::singlePhasePoromechanicsConformingFracturesALM ||
+      params.mgr.strategy == StrategyType::thermalSinglePhasePoromechanicsConformingFracturesALM ||
+      params.mgr.strategy == StrategyType::singlePhasePoromechanicsConformingFracturesALMReservoirFVM ||
+      params.mgr.strategy == StrategyType::thermalSinglePhasePoromechanicsConformingFracturesALMReservoirFVM )
   {
     // Keep this representation in lockstep with the fully coupled ALM
-    // strategy: the outer F block is displacement plus bubble displacement,
+    // strategies: the outer F block is displacement plus bubble displacement,
     // and its F-relaxation is a two-level nested MGR.
-    appendGeneratedMGRHeader( stream, params.logLevel, "v(1,0)", strategy.m_coarseGridThreshold, 2 );
+    appendGeneratedMGRHeader( stream, params.logLevel, "v(1,0)", strategy.m_coarseGridThreshold,
+                              MGRStrategyProbe< STRATEGY >::numReductionLevels + 1 );
     appendLine( stream, 3, "0:" );
     stdVector< HYPRE_Int > const displacementLabels = { 0, 1, 2, 3, 4, 5 };
     appendLine( stream, 4,
@@ -1457,6 +1459,30 @@ bool buildStrategyYaml( LinearSolverParameters const & params,
     appendLine( stream, 4, "prolongation_type: 2" );
     appendLine( stream, 4, "restriction_type: injection" );
     appendLine( stream, 4, "coarse_level_type: rap" );
+    // The following levels (well block, temperature) follow the strategy:
+    // each one eliminates the labels kept by the previous level and not by itself.
+    for( HYPRE_Int level = 1; level < MGRStrategyProbe< STRATEGY >::numReductionLevels; ++level )
+    {
+      stdVector< HYPRE_Int > fLabels;
+      for( HYPRE_Int const label : strategy.m_labels[level - 1] )
+      {
+        if( std::find( strategy.m_labels[level].begin(), strategy.m_labels[level].end(), label ) == strategy.m_labels[level].end() )
+        {
+          fLabels.push_back( label );
+        }
+      }
+      appendLine( stream, 3, GEOS_FMT( "{}:", level ) );
+      appendLine( stream, 4, GEOS_FMT( "f_dofs: [{}]", joinLabelNames( fLabels, labelNames ) ) );
+      appendNamedMGRRelaxation( stream, 4, "f_relaxation",
+                                getGeneratedMGRFRelaxationName( strategy.m_levelFRelaxType[level] ),
+                                strategy.m_levelFRelaxIters[level] );
+      appendNamedMGRRelaxation( stream, 4, "g_relaxation",
+                                getGeneratedMGRGlobalSmootherName( strategy.m_levelGlobalSmootherType[level] ),
+                                strategy.m_levelGlobalSmootherIters[level] );
+      appendLine( stream, 4, GEOS_FMT( "prolongation_type: {}", static_cast< HYPRE_Int >( strategy.m_levelInterpType[level] ) ) );
+      appendLine( stream, 4, GEOS_FMT( "restriction_type: {}", static_cast< HYPRE_Int >( strategy.m_levelRestrictType[level] ) ) );
+      appendLine( stream, 4, GEOS_FMT( "coarse_level_type: {}", static_cast< HYPRE_Int >( strategy.m_levelCoarseGridMethod[level] ) ) );
+    }
     appendLine( stream, 2, "coarsest_level:" );
     appendPressureAMG( stream, 3, hypre::mgr::pressureAMGParameters(), -1 );
     preconditionerYaml = stream.str();
@@ -1564,6 +1590,10 @@ bool buildMGRPreconditionerYaml( LinearSolverParameters const & params,
     GEOS_HYPREDRIVE_MGR_CASE( singlePhasePoromechanicsConformingFractures, SinglePhasePoromechanicsConformingFractures );
     GEOS_HYPREDRIVE_MGR_CASE( singlePhasePoromechanicsConformingFracturesALM, SinglePhasePoromechanicsConformingFracturesALM );
     GEOS_HYPREDRIVE_MGR_CASE( singlePhasePoromechanicsConformingFracturesALMReservoirFVM, SinglePhasePoromechanicsConformingFracturesALMReservoirFVM );
+    GEOS_HYPREDRIVE_MGR_CASE( thermalSinglePhasePoromechanicsConformingFractures, ThermalSinglePhasePoromechanicsConformingFractures );
+    GEOS_HYPREDRIVE_MGR_CASE( thermalSinglePhasePoromechanicsConformingFracturesALM, ThermalSinglePhasePoromechanicsConformingFracturesALM );
+    GEOS_HYPREDRIVE_MGR_CASE( thermalSinglePhasePoromechanicsConformingFracturesALMReservoirFVM,
+                              ThermalSinglePhasePoromechanicsConformingFracturesALMReservoirFVM );
     GEOS_HYPREDRIVE_MGR_CASE( singlePhasePoromechanicsReservoirFVM, SinglePhasePoromechanicsReservoirFVM );
     GEOS_HYPREDRIVE_MGR_CASE( thermalSinglePhasePoromechanicsReservoirFVM, ThermalSinglePhasePoromechanicsReservoirFVM );
     GEOS_HYPREDRIVE_MGR_CASE( compositionalMultiphaseFVM, CompositionalMultiphaseFVM );

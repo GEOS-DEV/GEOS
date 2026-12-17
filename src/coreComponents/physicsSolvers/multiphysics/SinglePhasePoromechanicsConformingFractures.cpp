@@ -41,13 +41,12 @@ void SinglePhasePoromechanicsConformingFractures<>::setMGRStrategy()
   if( linearSolverParameters.preconditionerType != LinearSolverParameters::PreconditionerType::mgr )
     return;
 
-  if( this->m_isThermal )
-    GEOS_ERROR( GEOS_FMT( "{}: MGR strategy is not implemented for thermal {}", getName(), getCatalogName() ) );
-
   linearSolverParameters.mgr.separateComponents = true;
   linearSolverParameters.dofsPerNode = 3;
 
-  linearSolverParameters.mgr.strategy = LinearSolverParameters::MGR::StrategyType::singlePhasePoromechanicsConformingFractures;
+  linearSolverParameters.mgr.strategy = this->m_isThermal
+                                        ? LinearSolverParameters::MGR::StrategyType::thermalSinglePhasePoromechanicsConformingFractures
+                                        : LinearSolverParameters::MGR::StrategyType::singlePhasePoromechanicsConformingFractures;
   GEOS_LOG_LEVEL_RANK_0( logInfo::LinearSolver,
                          GEOS_FMT( "{}: MGR strategy set to {}", getName(),
                                    EnumStrings< LinearSolverParameters::MGR::StrategyType >::toString( linearSolverParameters.mgr.strategy )));
