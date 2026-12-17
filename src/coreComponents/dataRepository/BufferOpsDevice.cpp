@@ -167,7 +167,9 @@ PackDataByIndexDevice ( buffer_unit_type * & buffer,
   if( DO_PACKING )
   {
     T * devBuffer = reinterpret_cast< T * >( buffer );
-    parallelDeviceStream stream;
+    // Use the default stream: CHAI moves the captured arrays to the device asynchronously on it, so a kernel launched
+    // on another stream of the pool could read them before the copy completes.
+    parallelDeviceStream stream = parallelDeviceStream::get_default();
     events.emplace_back( forAll< parallelDevicePolicy< > >( stream, numIndices, [=] GEOS_DEVICE ( localIndex const ii )
     {
       T * threadBuffer = &devBuffer[ ii * sliceSize ];
@@ -220,7 +222,9 @@ UnpackDataByIndexDevice ( buffer_unit_type const * & buffer,
   localIndex sliceSize = var.size() / var.size( 0 );
   localIndex unpackSize = numIndices * sliceSize * sizeof( T );
   T const * devBuffer = reinterpret_cast< T const * >( buffer );
-  parallelDeviceStream stream;
+  // Use the default stream: CHAI moves the captured arrays to the device asynchronously on it, so a kernel launched
+  // on another stream of the pool could read them before the copy completes.
+  parallelDeviceStream stream = parallelDeviceStream::get_default();
   if( op == MPI_SUM )
   {
     events.emplace_back( forAll< parallelDeviceAsyncPolicy<> >( stream, numIndices, [=] GEOS_DEVICE ( localIndex const ii )

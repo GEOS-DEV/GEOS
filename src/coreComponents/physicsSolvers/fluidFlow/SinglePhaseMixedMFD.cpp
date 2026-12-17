@@ -1128,7 +1128,11 @@ void SinglePhaseMixedMFD::computeResidualWeights( DomainPartition & domain,
         if( faceGhostRank[kf] >= 0 && faceDofNumber[kf] >= 0 )
         {
           localIndex const slot = LvArray::sortedArrayManipulation::find( ghostDofs.begin(), ghostDofs.size(), faceDofNumber[kf] );
-          ghostDofScale[slot] = faceScale[kf];
+          // find returns the insertion point: only write if the dof is actually in the ghost list
+          if( slot < ghostDofs.size() && ghostDofs[slot] == faceDofNumber[kf] )
+          {
+            ghostDofScale[slot] = faceScale[kf];
+          }
         }
       } );
     }
@@ -1146,8 +1150,12 @@ void SinglePhaseMixedMFD::computeResidualWeights( DomainPartition & domain,
         {
           if( elemGhostRank[ei] >= 0 && elemDofNumber[ei] >= 0 )
           {
-            localIndex const slot = LvArray::sortedArrayManipulation::find( ghostDofs.begin(), ghostDofs.size(), elemDofNumber[ei] + c );
-            ghostDofScale[slot] = LvArray::math::abs( valueN[ei] );
+            globalIndex const dof = elemDofNumber[ei] + c;
+            localIndex const slot = LvArray::sortedArrayManipulation::find( ghostDofs.begin(), ghostDofs.size(), dof );
+            if( slot < ghostDofs.size() && ghostDofs[slot] == dof )
+            {
+              ghostDofScale[slot] = LvArray::math::abs( valueN[ei] );
+            }
           }
         } );
       }

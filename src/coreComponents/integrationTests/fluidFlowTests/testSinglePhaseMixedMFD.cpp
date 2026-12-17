@@ -229,32 +229,51 @@ private:
     bool const isThermal = m_setup.isThermal;
     forSubRegions( [&]( ElementSubRegionBase & subRegion )
     {
+      // the fields are written on the host: bring them back from the device (and mark them modified there)
       arrayView2d< real64 const > const center = subRegion.getElementCenter();
+      center.move( hostMemorySpace, false );
       arrayView1d< real64 > const pres = subRegion.getField< fields::flow::pressure >();
+      pres.move( hostMemorySpace, true );
+      arrayView1d< real64 > temp;
+      arrayView1d< real64 > enthalpy;
+      if( isThermal )
+      {
+        temp = subRegion.getField< fields::flow::temperature >();
+        enthalpy = subRegion.getField< fields::mixedMimetic::enthalpy >();
+        temp.move( hostMemorySpace, true );
+        enthalpy.move( hostMemorySpace, true );
+      }
       for( localIndex ei = 0; ei < subRegion.size(); ++ei )
       {
         real64 const s = std::sin( 7.0 * center[ei][0] + 3.0 * center[ei][1] + 5.0 * center[ei][2] );
         pres[ei] = 1.0e7 + 2.0e5 * s - 1.5e5 * center[ei][0];
         if( isThermal )
         {
-          real64 const temp = 350.0 + 15.0 * std::cos( 4.0 * center[ei][0] - 6.0 * center[ei][2] );
-          subRegion.getField< fields::flow::temperature >()[ei] = temp;
+          temp[ei] = 350.0 + 15.0 * std::cos( 4.0 * center[ei][0] - 6.0 * center[ei][2] );
           // the enthalpy does not satisfy the equation of state: the closure equations have a nonzero residual
-          subRegion.getField< fields::mixedMimetic::enthalpy >()[ei] = specificHeat * ( temp - tRef ) + 500.0 * s;
+          enthalpy[ei] = specificHeat * ( temp[ei] - tRef ) + 500.0 * s;
         }
       }
     } );
 
     FaceManager & faces = faceManager();
     arrayView2d< real64 const > const faceCenter = faces.faceCenter();
+    faceCenter.move( hostMemorySpace, false );
     arrayView1d< real64 > const massFlux = faces.getField< fields::mixedMimetic::faceMassFlux >();
+    massFlux.move( hostMemorySpace, true );
+    arrayView1d< real64 > heatFlux;
+    if( isThermal )
+    {
+      heatFlux = faces.getField< fields::mixedMimetic::faceHeatFlux >();
+      heatFlux.move( hostMemorySpace, true );
+    }
     for( localIndex kf = 0; kf < faces.size(); ++kf )
     {
       real64 const s = std::sin( 11.0 * faceCenter[kf][0] + 13.0 * faceCenter[kf][1] + 17.0 * faceCenter[kf][2] );
       massFlux[kf] = ( s >= 0.0 ? 1.0 : -1.0 ) * 1.0e-3 * ( 1.0 + LvArray::math::abs( s ) );
       if( isThermal )
       {
-        faces.getField< fields::mixedMimetic::faceHeatFlux >()[kf] = 3.0 * std::cos( 5.0 * faceCenter[kf][0] + 2.0 * faceCenter[kf][2] );
+        heatFlux[kf] = 3.0 * std::cos( 5.0 * faceCenter[kf][0] + 2.0 * faceCenter[kf][2] );
       }
     }
   }
@@ -265,25 +284,64 @@ private:
 };
 
 /**
- * @brief Column of the finite-difference jacobian for one perturbed value.
+ * @brief Finite-difference column, assembled with the device policy of the residual.
+ *
+ * addToRow requires the entry to exist: for a column outside the sparsity of the row it adds to the first entry of
+ * the row, so the rows that do not hold the column are skipped.
  */
-void fillColumn( MixedMFDProblem & problem,
-                 real64 & value,
-                 real64 const perturbation,
-                 globalIndex const dofIndex,
-                 arrayView1d< real64 > const & residual,
-                 arrayView1d< real64 const > const & residualOrig,
-                 CRSMatrix< real64, globalIndex > & jacobian,
-                 CRSMatrix< real64, globalIndex > & jacobianFD )
+void fillNumericalJacobianColumn( arrayView1d< real64 const > const & residual,
+                                  arrayView1d< real64 const > const & residualOrig,
+                                  globalIndex const dofIndex,
+                                  real64 const eps,
+                                  CRSMatrix< real64, globalIndex > & jacobianFD )
+{
+  CRSMatrixView< real64, globalIndex const > const jacobian = jacobianFD.toViewConstSizes();
+  forAll< geos::parallelDevicePolicy<> >( residual.size(), [=] GEOS_HOST_DEVICE ( localIndex const row )
+  {
+    real64 const dR = residual[row] - residualOrig[row];
+    bool hasColumn = false;
+    arraySlice1d< globalIndex const > const columns = jacobian.getColumns( row );
+    for( localIndex k = 0; k < columns.size(); ++k )
+    {
+      hasColumn = hasColumn || columns[k] == dofIndex;
+    }
+    if( hasColumn )
+    {
+      real64 const dRdX = dR / eps;
+      jacobian.addToRow< geos::parallelDeviceAtomic >( row, &dofIndex, &dRdX, 1 );
+    }
+  } );
+}
+
+/**
+ * @brief Column of the finite-difference jacobian for one perturbed value.
+ * @return the perturbation; @p magnitude receives the absolute unperturbed value
+ */
+real64 fillColumn( MixedMFDProblem & problem,
+                   arrayView1d< real64 > const & field,
+                   localIndex const index,
+                   real64 const relativePerturbation,
+                   real64 const perturbationOffset,
+                   globalIndex const dofIndex,
+                   arrayView1d< real64 > const & residual,
+                   arrayView1d< real64 const > const & residualOrig,
+                   CRSMatrix< real64, globalIndex > & jacobian,
+                   CRSMatrix< real64, globalIndex > & jacobianFD,
+                   real64 & magnitude )
 {
   problem.solver().resetStateToBeginningOfStep( problem.domain() );
-  value += perturbation;
+  // the reset runs on the device: perturb the up-to-date value on the host, the next kernel moves it back
+  field.move( hostMemorySpace, true );
+  magnitude = LvArray::math::abs( field[index] );
+  real64 const perturbation = relativePerturbation * ( magnitude + perturbationOffset );
+  field[index] += perturbation;
   problem.solver().updateState( problem.domain() );
 
   residual.zero();
   jacobian.zero();
   problem.assemble( jacobian.toViewConstSizes(), residual );
-  fillNumericalJacobian( residual.toViewConst(), residualOrig, dofIndex, perturbation, jacobianFD.toViewConstSizes() );
+  fillNumericalJacobianColumn( residual.toViewConst(), residualOrig, dofIndex, perturbation, jacobianFD );
+  return perturbation;
 }
 
 void testNumericalJacobian( Setup const & setup, real64 const relTol )
@@ -301,10 +359,27 @@ void testNumericalJacobian( Setup const & setup, real64 const relTol )
   residual.zero();
   jacobian.zero();
   problem.assemble( jacobian.toViewConstSizes(), residual.toView() );
+  // the copies are made on the host
+  residual.move( hostMemorySpace, false );
   array1d< real64 > const residualOrig( residual );
 
+  jacobian.move( hostMemorySpace );
   CRSMatrix< real64, globalIndex > jacobianFD( jacobian );
   jacobianFD.zero();
+
+  // perturbation and absolute unperturbed value of each column
+  array1d< real64 > columnPerturbation( jacobian.numColumns() );
+  array1d< real64 > columnMagnitude( jacobian.numColumns() );
+  columnPerturbation.zero();
+  columnMagnitude.zero();
+
+  auto recordColumn = [&]( globalIndex const dof, real64 const perturbation, real64 const magnitude )
+  {
+    columnPerturbation.move( hostMemorySpace, true );
+    columnMagnitude.move( hostMemorySpace, true );
+    columnPerturbation[dof] = LvArray::math::abs( perturbation );
+    columnMagnitude[dof] = magnitude;
+  };
 
   // face unknowns
   FaceManager & faces = problem.faceManager();
@@ -320,15 +395,18 @@ void testNumericalJacobian( Setup const & setup, real64 const relTol )
   {
     arrayView1d< real64 > const flux = faces.getReference< array1d< real64 > >( faceField.first );
     arrayView1d< globalIndex const > const dofNumber = faces.getReference< array1d< globalIndex > >( dofManager.getKey( faceField.first ) );
+    dofNumber.move( hostMemorySpace, false );
     for( localIndex kf = 0; kf < faces.size(); ++kf )
     {
       if( dofNumber[kf] < 0 )
       {
         continue;
       }
-      real64 const scale = LvArray::math::abs( flux[kf] );
-      fillColumn( problem, flux[kf], fluxPerturb * ( scale + faceField.second ), dofNumber[kf],
-                  residual.toView(), residualOrig.toViewConst(), jacobian, jacobianFD );
+      real64 magnitude = 0.0;
+      real64 const perturbation = fillColumn( problem, flux, kf, fluxPerturb, faceField.second, dofNumber[kf],
+                                              residual.toView(), residualOrig.toViewConst(),
+                                              jacobian, jacobianFD, magnitude );
+      recordColumn( dofNumber[kf], perturbation, magnitude );
     }
   }
 
@@ -337,6 +415,7 @@ void testNumericalJacobian( Setup const & setup, real64 const relTol )
   problem.forSubRegions( [&]( ElementSubRegionBase & subRegion )
   {
     arrayView1d< globalIndex const > const dofNumber = subRegion.getReference< array1d< globalIndex > >( elemDofKey );
+    dofNumber.move( hostMemorySpace, false );
     stdVector< arrayView1d< real64 > > unknowns = { subRegion.getField< fields::flow::pressure >() };
     if( setup.isThermal )
     {
@@ -347,9 +426,12 @@ void testNumericalJacobian( Setup const & setup, real64 const relTol )
     {
       for( std::size_t c = 0; c < unknowns.size(); ++c )
       {
-        real64 const scale = LvArray::math::abs( unknowns[c][ei] );
-        fillColumn( problem, unknowns[c][ei], perturb * ( scale + 1.0 ), dofNumber[ei] + c,
-                    residual.toView(), residualOrig.toViewConst(), jacobian, jacobianFD );
+        globalIndex const dof = dofNumber[ei] + LvArray::integerConversion< globalIndex >( c );
+        real64 magnitude = 0.0;
+        real64 const perturbation = fillColumn( problem, unknowns[c], ei, perturb, 1.0, dof,
+                                                residual.toView(), residualOrig.toViewConst(),
+                                                jacobian, jacobianFD, magnitude );
+        recordColumn( dof, perturbation, magnitude );
       }
     }
   } );
@@ -361,6 +443,33 @@ void testNumericalJacobian( Setup const & setup, real64 const relTol )
   jacobian.zero();
   problem.assemble( jacobian.toViewConstSizes(), residual.toView() );
 
+  // round-off bound of each row: on the device the terms are summed with atomics in a non-deterministic order, so two
+  // assemblies at the same state differ by a few ulps of the largest term of the row, an error of bound / perturbation
+  // on the finite difference. The entries within it take the analytical value; the others are compared as usual.
+  // jacobianFD is a copy of jacobian and only its existing entries are filled: both have the same sparsity.
+  jacobian.move( hostMemorySpace, false );
+  jacobianFD.move( hostMemorySpace, true );
+  real64 const eps = std::numeric_limits< real64 >::epsilon();
+  for( localIndex i = 0; i < jacobian.numRows(); ++i )
+  {
+    arraySlice1d< globalIndex const > const cols = jacobian.getColumns( i );
+    arraySlice1d< real64 const > const values = jacobian.getEntries( i );
+    arraySlice1d< real64 > const valuesFD = jacobianFD.getEntries( i );
+    real64 largestTerm = LvArray::math::abs( residualOrig[i] );
+    for( localIndex k = 0; k < cols.size(); ++k )
+    {
+      largestTerm = LvArray::math::max( largestTerm, LvArray::math::abs( values[k] ) * columnMagnitude[cols[k]] );
+    }
+    real64 const bound = 80.0 * eps * largestTerm;
+    for( localIndex k = 0; k < cols.size(); ++k )
+    {
+      real64 const perturbation = columnPerturbation[cols[k]];
+      if( perturbation > 0.0 && LvArray::math::abs( values[k] - valuesFD[k] ) <= bound / perturbation )
+      {
+        valuesFD[k] = values[k];
+      }
+    }
+  }
   compareLocalMatrices( jacobian.toViewConst(), jacobianFD.toViewConst(), relTol, 1.0e-6 );
 }
 
@@ -388,18 +497,29 @@ ReducedSystem assembleReducedSystem( Setup const & setup )
   residual.zero();
   jacobian.zero();
   problem.assemble( jacobian.toViewConstSizes(), residual.toView() );
+  // the copies are made and read on the host
+  jacobian.move( hostMemorySpace, false );
+  residual.move( hostMemorySpace, false );
   result.jacobian = jacobian;
   result.residual = residual;
 
   solver.applyBoundaryConditions( time_n, dt, problem.domain(), solver.getDofManager(), jacobian.toViewConstSizes(), residual.toView() );
+  jacobian.move( hostMemorySpace, false );
+  residual.move( hostMemorySpace, false );
   result.reducedJacobian = jacobian;
   result.reducedResidual = residual;
+  result.jacobian.move( hostMemorySpace, false );
+  result.residual.move( hostMemorySpace, false );
+  result.reducedJacobian.move( hostMemorySpace, false );
+  result.reducedResidual.move( hostMemorySpace, false );
 
   string const elemDofKey = solver.getDofManager().getKey( SinglePhaseMixedMFD::viewKeyStruct::elemDofFieldString() );
   problem.forSubRegions( [&]( ElementSubRegionBase & subRegion )
   {
     arrayView1d< globalIndex const > const dofNumber = subRegion.getReference< array1d< globalIndex > >( elemDofKey );
     arrayView1d< real64 const > const enthalpy = subRegion.getField< fields::mixedMimetic::enthalpy >();
+    dofNumber.move( hostMemorySpace, false );
+    enthalpy.move( hostMemorySpace, false );
     for( localIndex ei = 0; ei < subRegion.size(); ++ei )
     {
       result.cellDof.emplace_back( dofNumber[ei] );
@@ -461,6 +581,15 @@ TEST( SinglePhaseMixedMFDBoundary, descriptors )
   arrayView1d< real64 const > const heatValue = faces.getField< fields::mixedMimetic::heatBoundaryValue >();
   arrayView1d< real64 const > const heatCoefficient = faces.getField< fields::mixedMimetic::heatBoundaryCoefficient >();
   arrayView1d< integer const > const isEnthalpyBcFace = faces.getField< fields::mixedMimetic::isEnthalpyBcFace >();
+  // the descriptors are written by device kernels and read here on the host
+  center.move( hostMemorySpace, false );
+  elemList.move( hostMemorySpace, false );
+  flowType.move( hostMemorySpace, false );
+  flowValue.move( hostMemorySpace, false );
+  heatType.move( hostMemorySpace, false );
+  heatValue.move( hostMemorySpace, false );
+  heatCoefficient.move( hostMemorySpace, false );
+  isEnthalpyBcFace.move( hostMemorySpace, false );
 
   localIndex numWest = 0, numEast = 0, numTop = 0, numHomogeneousNeumann = 0, numInterior = 0;
   for( localIndex kf = 0; kf < faces.size(); ++kf )
@@ -749,6 +878,8 @@ void testBar( BarCase const barCase,
   arrayView2d< real64 const > const center = subRegion.getElementCenter();
   arrayView1d< real64 const > const value = isFlow ? subRegion.getField< fields::flow::pressure >().toViewConst()
                                                    : subRegion.getField< fields::flow::temperature >().toViewConst();
+  center.move( hostMemorySpace, false );
+  value.move( hostMemorySpace, false );
   real64 const drop = LvArray::math::abs( outwardFlux / conductance );
   for( localIndex ei = 0; ei < subRegion.size(); ++ei )
   {
@@ -761,6 +892,8 @@ void testBar( BarCase const barCase,
   arrayView2d< real64 const > const faceNormal = faces.faceNormal();
   arrayView1d< real64 const > const flux = isFlow ? faces.getField< fields::mixedMimetic::faceMassFlux >().toViewConst()
                                                   : faces.getField< fields::mixedMimetic::faceHeatFlux >().toViewConst();
+  faceNormal.move( hostMemorySpace, false );
+  flux.move( hostMemorySpace, false );
   for( localIndex kf = 0; kf < faces.size(); ++kf )
   {
     bool const normalToBar = LvArray::math::abs( faceNormal[kf][0] ) > 0.5;
@@ -798,6 +931,9 @@ void testTemperatureDependentViscosity( string const & consistencyTolerance )
   arrayView2d< real64 const > const center = subRegion.getElementCenter();
   arrayView1d< real64 const > const temp = subRegion.getField< fields::flow::temperature >();
   arrayView1d< real64 const > const pres = subRegion.getField< fields::flow::pressure >();
+  center.move( hostMemorySpace, false );
+  temp.move( hostMemorySpace, false );
+  pres.move( hostMemorySpace, false );
   for( localIndex ei = 0; ei < subRegion.size(); ++ei )
   {
     real64 const x = center[ei][0];
@@ -810,6 +946,8 @@ void testTemperatureDependentViscosity( string const & consistencyTolerance )
   FaceManager const & faces = mesh.getFaceManager();
   arrayView2d< real64 const > const faceNormal = faces.faceNormal();
   arrayView1d< real64 const > const flux = faces.getField< fields::mixedMimetic::faceMassFlux >();
+  faceNormal.move( hostMemorySpace, false );
+  flux.move( hostMemorySpace, false );
   for( localIndex kf = 0; kf < faces.size(); ++kf )
   {
     real64 const exact = LvArray::math::abs( faceNormal[kf][0] ) > 0.5 ? massFlux * barArea : 0.0;
@@ -1012,6 +1150,8 @@ void testHydrostaticEquilibrium( string const & meshFile, string const & consist
   {
     arrayView2d< real64 const > const center = subRegion.getElementCenter();
     arrayView1d< real64 const > const pres = subRegion.getField< fields::flow::pressure >();
+    center.move( hostMemorySpace, false );
+    pres.move( hostMemorySpace, false );
     for( localIndex ei = 0; ei < subRegion.size(); ++ei )
     {
       // exact pressure at the cell centre
@@ -1032,6 +1172,8 @@ void testHydrostaticEquilibrium( string const & meshFile, string const & consist
   {
     arrayView2d< real64 const > const center = subRegion.getElementCenter();
     arrayView1d< real64 const > const pres = subRegion.getField< fields::flow::pressure >();
+    center.move( hostMemorySpace, false );
+    pres.move( hostMemorySpace, false );
     for( localIndex ei = 0; ei < subRegion.size(); ++ei )
     {
       EXPECT_NEAR( pres[ei] - hydroTopPressure, intercept + slope * center[ei][2], tolerance );
@@ -1040,6 +1182,7 @@ void testHydrostaticEquilibrium( string const & meshFile, string const & consist
 
   // the fluid is at rest: the scale is the flux driven by the hydrostatic pressure difference
   arrayView1d< real64 const > const flux = mesh.getFaceManager().getField< fields::mixedMimetic::faceMassFlux >();
+  flux.move( hostMemorySpace, false );
   real64 const fluxScale = hydroDensity * 1.0e-13 / 1.0e-3 * gradient;
   for( localIndex kf = 0; kf < flux.size(); ++kf )
   {

@@ -1142,7 +1142,12 @@ void compareHypredriveAndLegacySolutions( LinearSolverParameters const & params,
     legacySolver.clear();
   }
 
+#if GEOS_USE_HYPRE_DEVICE == GEOS_USE_HYPRE_CUDA || GEOS_USE_HYPRE_DEVICE == GEOS_USE_HYPRE_HIP
+  // the device AMG setup is not bitwise reproducible (atomics): two identical solves may differ by one iteration
+  EXPECT_LE( std::abs( hypredriveSolver.result().numIterations - legacyNumIterations ), 1 );
+#else
   EXPECT_EQ( hypredriveSolver.result().numIterations, legacyNumIterations );
+#endif
 
   // Both solutions satisfy the same tolerance; their difference is bounded by
   // the solve tolerance amplified by the operator conditioning.
