@@ -194,6 +194,14 @@ DECLARE_FIELD( criticalFractureEnergy,
                WRITE_AND_READ,
                "Critical fracture energy" );
 
+DECLARE_FIELD( criticalStrainEnergy,
+               "criticalStrainEnergy",
+               array1d< real64 >,
+               0,
+               LEVEL_0,
+               WRITE_AND_READ,
+               "Critical strain energy above which damage starts to develop" );
+
 DECLARE_FIELD( tensileStrength,
                "tensileStrength",
                array1d< real64 >,

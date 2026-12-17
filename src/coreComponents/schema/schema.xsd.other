@@ -2655,6 +2655,8 @@ A field can represent a physical variable. (pressure, temperature, global compos
 		<xsd:attribute name="crackDrivingForce" type="real64_array2d" />
 		<!--criticalFractureEnergy => Critical fracture energy-->
 		<xsd:attribute name="criticalFractureEnergy" type="real64_array" />
+		<!--criticalStrainEnergy => Critical strain energy above which damage starts to develop-->
+		<xsd:attribute name="criticalStrainEnergy" type="real64_array" />
 		<!--damage => Material damage-->
 		<xsd:attribute name="damage" type="real64_array2d" />
 		<!--damageGrad => Material damage gradient-->
@@ -2703,6 +2705,8 @@ A field can represent a physical variable. (pressure, temperature, global compos
 		<xsd:attribute name="crackDrivingForce" type="real64_array2d" />
 		<!--criticalFractureEnergy => Critical fracture energy-->
 		<xsd:attribute name="criticalFractureEnergy" type="real64_array" />
+		<!--criticalStrainEnergy => Critical strain energy above which damage starts to develop-->
+		<xsd:attribute name="criticalStrainEnergy" type="real64_array" />
 		<!--damage => Material damage-->
 		<xsd:attribute name="damage" type="real64_array2d" />
 		<!--damageGrad => Material damage gradient-->
@@ -2745,6 +2749,8 @@ A field can represent a physical variable. (pressure, temperature, global compos
 		<xsd:attribute name="crackDrivingForce" type="real64_array2d" />
 		<!--criticalFractureEnergy => Critical fracture energy-->
 		<xsd:attribute name="criticalFractureEnergy" type="real64_array" />
+		<!--criticalStrainEnergy => Critical strain energy above which damage starts to develop-->
+		<xsd:attribute name="criticalStrainEnergy" type="real64_array" />
 		<!--damage => Material damage-->
 		<xsd:attribute name="damage" type="real64_array2d" />
 		<!--damageGrad => Material damage gradient-->
