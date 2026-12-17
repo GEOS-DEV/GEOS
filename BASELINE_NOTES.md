@@ -5,6 +5,10 @@ This file is designed to track changes to the integrated test baselines.
 Any developer who updates the baseline ID in the .integrated_tests.yaml file is expected to create an entry in this file with the pull request number, date, and their justification for rebaselining.
 These notes should be in reverse-chronological order, and use the following time format: (YYYY-MM-DD).
 
+PR #4080 (2026-12-17) <https://storage.googleapis.com/geosx/integratedTests/baseline_integratedTests-pr4212-18209-81b5832.tar.gz>
+=====================
+Default maxSubSteps raised from 10 to 100.
+
 PR #4080 (2026-12-15) <https://storage.googleapis.com/geosx/integratedTests/baseline_integratedTests-pr4080-18184-d3f030e.tar.gz>
 =====================
 Add thermal compositional models.
@@ -14,12 +18,15 @@ PR #4146 (2026-12-03) <https://storage.googleapis.com/geosx/integratedTests/base
 Add integrated test for single-phase thermal wells, and allow a perforation in the top well element of thermal wells
 
 PR #4082 (2026-11-13) <https://storage.googleapis.com/geosx/integratedTests/baseline_integratedTests-pr4082-17987-544a26a.tar.gz>
+=====================
 Tutorial examples of a vertical fault using the ALM solver
 
 PR #3979 (2026-11-12) <https://storage.googleapis.com/geosx/integratedTests/baseline_integratedTests-pr3979-17960-b7217fe.tar.gz>
+=====================
 Solution scaling for thermal single phase
 
 PR #4172 (2026-11-06) <https://storage.googleapis.com/geosx/integratedTests/baseline_integratedTests-pr4172-17930-ffdaf0c.tar.gz>
+=====================
 Correct CO2-brine thermodynamic properties: CO2 enthalpy tables (Span–Wagner non-analytic terms, molar conversion), CO2 solubility on a brine basis, compositional phase-model mapping and flash restart.
 
 PR #4139 (2026-10-31) <https://storage.googleapis.com/geosx/integratedTests/baseline_integratedTests-pr4139-17884-0f6d03e.tar.gz>
