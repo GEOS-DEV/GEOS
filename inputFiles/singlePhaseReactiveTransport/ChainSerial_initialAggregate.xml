@@ -8,7 +8,7 @@
       initialCondition="1"
       setNames="{ all }"
       objectPath="ElementRegions/Medium"
-      fieldName="water_primarySpeciesAggregateConcentration"
+      fieldName="water_primarySpeciesConstraintValue"
       component="0"
       scale="1e-8"/>
 
@@ -17,7 +17,7 @@
       initialCondition="1"
       setNames="{ all }"
       objectPath="ElementRegions/Medium"
-      fieldName="water_primarySpeciesAggregateConcentration"
+      fieldName="water_primarySpeciesConstraintValue"
       component="1"
       scale="1e-8"/>
 
@@ -26,7 +26,7 @@
       initialCondition="1"
       setNames="{ all }"
       objectPath="ElementRegions/Medium"
-      fieldName="water_primarySpeciesAggregateConcentration"
+      fieldName="water_primarySpeciesConstraintValue"
       component="2"
       scale="1e-8"/>
 
@@ -36,7 +36,7 @@
       initialCondition="1"
       setNames="{ all }"
       objectPath="ElementRegions/Source"
-      fieldName="water_primarySpeciesAggregateConcentration"
+      fieldName="water_primarySpeciesConstraintValue"
       component="0"
       scale="1.0"/>
 
@@ -45,7 +45,7 @@
       initialCondition="1"
       setNames="{ all }"
       objectPath="ElementRegions/Source"
-      fieldName="water_primarySpeciesAggregateConcentration"
+      fieldName="water_primarySpeciesConstraintValue"
       component="1"
       scale="1e-8"/>
 
@@ -54,7 +54,7 @@
       initialCondition="1"
       setNames="{ all }"
       objectPath="ElementRegions/Source"
-      fieldName="water_primarySpeciesAggregateConcentration"
+      fieldName="water_primarySpeciesConstraintValue"
       component="2"
       scale="1e-8"/>
   </FieldSpecifications>

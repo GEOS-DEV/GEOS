@@ -1,0 +1,61 @@
+<?xml version="1.0" ?>
+
+<Problem>
+  <FieldSpecifications>
+  <!-- INITIAL PRIMARY CONCENTRATIONS AT MEDIUM -->
+    <FieldSpecification
+      name="initialPrimary_C1_medium"
+      initialCondition="1"
+      setNames="{ all }"
+      objectPath="ElementRegions/Medium"
+      fieldName="water_initialPrimarySpeciesConcentration"
+      component="0"
+      scale="1e-8"/>
+
+    <FieldSpecification
+      name="initialPrimary_C2_medium"
+      initialCondition="1"
+      setNames="{ all }"
+      objectPath="ElementRegions/Medium"
+      fieldName="water_initialPrimarySpeciesConcentration"
+      component="1"
+      scale="1e-8"/>
+
+    <FieldSpecification
+      name="initialPrimary_C3_medium"
+      initialCondition="1"
+      setNames="{ all }"
+      objectPath="ElementRegions/Medium"
+      fieldName="water_initialPrimarySpeciesConcentration"
+      component="2"
+      scale="1e-8"/>
+
+    <!-- INITIAL PRIMARY CONCENTRATIONS AT SOURCE -->
+    <FieldSpecification
+      name="initialPrimary_C1_source"
+      initialCondition="1"
+      setNames="{ all }"
+      objectPath="ElementRegions/Source"
+      fieldName="water_initialPrimarySpeciesConcentration"
+      component="0"
+      scale="1.0"/>
+
+    <FieldSpecification
+      name="initialPrimary_C2_source"
+      initialCondition="1"
+      setNames="{ all }"
+      objectPath="ElementRegions/Source"
+      fieldName="water_initialPrimarySpeciesConcentration"
+      component="1"
+      scale="1e-8"/>
+
+    <FieldSpecification
+      name="initialPrimary_C3_source"
+      initialCondition="1"
+      setNames="{ all }"
+      objectPath="ElementRegions/Source"
+      fieldName="water_initialPrimarySpeciesConcentration"
+      component="2"
+      scale="1e-8"/>
+  </FieldSpecifications>
+</Problem>
