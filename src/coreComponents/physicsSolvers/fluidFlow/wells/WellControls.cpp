@@ -1023,7 +1023,7 @@ bool WellControls::evaluateConstraints( real64 const & time_n,
     {
       if( constraint->checkViolation( *limitingConstraint, time_n ) )
       {
-        GEOS_LOG_RANK_IF( subRegion.isLocallyOwned() && constraint != limitingConstraint,
+        GEOS_LOG_RANK_IF( subRegion.isLocallyOwned(),
                           GEOS_FMT( " Well {} Control switch from {} to {}: current value {:.6g} beyond the limit {:.6g}",
                                     subRegion.getName(), limitingConstraint->getName(), constraint->getName(),
                                     constraint->currentValue( *limitingConstraint ), constraint->getConstraintValue( time_n ) ) );
@@ -1208,7 +1208,7 @@ void WellControls::solveConstraint( WellConstraintBase *constraint,
       // The coupled solve starts from this estimate whether or not it converged, so report a failure.
       GEOS_LOG_RANK_0_IF( !estimateConverged,
                           GEOS_FMT( " Well {}: the well estimate under {} did not converge, residual {:.2e} after {} Newton iterations",
-                                    getName(), constraint->getName(),
+                                    subRegion.getName(), constraint->getName(),
                                     m_wellNewtonSolver.lastResidualNorm(), m_wellNewtonSolver.lastNumNewtonIterations() ) );
 
       if( getLogLevel() > 4 )
