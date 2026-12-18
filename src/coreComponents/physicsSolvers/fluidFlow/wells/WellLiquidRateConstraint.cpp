@@ -66,11 +66,17 @@ void LiquidRateConstraint::postInputInitialization()
 }
 
 
+real64 LiquidRateConstraint::currentValue( WellConstraintBase const & currentConstraint ) const
+{
+  return currentConstraint.liquidRate();
+}
+
 bool LiquidRateConstraint::checkViolation( WellConstraintBase const & currentConstraint, real64 const & currentTime ) const
 {
-  real64 const currentValue = currentConstraint.liquidRate();
+  real64 const value = this->currentValue( currentConstraint );
   real64 const constraintValue = this->getConstraintValue( currentTime );
-  return ( LvArray::math::abs( currentValue ) <= LvArray::math::abs( constraintValue ) );
+  // violated when the rate exceeds the limit, as for the other rate constraints (this used <=, the opposite)
+  return ( LvArray::math::abs( value ) > LvArray::math::abs( constraintValue ) );
 }
 
 } //namespace geos

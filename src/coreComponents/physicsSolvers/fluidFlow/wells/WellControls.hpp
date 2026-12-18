@@ -966,10 +966,10 @@ protected:
   integer m_timeStepFromTables;
 
   /// Reference elevation
-  real64 m_refElevation;
+  real64 m_refElevation = 0.0;
 
   /// Gravity coefficient of the reference elevation
-  real64 m_refGravCoef;
+  real64 m_refGravCoef = 0.0;
 
   /// Input well controls as a Control enum
   ConstraintTypeId m_inputControl;
@@ -1023,7 +1023,7 @@ protected:
   real64 m_regionAveragePressure;
 
   /// Region average temperature used in volume rate constraint calculations
-  real64 m_regionAverageTemperature;
+  real64 m_regionAverageTemperature = -1.0;
 
   integer m_estimateSolution;
   integer m_enableIsoThermalEstimator;
