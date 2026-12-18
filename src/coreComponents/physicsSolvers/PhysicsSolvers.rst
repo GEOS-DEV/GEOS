@@ -23,6 +23,8 @@ physics solvers to be included in the simulation.
 
    fluidFlow/wells/docs/CompositionalMultiphaseWell
 
+   fluidFlow/wells/docs/WellIndex
+
    multiphysics/docs/Poromechanics
 
    fluidFlow/docs/ProppantTransport

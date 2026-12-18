@@ -1,0 +1,287 @@
+<?xml version="1.0" ?>
+
+<Problem>
+  <!-- Well index of a deviated and an off-axis horizontal well (projection method): a deviated injector at 60 degrees
+       from the vertical, azimuth 30 degrees, and a horizontal producer along the same azimuth. Dead oil, 3 phases. -->
+  <Solvers>
+    <CompositionalMultiphaseReservoir
+      name="reservoirSystem"
+      flowSolverName="compositionalMultiphaseFlow"
+      wellSolverName="compositionalMultiphaseWell"
+      logLevel="1"
+      targetRegions="{ Region1, wellRegion1, wellRegion2 }">
+      <NonlinearSolverParameters
+        newtonTol="1e-8"
+        newtonMaxIter="40"/>
+      <LinearSolverParameters
+        directParallel="0"/>
+    </CompositionalMultiphaseReservoir>
+
+    <CompositionalMultiphaseFVM
+      name="compositionalMultiphaseFlow"
+      logLevel="1"
+      targetRelativePressureChangeInTimeStep="1"
+      targetPhaseVolFractionChangeInTimeStep="1"
+      discretization="fluidTPFA"
+      targetRegions="{ Region1 }"
+      temperature="297.15"/>
+
+    <WellManager
+      name="compositionalMultiphaseWell"
+      logLevel="1"
+      targetRegions="{ wellRegion1, wellRegion2 }">
+      <CompositionalMultiphaseWell
+        name="wellControls1"
+        type="injector"
+        useSurfaceConditions="1"
+        surfacePressure="101325"
+        surfaceTemperature="297.15"
+        control="totalVolRate"
+        maxRelativePressureChange="0.1"
+        maxCompFractionChange="0.1">
+        <MaximumBHPConstraint
+          name="maxbhp"
+          targetBHP="4.5e7"
+          referenceElevation="20"/>
+        <InjectionVolumeRateConstraint
+          name="maxvolrateinj"
+          volumeRate="1e-3"
+          injectionStream="{ 0.0, 0.0, 1.0 }"
+          injectionTemperature="297.15"/>
+      </CompositionalMultiphaseWell>
+      <CompositionalMultiphaseWell
+        name="wellControls2"
+        type="producer"
+        useSurfaceConditions="1"
+        surfacePressure="101325"
+        surfaceTemperature="297.15"
+        control="BHP"
+        maxRelativePressureChange="0.1"
+        maxCompFractionChange="0.1">
+        <ProductionPhaseVolumeRateConstraint
+          name="maxoilprod"
+          phaseName="oil"
+          phaseRate="1e-3"/>
+        <MinimumBHPConstraint
+          name="minbhp"
+          targetBHP="4e6"
+          referenceElevation="10"/>
+      </CompositionalMultiphaseWell>
+    </WellManager>
+  </Solvers>
+
+  <Mesh>
+    <InternalMesh
+      name="mesh1"
+      elementTypes="{ C3D8 }"
+      xCoords="{ 0, 100 }"
+      yCoords="{ 0, 100 }"
+      zCoords="{ 0, 20 }"
+      nx="{ 10 }"
+      ny="{ 10 }"
+      nz="{ 10 }"
+      cellBlockNames="{ cb1 }">
+      <!-- SPHINX_WELL_INDEX_DEVIATED -->
+      <!-- deviated injector: 60 degrees from the vertical, azimuth 30 degrees from x -->
+      <InternalWell
+        name="well_injector1"
+        wellRegionName="wellRegion1"
+        wellControlsName="wellControls1"
+        polylineNodeCoords="{ { 20.000000, 20.000000, 22.000000 },
+                              { 53.000000, 39.052559, 0.000000 } }"
+        polylineSegmentConn="{ { 0, 1 } }"
+        radius="0.1"
+        numElementsPerSegment="11">
+        <Perforation
+          name="injector1_perf1"
+          distanceFromHead="6"/>
+        <Perforation
+          name="injector1_perf2"
+          distanceFromHead="14"/>
+        <Perforation
+          name="injector1_perf3"
+          distanceFromHead="22"/>
+        <Perforation
+          name="injector1_perf4"
+          distanceFromHead="30"/>
+        <Perforation
+          name="injector1_perf5"
+          distanceFromHead="38"/>
+        <Perforation
+          name="injector1_perf6"
+          distanceFromHead="42"/>
+      </InternalWell>
+      <!-- SPHINX_WELL_INDEX_DEVIATED_END -->
+      <!-- horizontal producer along the azimuth 30 degrees from x, at mid-depth, below a 1 m vertical top segment -->
+      <InternalWell
+        name="well_producer1"
+        wellRegionName="wellRegion2"
+        wellControlsName="wellControls2"
+        polylineNodeCoords="{ { 30.000000, 50.000000, 10.000000 },
+                              { 30.000000, 50.000000, 9.000000 },
+                              { 81.961524, 80.000000, 9.000000 } }"
+        polylineSegmentConn="{ { 0, 1 }, { 1, 2 } }"
+        radius="0.1"
+        numElementsPerSegment="6">
+        <Perforation
+          name="producer1_perf1"
+          distanceFromHead="16"/>
+        <Perforation
+          name="producer1_perf2"
+          distanceFromHead="26"/>
+        <Perforation
+          name="producer1_perf3"
+          distanceFromHead="36"/>
+        <Perforation
+          name="producer1_perf4"
+          distanceFromHead="46"/>
+        <Perforation
+          name="producer1_perf5"
+          distanceFromHead="56"/>
+      </InternalWell>
+    </InternalMesh>
+  </Mesh>
+
+  <Events
+    maxTime="2e5">
+    <PeriodicEvent
+      name="solverApplications"
+      forceDt="2e4"
+      target="/Solvers/reservoirSystem"/>
+
+    <PeriodicEvent
+      name="outputs"
+      timeFrequency="1e5"
+      target="/Outputs/vtkOutput"/>
+
+    <PeriodicEvent
+      name="restarts"
+      timeFrequency="1e5"
+      targetExactTimestep="0"
+      target="/Outputs/restartOutput"/>
+  </Events>
+
+  <NumericalMethods>
+    <FiniteVolume>
+      <TwoPointFluxApproximation
+        name="fluidTPFA"/>
+    </FiniteVolume>
+  </NumericalMethods>
+
+  <ElementRegions>
+    <CellElementRegion
+      name="Region1"
+      cellBlocks="{ * }"
+      materialList="{ fluid1, rock, relperm }"/>
+
+    <WellElementRegion
+      name="wellRegion1"
+      materialList="{ fluid1 }"/>
+
+    <WellElementRegion
+      name="wellRegion2"
+      materialList="{ fluid1 }"/>
+  </ElementRegions>
+
+  <Constitutive>
+    <DeadOilFluid
+      name="fluid1"
+      phaseNames="{ oil, gas, water }"
+      surfaceDensities="{ 800.0, 0.9907, 1022.0 }"
+      componentMolarWeight="{ 114e-3, 16e-3, 18e-3 }"
+      tableFiles="{ pvdo.txt, pvdg.txt, pvtw.txt }"/>
+
+    <CompressibleSolidConstantPermeability
+      name="rock"
+      solidModelName="nullSolid"
+      porosityModelName="rockPorosity"
+      permeabilityModelName="rockPerm"/>
+
+    <NullModel
+      name="nullSolid"/>
+
+    <PressurePorosity
+      name="rockPorosity"
+      defaultReferencePorosity="0.2"
+      referencePressure="0.0"
+      compressibility="1.0e-9"/>
+
+    <TableRelativePermeability
+      name="relperm"
+      phaseNames="{ oil, gas, water }"
+      wettingIntermediateRelPermTableNames="{ waterRelPermTable, oilRelPermTableForOW }"
+      nonWettingIntermediateRelPermTableNames="{ gasRelPermTable, oilRelPermTableForOG }"/>
+
+    <!-- anisotropic: kz = kx / 10 -->
+    <ConstantPermeability
+      name="rockPerm"
+      permeabilityComponents="{ 1.0e-13, 1.0e-13, 1.0e-14 }"/>
+  </Constitutive>
+
+  <FieldSpecifications>
+    <FieldSpecification
+      name="initialPressure"
+      initialCondition="1"
+      setNames="{ all }"
+      objectPath="ElementRegions/Region1/cb1"
+      fieldName="pressure"
+      scale="5e6"/>
+
+    <FieldSpecification
+      name="initialComposition_oil"
+      initialCondition="1"
+      setNames="{ all }"
+      objectPath="ElementRegions/Region1/cb1"
+      fieldName="globalCompFraction"
+      component="0"
+      scale="0.6"/>
+
+    <FieldSpecification
+      name="initialComposition_gas"
+      initialCondition="1"
+      setNames="{ all }"
+      objectPath="ElementRegions/Region1/cb1"
+      fieldName="globalCompFraction"
+      component="1"
+      scale="0.399"/>
+
+    <FieldSpecification
+      name="initialComposition_water"
+      initialCondition="1"
+      setNames="{ all }"
+      objectPath="ElementRegions/Region1/cb1"
+      fieldName="globalCompFraction"
+      component="2"
+      scale="0.001"/>
+  </FieldSpecifications>
+
+  <Functions>
+    <TableFunction
+      name="waterRelPermTable"
+      coordinateFiles="{ satw.txt }"
+      voxelFile="krw.txt"/>
+
+    <TableFunction
+      name="oilRelPermTableForOW"
+      coordinateFiles="{ sato.txt }"
+      voxelFile="krow.txt"/>
+
+    <TableFunction
+      name="gasRelPermTable"
+      coordinateFiles="{ satg.txt }"
+      voxelFile="krg.txt"/>
+
+    <TableFunction
+      name="oilRelPermTableForOG"
+      coordinateFiles="{ sato.txt }"
+      voxelFile="krog.txt"/>
+  </Functions>
+
+  <Outputs>
+    <VTK
+      name="vtkOutput"/>
+
+    <Restart
+      name="restartOutput"/>
+  </Outputs>
+</Problem>

@@ -303,6 +303,26 @@ public:
                               unordered_map< globalIndex, localIndex > const & globalToLocalWellElementMap,
                               globalIndex elemOffsetGlobal );
 
+  /**
+   * @brief Clip the line point + t * direction by the plane of one face of a convex element.
+   *        The face normal is flipped if needed so that it points out of the element.
+   *        A face whose plane is parallel to the line leaves the bounds unchanged.
+   * @param[in] faceCenter a point of the face plane, usually the face center
+   * @param[in] faceNormal normal to the face, inward or outward
+   * @param[in] elemCenter a point inside the element, usually the element center
+   * @param[in] point a point of the line
+   * @param[in] direction unit vector along the line
+   * @param[inout] tMin lower bound of the line parameter inside the element
+   * @param[inout] tMax upper bound of the line parameter inside the element
+   */
+  static void clipLineByFacePlane( real64 const (&faceCenter)[3],
+                                   real64 const (&faceNormal)[3],
+                                   real64 const (&elemCenter)[3],
+                                   real64 const (&point)[3],
+                                   real64 const (&direction)[3],
+                                   real64 & tMin,
+                                   real64 & tMax );
+
   ///@}
 
   /**
@@ -342,6 +362,25 @@ private:
   void getReservoirElementDimensions( MeshLevel const & mesh,
                                       localIndex const er, localIndex const esr, localIndex const ei,
                                       real64 & dx, real64 & dy, real64 & dz ) const;
+
+  /**
+   * @brief Compute the length of the well line inside the reservoir element containing a perforation.
+   *        The line goes through the perforation along the well direction, and the element is assumed convex:
+   *        the chord is bounded by the planes of the element faces.
+   * @param[in] mesh target mesh level
+   * @param[in] er  index of the element region containing the reservoir element
+   * @param[in] esr  index of the element subRegion containing the reservoir element
+   * @param[in] ei  index of the reservoir element
+   * @param[in] point location of the perforation
+   * @param[in] direction unit vector along the well
+   * @param[out] chord length of the well line inside the element
+   * @return true if the chord could be computed (cell element, finite positive length), false otherwise
+   */
+  bool getChordInReservoirElement( MeshLevel const & mesh,
+                                   localIndex const er, localIndex const esr, localIndex const ei,
+                                   arraySlice1d< real64 const > const & point,
+                                   real64 const (&direction)[3],
+                                   real64 & chord ) const;
 
   ///@}
 
