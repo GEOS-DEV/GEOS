@@ -91,19 +91,19 @@ public:
                                arraySlice1d< real64, USD2 > const & kValues, real64 & vapourFraction,
                                arraySlice1d< real64, USD3 > const & liquid, arraySlice1d< real64, USD3 > const & vapour )
   {
-    // This local solve is for fully present components and a normalized feed.
+    // A zero feed component contributes neither to material balance nor to the trial phase.
     constexpr real64 maxAmount = 1.0e-3;
     stackArray2d< real64, 7 * maxNumComps > work( 7, n );
     auto const u = work[0], k = work[1], denom = work[2], x = work[3], y = work[4], phiX = work[5], phiY = work[6];
     real64 total = 0.0;
     for( integer i = 0; i < n; ++i )
     {
-      if( !( feed[i] > MultiFluidConstants::minForSpeciesPresence && seed[i] > 0.0 ) )
+      if( feed[i] < 0.0 || (feed[i] > 0.0 && !(seed[i] > 0.0)) )
       {
         return false;
       }
       total += feed[i];
-      u[i] = LvArray::math::log( seed[i] / feed[i] );
+      u[i] = feed[i] > 0.0 ? LvArray::math::log( seed[i] ) - LvArray::math::log( feed[i] ) : 0.0;
     }
     if( !( LvArray::math::abs( total - 1.0 ) < materialBalanceTolerance ) )
     {
@@ -152,9 +152,18 @@ public:
       rhs( n, 1 ) = 1.0;
       for( integer i = 0; i < n; ++i )
       {
-        rhs( i, 0 ) = -(u[i] + phiY[i] - phiX[i]);
+        rhs( i, 0 ) = feed[i] > 0.0 ? -(u[i] + phiY[i] - phiX[i]) : 0.0;
         rhs( i, 1 ) = 0.0;
         norm = LvArray::math::max( norm, LvArray::math::abs( rhs( i, 0 ) ) );
+        if( feed[i] == 0.0 )
+        {
+          for( integer j = 0; j <= n; ++j )
+          {
+            jacobian( i, j ) = i == j ? 1.0 : 0.0;
+          }
+          jacobian( n, i ) = 0.0;
+          continue;
+        }
         real64 avgX = 0.0, avgY = 0.0;
         for( integer j = 0; j < n; ++j )
         {
@@ -184,7 +193,10 @@ public:
       real64 const correction = LvArray::math::abs( rhs( n, 0 ) );
       real64 const roundoff = 16.0 * MultiFluidConstants::epsilon * LvArray::math::abs( rhs( n, 1 ) );
       bool const atBoundary = LvArray::math::abs( amount ) + correction <= LvArray::math::min( roundoff, 1.0e-7 );
-      if( norm < 1.0e-13 && correction < 1.0e-7 && rhs( n, 1 ) < 0.0 &&
+      // A cubic fugacity residual can stall just above the absolute tolerance.
+      // Accept that floor only when the phase-amount correction is at roundoff.
+      bool const resolved = norm < 1.0e-13 || ( norm < 1.0e-12 && correction <= MultiFluidConstants::epsilon );
+      if( resolved && correction < 1.0e-7 && rhs( n, 1 ) < 0.0 &&
           ( atBoundary || LvArray::math::abs( amount ) > 2.0 * correction ) )
       {
         if( requireSplit && (atBoundary || amount <= 0.0) )
@@ -195,7 +207,7 @@ public:
         {
           liquid[i] = trialIsVapour ? x[i] : y[i];
           vapour[i] = trialIsVapour ? y[i] : x[i];
-          kValues[i] = vapour[i]/liquid[i];
+          kValues[i] = trialIsVapour ? k[i] : 1.0 / k[i];
         }
         real64 const signedFraction = atBoundary ? 0.0 : amount;
         vapourFraction = trialIsVapour ? signedFraction : 1.0 - signedFraction;

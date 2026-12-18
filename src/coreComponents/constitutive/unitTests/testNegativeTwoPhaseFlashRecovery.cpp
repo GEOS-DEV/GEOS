@@ -507,12 +507,9 @@ TEST_F( FlashRecoveryFixture, derivatives )
 }
 
 
-// Independent bubble continuation using matched PR component constants and public ThermoPack fugacities.
-// The reference bubble pressure is 23475793.9728 Pa. Even the second split has a distinct incipient composition.
-TEST( NegativeFlashEndpoint, signedTracePhase )
+static std::unique_ptr< TestFluid< 9 > > createReservoirFluid()
 {
   constexpr integer n = 9;
-  constexpr integer nd = n + 2;
   auto fluid = TestFluid< n >::create( {Fluid::CO2, Fluid::N2, Fluid::CH4, Fluid::C2H6, Fluid::C3H8,
                                         Fluid::C4H10, Fluid::C5H12, Fluid::C8H18, Fluid::C10H22} );
   TestFluid< n >::populateArray( fluid->criticalTemperature, Feed< n >{ 304.7, 126.2, 190.6, 305.43, 369.8, 419.5, 465.9, 507.5, 678.8 } );
@@ -529,16 +526,33 @@ TEST( NegativeFlashEndpoint, signedTracePhase )
         0.01, 0.0, 0.028, 0.01, 0.01, 0.0, 0.0,
         0.01, 0.0, 0.04532, 0.01, 0.01, 0.0, 0.0, 0.0 } );
 
+  return fluid;
+}
+
+static std::unique_ptr< ModelParameters > reservoirFlashParameters( TestFluid< 9 > const & fluid, string const & eosName )
+{
+  constexpr integer n = 9;
   auto parameters = NegativeTwoPhaseFlashModel::createParameters( std::make_unique< ModelParameters >() );
   auto * eos = const_cast< EquationOfState * >( parameters->get< EquationOfState >() );
-  eos->m_equationsOfStateNames.emplace_back( "PengRobinson" );
-  eos->m_equationsOfStateNames.emplace_back( "PengRobinson" );
+  eos->m_equationsOfStateNames.emplace_back( eosName );
+  eos->m_equationsOfStateNames.emplace_back( eosName );
   auto * cv = const_cast< CriticalVolume * >( parameters->get< CriticalVolume >() );
   cv->m_componentCriticalVolume.resize( n );
   for( integer i = 0; i < n; ++i )
   {
-    cv->m_componentCriticalVolume[i] = 2.215e-6 * fluid->criticalTemperature[i] / (0.025 + 1.0e-6 * fluid->criticalPressure[i]);
+    cv->m_componentCriticalVolume[i] = 2.215e-6 * fluid.criticalTemperature[i] / (0.025 + 1.0e-6 * fluid.criticalPressure[i]);
   }
+  return parameters;
+}
+
+// Independent bubble continuation using matched PR component constants and public ThermoPack fugacities.
+// The reference bubble pressure is 23475793.9728 Pa. Even the second split has a distinct incipient composition.
+TEST( NegativeFlashEndpoint, signedTracePhase )
+{
+  constexpr integer n = 9;
+  constexpr integer nd = n + 2;
+  auto fluid = createReservoirFluid();
+  auto parameters = reservoirFlashParameters( *fluid, "PengRobinson" );
   array1d< integer > types;
   types.emplace_back( static_cast< integer >( PhaseType::LIQUID ) );
   types.emplace_back( static_cast< integer >( PhaseType::VAPOUR ) );
@@ -579,6 +593,62 @@ TEST( NegativeFlashEndpoint, signedTracePhase )
     for( integer i = 0; i < n; ++i )
     {
       EXPECT_NEAR( z[i], (1.0-beta)*comp[0][0][0][i] + beta*comp[0][0][1][i], 1e-10 );
+    }
+  }
+}
+
+// At fixed pressure and 260 K, a trace of C7+ moves the lower dew point past
+// the gas feed. Liquid fractions are from a matched ThermoPack fugacity continuation.
+TEST( NegativeFlashEndpoint, traceHeavyComponentCreatesLiquid )
+{
+  constexpr integer n = 9;
+  constexpr integer nd = n + 2;
+  constexpr real64 levels[] = { 0.0, 5e-11, 1e-10, 2e-10 };
+  constexpr real64 baseFeed[] = { 0.007034828710031089, 0.006168741770922507, 0.828801145437524, 0.09116040630991895,
+                                  0.04540998953686877, 0.01504488132606421, 0.004479621925516523, 0.0019003849831538582 };
+  struct DewCase
+  {
+    char const * eosName;
+    real64 pressure;
+    real64 liquidFraction[4];
+  };
+  constexpr DewCase cases[] = {
+    { "PengRobinson", 958216.7964125113, { 0.0, 1.1404406170e-7, 4.0855265258e-7, 8.3077621338e-7 } },
+    { "SoaveRedlichKwong", 896003.9594171416, { 0.0, 1.1436243853e-7, 4.0443326855e-7, 8.1477469736e-7 } }
+  };
+  auto fluid = createReservoirFluid();
+  auto properties = fluid->createKernelWrapper();
+  array1d< integer > types;
+  types.emplace_back( static_cast< integer >( PhaseType::LIQUID ) );
+  types.emplace_back( static_cast< integer >( PhaseType::VAPOUR ) );
+  for( DewCase const & dew : cases )
+  {
+    SCOPED_TRACE( dew.eosName );
+    auto parameters = reservoirFlashParameters( *fluid, dew.eosName );
+    NegativeTwoPhaseFlashModel model( "Flash", fluid->getComponentProperties(), *parameters, types );
+    auto const flash = model.createKernelWrapper();
+    for( integer j = 0; j < 4; ++j )
+    {
+      SCOPED_TRACE( levels[j] );
+      stackArray1d< real64, n > z( n );
+      for( integer ic = 0; ic < n-1; ++ic )
+      {
+        z[ic] = ( 1.0 - levels[j] ) * baseFeed[ic];
+      }
+      z[n-1] = levels[j];
+      stackArray2d< real64, n > k( 1, n );
+      k.zero();
+      StackArray< real64, 3, 2, multifluid::LAYOUT_PHASE > fraction( 1, 1, 2 );
+      StackArray< real64, 4, 2*nd, multifluid::LAYOUT_PHASE_DC > df( 1, 1, 2, nd );
+      StackArray< real64, 4, 2*n, multifluid::LAYOUT_PHASE_DC > comp( 1, 1, 2, n );
+      StackArray< real64, 5, 2*n *nd, multifluid::LAYOUT_PHASE_COMP_DC > dc( 1, 1, 2, n, nd );
+      flash.compute( properties, dew.pressure, 260.0, z.toSliceConst(), k.toSlice(),
+                     NegativeTwoPhaseFlashModelUpdate::PhaseProp::SliceType( fraction[0][0], df[0][0] ),
+                     NegativeTwoPhaseFlashModelUpdate::PhaseComp::SliceType( comp[0][0], dc[0][0] ) );
+      real64 const liquid = fraction[0][0][0];
+      EXPECT_NEAR( liquid, dew.liquidFraction[j], 0.01 * dew.liquidFraction[j] );
+      real64 const recoveredHeavy = liquid * comp[0][0][0][n-1] + ( 1.0 - liquid ) * comp[0][0][1][n-1];
+      EXPECT_NEAR( recoveredHeavy, levels[j], 1e-5 * levels[j] );
     }
   }
 }

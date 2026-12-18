@@ -198,9 +198,9 @@ public:
       // Unstable mixture
       // Iterative solve to converge flash
       bool const requireSplit = m_useTangentPlaneStability && unstableMixture;
-      bool const endpointRecovered = convergedBoundary && m_numComponents > 2 &&
-                                     recoverEndpoint( componentProperties, pressure, temperature, compFraction, incipientComposition.toSliceConst(),
-                                                      kVapourLiquid, phaseFraction, phaseCompFraction, false );
+      bool endpointRecovered = convergedBoundary && m_numComponents > 2 &&
+                               recoverEndpoint( componentProperties, pressure, temperature, compFraction, incipientComposition.toSliceConst(),
+                                                kVapourLiquid, phaseFraction, phaseCompFraction, false );
       bool flashStatus = binaryTieLineRecovered || endpointRecovered || solveFlash( componentProperties, pressure, temperature, compFraction, kValues,
                                                                                     phaseFraction, phaseCompFraction, requireSplit );
 
@@ -259,12 +259,6 @@ public:
         flashStatus = binaryTieLineRecovered;
       }
 
-      if( !flashStatus && requireSplit && m_numComponents > 2 )
-      {
-        flashStatus = recoverEndpoint( componentProperties, pressure, temperature, compFraction, incipientComposition.toSliceConst(),
-                                       kVapourLiquid, phaseFraction, phaseCompFraction, true );
-      }
-
       // Preserve the legacy endpoint fallback only when instability has not been proved by
       // the tangent-plane test. An unresolved unstable state must take the existing error path.
       if( !flashStatus && !requireSplit )
@@ -288,7 +282,7 @@ public:
       // flash. For a physical split, restore it to the equilibrium and lever-rule
       // equations before differentiating. Exactly absent components stay excluded.
       real64 const bulkBeta = phaseFraction.value[m_vapourIndex];
-      if( flashStatus && m_useTangentPlaneStability && hasPositiveTrace &&
+      if( flashStatus && !endpointRecovered && m_useTangentPlaneStability && hasPositiveTrace &&
           MultiFluidConstants::epsilon < bulkBeta && bulkBeta < 1.0 - MultiFluidConstants::epsilon )
       {
         for( integer jc = 0; jc < m_numComponents; ++jc )
@@ -302,6 +296,32 @@ public:
                                                       m_discreteFlashParameters.toSliceConst(), kValues,
                                                       phaseFraction.value[m_vapourIndex], phaseCompFraction.value[m_liquidIndex],
                                                       phaseCompFraction.value[m_vapourIndex], true );
+      }
+
+      if( !flashStatus && m_numComponents > 2 && (requireSplit || (m_useTangentPlaneStability && hasPositiveTrace)) )
+      {
+        // A trace-bearing split can sit within roundoff of an endpoint. Use the
+        // stability trial to continue the full equilibrium equations on either side.
+        endpointRecovered = recoverEndpoint( componentProperties, pressure, temperature, compFraction,
+                                             incipientComposition.toSliceConst(), kVapourLiquid,
+                                             phaseFraction, phaseCompFraction, requireSplit );
+        flashStatus = endpointRecovered;
+      }
+
+      // The ordinary fugacity tolerance is adequate for bulk compositions, but
+      // can exceed the entire incipient fraction. Polish that fraction using
+      // the converged minor phase as the starting point for the signed solve.
+      real64 const splitBeta = phaseFraction.value[m_vapourIndex];
+      real64 const minor = LvArray::math::min( splitBeta, 1.0 - splitBeta );
+      if( flashStatus && !endpointRecovered && m_useTangentPlaneStability && m_numComponents > 2 &&
+          0.0 < minor && minor < LvArray::math::sqrt( MultiFluidConstants::epsilon ) )
+      {
+        bool const trialIsVapour = splitBeta < 0.5;
+        auto const seed = phaseCompFraction.value[trialIsVapour ? m_vapourIndex : m_liquidIndex].toSliceConst();
+        NegativeTwoPhaseFlashRecovery::recoverEndpoint( m_numComponents, pressure, temperature, compFraction,
+                                                        componentProperties, m_flashData, seed, trialIsVapour, requireSplit,
+                                                        kVapourLiquid, phaseFraction.value[m_vapourIndex],
+                                                        phaseCompFraction.value[m_liquidIndex], phaseCompFraction.value[m_vapourIndex] );
       }
 
 #if defined(GEOS_DEVICE_COMPILE)

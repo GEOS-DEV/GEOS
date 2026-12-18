@@ -162,7 +162,9 @@ public:
 
     LvArray::forValuesInSlice( workSpace.toSlice(), setZero );
 
-    integer const numPresent = calculatePresentComponents( numComps, composition, availableComponents );
+    // A trace in the feed can be enriched in the incipient phase. Retain normal
+    // positive mole fractions in the logarithmic stability search.
+    integer const numPresent = calculatePresentComponents( numComps, composition, availableComponents, LvArray::NumericLimits< real64 >::min );
     auto const presentComponents = availableComponents.toSliceConst();
 
     integer const maxIterations = discreteFlashParameters[FlashParameters::STABILITY_MAX_ITERATIONS];
