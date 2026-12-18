@@ -5,6 +5,10 @@ This file is designed to track changes to the integrated test baselines.
 Any developer who updates the baseline ID in the .integrated_tests.yaml file is expected to create an entry in this file with the pull request number, date, and their justification for rebaselining.
 These notes should be in reverse-chronological order, and use the following time format: (YYYY-MM-DD).
 
+PR #4206 (2026-12-17) <https://storage.googleapis.com/geosx/integratedTests/baseline_integratedTests-pr4206-18214-794d63f.tar.gz>
+=====================
+Correct the Carter leak-off term in the hydrofracture solver and add an integrated test with Carter leak-off.
+
 PR #4080 (2026-12-17) <https://storage.googleapis.com/geosx/integratedTests/baseline_integratedTests-pr4212-18209-81b5832.tar.gz>
 =====================
 Default maxSubSteps raised from 10 to 100.
