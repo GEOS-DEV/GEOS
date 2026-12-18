@@ -333,40 +333,20 @@ CO2BrineFluid< PHASE1, PHASE2, FLASH >::KernelWrapper::
   if( m_useMass )
   {
 
-    // 4.1 Compute the phase molecular weights (ultimately, get that from the PVT function)
-
+    // 4.1 Compute molecular weights from the mole compositions returned by the flash.
+    // Density correlations may approximate a phase as a pure fluid; their ratio is not
+    // a reliable molecular weight when another component is present (e.g. water vapour).
     real64 phaseMolecularWeight[numPhase]{};
     real64 dPhaseMolecularWeight[numPhase][numComp+2]{};
-
-    real64 phaseMolarDens{};
-    stackArray1d< real64, numComp+2 > dPhaseMolarDens( numComp+2 );
-    //LvArray::forValuesInSlice( dPhaseMolarDens, setZero );
-
-    if( phase1Exists )
+    for( integer ip = 0; ip < numPhase; ++ip )
     {
-      m_phase1.density.compute( pressure,
-                                temperatureInCelsius,
-                                phaseCompFraction.value[ip1].toSliceConst(), phaseCompFraction.derivs[ip1].toSliceConst(),
-                                phaseMolarDens, dPhaseMolarDens.toSlice(),
-                                false );
-      phaseMolecularWeight[ip1] = phaseDensity.value[ip1] / phaseMolarDens;
-      for( integer idof = 0; idof < numComp+2; ++idof )
+      for( integer ic = 0; ic < numComp; ++ic )
       {
-        dPhaseMolecularWeight[ip1][idof] = phaseDensity.derivs[ip1][idof] / phaseMolarDens - phaseMolecularWeight[ip1] * dPhaseMolarDens[idof] / phaseMolarDens;
-      }
-    }
-
-    if( phase2Exists )
-    {
-      m_phase2.density.compute( pressure,
-                                temperatureInCelsius,
-                                phaseCompFraction.value[ip2].toSliceConst(), phaseCompFraction.derivs[ip2].toSliceConst(),
-                                phaseMolarDens, dPhaseMolarDens.toSlice(),
-                                false );
-      phaseMolecularWeight[ip2] = phaseDensity.value[ip2] / phaseMolarDens;
-      for( integer idof = 0; idof < numComp+2; ++idof )
-      {
-        dPhaseMolecularWeight[ip2][idof] = phaseDensity.derivs[ip2][idof] / phaseMolarDens - phaseMolecularWeight[ip2] * dPhaseMolarDens[idof] / phaseMolarDens;
+        phaseMolecularWeight[ip] += phaseCompFraction.value[ip][ic] * m_componentMolarWeight[ic];
+        for( integer idof = 0; idof < numComp+2; ++idof )
+        {
+          dPhaseMolecularWeight[ip][idof] += phaseCompFraction.derivs[ip][ic][idof] * m_componentMolarWeight[ic];
+        }
       }
     }
 
