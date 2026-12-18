@@ -212,7 +212,8 @@ void NegativeTwoPhaseFlash::computeDerivatives(
   arraySlice1d< real64 const, USD1 > const & vapourComposition,
   arraySlice1d< real64, USD2 > const & vapourFractionDerivs,
   arraySlice2d< real64, USD3 > const & liquidCompositionDerivs,
-  arraySlice2d< real64, USD3 > const & vapourCompositionDerivs )
+  arraySlice2d< real64, USD3 > const & vapourCompositionDerivs,
+  bool const distinctCubicRoots )
 {
   constexpr integer maxNumComps = MultiFluidConstants::MAX_NUM_COMPONENTS;
   constexpr integer maxNumDofs = MultiFluidConstants::MAX_NUM_COMPONENTS + 2;
@@ -232,7 +233,7 @@ void NegativeTwoPhaseFlash::computeDerivatives(
   }
   diffXY = LvArray::math::sqrt( diffXY );
 
-  if( diffXY <  MultiFluidConstants::minForSpeciesPresence )
+  if( !distinctCubicRoots && diffXY < MultiFluidConstants::minForSpeciesPresence )
   {
     for( integer ic = 0; ic < numComps; ++ic )
     {
@@ -258,7 +259,8 @@ void NegativeTwoPhaseFlash::computeDerivatives(
                                                        flashData.liquidEos,
                                                        flashData,
                                                        logLiquidFugacity,
-                                                       logLiquidFugacityDerivs );
+                                                       logLiquidFugacityDerivs,
+                                                       distinctCubicRoots ? CubicEOSRoot::MINIMUM : CubicEOSRoot::AUTO );
     FugacityCalculator::computeLogFugacityDerivatives( numComps,
                                                        pressure,
                                                        temperature,
@@ -267,7 +269,8 @@ void NegativeTwoPhaseFlash::computeDerivatives(
                                                        flashData.vapourEos,
                                                        flashData,
                                                        logVapourFugacity,
-                                                       logVapourFugacityDerivs );
+                                                       logVapourFugacityDerivs,
+                                                       distinctCubicRoots ? CubicEOSRoot::MAXIMUM : CubicEOSRoot::AUTO );
 
     arraySlice1d< real64 > const & liquidFugacity = logLiquidFugacity;
     arraySlice1d< real64 > const & vapourFugacity = logVapourFugacity;
@@ -290,7 +293,7 @@ void NegativeTwoPhaseFlash::computeDerivatives(
                           logLiquidFugacityDerivs,
                           vapourFractionDerivs,
                           vapourCompositionDerivs,
-                          liquidCompositionDerivs );
+                          liquidCompositionDerivs, distinctCubicRoots ? 1.0 / diffXY : 1.0 );
     }
     else
     {
@@ -305,7 +308,7 @@ void NegativeTwoPhaseFlash::computeDerivatives(
                           logVapourFugacityDerivs,
                           vapourFractionDerivs,
                           liquidCompositionDerivs,
-                          vapourCompositionDerivs );
+                          vapourCompositionDerivs, distinctCubicRoots ? 1.0 / diffXY : 1.0 );
       LvArray::forValuesInSlice( vapourFractionDerivs, []( real64 & v ){ v *= -1.0; } );
     }
   }
@@ -325,7 +328,8 @@ void NegativeTwoPhaseFlash::computeDerivatives(
   arraySlice2d< real64 const > const & phase2LogFugacityDerivs,
   arraySlice1d< real64, USD2 > const & phase1FractionDerivs,
   arraySlice2d< real64, USD3 > const & phase1CompositionDerivs,
-  arraySlice2d< real64, USD3 > const & phase2CompositionDerivs )
+  arraySlice2d< real64, USD3 > const & phase2CompositionDerivs,
+  real64 const fractionScale )
 {
   constexpr integer maxNumDofs = MultiFluidConstants::MAX_NUM_COMPONENTS + 2;
   constexpr integer maxNumVals = MultiFluidConstants::MAX_NUM_COMPONENTS+1;
@@ -364,7 +368,8 @@ void NegativeTwoPhaseFlash::computeDerivatives(
 
     col_N += phi_2_i * (yi - xi);
 
-    A( i, numComps ) = -factor2 * col_N;
+    // Scale the fraction column for a dilute split whose tie-line width approaches roundoff.
+    A( i, numComps ) = -factor2 * col_N * fractionScale;
     A( numComps, i ) = factor2;
   }
   A( numComps, numComps ) = 0.0;
@@ -419,7 +424,7 @@ void NegativeTwoPhaseFlash::computeDerivatives(
 
     for( integer const idof : {Deriv::dP, Deriv::dT} )
     {
-      real64 const dVL = X( numComps, idof );
+      real64 const dVL = X( numComps, idof ) * fractionScale;
       real64 const dy = X( i, idof );
       real64 const dx = factor2*((xi - yi)*dVL - VL*dy);
 
@@ -430,7 +435,7 @@ void NegativeTwoPhaseFlash::computeDerivatives(
     for( integer j = 0; j < numComps; ++j )
     {
       integer const idof = Deriv::dC+j;
-      real64 const dVL = X( numComps, idof );
+      real64 const dVL = X( numComps, idof ) * fractionScale;
       real64 const dy = X( i, idof );
       real64 const dx = factor2*(-zi + (xi - yi)*dVL - VL*dy);
 

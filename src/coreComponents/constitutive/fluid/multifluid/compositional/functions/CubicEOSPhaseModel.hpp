@@ -67,19 +67,18 @@ struct SoaveRedlichKwongEOS
   }
 };
 
+enum class CubicEOSRoot : int
+{
+  AUTO, MINIMUM, MAXIMUM
+};
+
 template< typename EOS_TYPE >
 struct CubicEOSPhaseModel
 {
   using Deriv = geos::constitutive::multifluid::DerivativeOffset;
   using CubicModel = CubicEOSPhaseModel< EOS_TYPE >;
 
-  // Enumeration for selected root
-  enum class SelectedRoot : int
-  {
-    AUTO = 0,
-    MINIMUM = 1,
-    MAXIMUM = 2
-  };
+  using SelectedRoot = CubicEOSRoot;
 
   template< bool DERIVATIVES >
   using StackVariables = EOSStackVariables_Impl< void, DERIVATIVES >;
@@ -139,6 +138,7 @@ public:
    * @param[in] composition composition of the phase
    * @param[in] componentProperties The compositional component properties
    * @param[out] logFugacityCoefficients log of the fugacity coefficients
+   * @param[in] selectedRoot Cubic EOS root used for both fugacities and derivatives
    * @param[out] logFugacityCoefficientDerivs derivatives of the log of the fugacity coefficients
    */
   template< integer USD1, integer USD2 >
@@ -150,7 +150,8 @@ public:
                                            arraySlice1d< real64 const, USD1 > const & composition,
                                            ComponentProperties::KernelWrapper const & componentProperties,
                                            arraySlice1d< real64 > const & logFugacityCoefficients,
-                                           arraySlice2d< real64, USD2 > const & logFugacityCoefficientDerivs );
+                                           arraySlice2d< real64, USD2 > const & logFugacityCoefficientDerivs,
+                                           SelectedRoot const selectedRoot = SelectedRoot::AUTO );
 
   /**
    * @brief Compute compressibility factor for the cubic EOS model

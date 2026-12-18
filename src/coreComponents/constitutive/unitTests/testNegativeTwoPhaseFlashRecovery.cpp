@@ -653,6 +653,127 @@ TEST( NegativeFlashEndpoint, traceHeavyComponentCreatesLiquid )
   }
 }
 
+// At 280 K the binary CO2/N2 coexistence interval is about 0.0022 Pa wide.
+// The references solve both cubic fugacity equalities with 45-digit arithmetic.
+// The pressure slopes use a centered 1e-7 Pa perturbation of that reference.
+TEST( NegativeFlashEndpoint, nearlyPureCarbonDioxide )
+{
+  constexpr integer n = 9;
+  constexpr integer nd = n + 2;
+  constexpr real64 nitrogen = 5e-11;
+  struct SaturationCase
+  {
+    char const * eosName;
+    real64 pressure;
+    real64 vapour;
+    real64 liquidNitrogen;
+    real64 vapourNitrogen;
+    real64 dVapour_dPressure;
+  };
+  constexpr SaturationCase cases[] = {
+    { "PengRobinson", 4107384.435552417, 0.1119721, 2.815202e-11, 2.232719e-10, -177.3281 },
+    { "SoaveRedlichKwong", 4146774.620560568, 0.1124410, 2.816710e-11, 2.223392e-10, -178.4731 }
+  };
+  auto fluid = createReservoirFluid();
+  auto properties = fluid->createKernelWrapper();
+  array1d< integer > types;
+  types.emplace_back( static_cast< integer >( PhaseType::LIQUID ) );
+  types.emplace_back( static_cast< integer >( PhaseType::VAPOUR ) );
+  for( SaturationCase const & state : cases )
+  {
+    SCOPED_TRACE( state.eosName );
+    auto parameters = reservoirFlashParameters( *fluid, state.eosName );
+    NegativeTwoPhaseFlashModel model( "Flash", fluid->getComponentProperties(), *parameters, types );
+    auto const flash = model.createKernelWrapper();
+    for( real64 const trace : { 0.0, nitrogen } )
+    {
+      SCOPED_TRACE( trace );
+      stackArray1d< real64, n > z( n );
+      z.zero();
+      z[0] = 1.0 - trace;
+      z[1] = trace;
+      stackArray2d< real64, n > k( 1, n );
+      k.zero();
+      for( real64 const deltaP : { -1.0, 0.0, 1.0, 0.0 } )
+      {
+        SCOPED_TRACE( deltaP );
+        StackArray< real64, 3, 2, multifluid::LAYOUT_PHASE > fraction( 1, 1, 2 );
+        StackArray< real64, 4, 2*nd, multifluid::LAYOUT_PHASE_DC > df( 1, 1, 2, nd );
+        StackArray< real64, 4, 2*n, multifluid::LAYOUT_PHASE_DC > comp( 1, 1, 2, n );
+        StackArray< real64, 5, 2*n *nd, multifluid::LAYOUT_PHASE_COMP_DC > dc( 1, 1, 2, n, nd );
+        flash.compute( properties, state.pressure + deltaP, 280.0, z.toSliceConst(), k.toSlice(),
+                       NegativeTwoPhaseFlashModelUpdate::PhaseProp::SliceType( fraction[0][0], df[0][0] ),
+                       NegativeTwoPhaseFlashModelUpdate::PhaseComp::SliceType( comp[0][0], dc[0][0] ) );
+        real64 const beta = fraction[0][0][1];
+        if( deltaP != 0.0 || trace == 0.0 )
+        {
+          EXPECT_DOUBLE_EQ( beta, deltaP < 0.0 ? 1.0 : 0.0 );
+          continue;
+        }
+        auto const x = comp[0][0][0];
+        auto const y = comp[0][0][1];
+        // Due to the narrow envelope, roundoff in fugacity can move beta by a few ppm.
+        EXPECT_NEAR( beta, state.vapour, 1e-4 );
+        EXPECT_NEAR( x[1], state.liquidNitrogen, 1e-14 );
+        EXPECT_NEAR( y[1], state.vapourNitrogen, 1e-13 );
+        EXPECT_NEAR( (1.0 - beta) * x[1] + beta * y[1], trace, 1e-17 );
+        EXPECT_NEAR( df[0][0][1][multifluid::DerivativeOffset::dP], state.dVapour_dPressure, 0.01 * std::abs( state.dVapour_dPressure ) );
+      }
+    }
+  }
+}
+
+// Below dew the gas contains all the feed, but the absent liquid has its own
+// normalized trial composition. References use the liquid-root and gas-root fugacities.
+TEST( NegativeFlashEndpoint, absentLiquidBelowDiluteDew )
+{
+  constexpr integer n = 9;
+  constexpr integer nd = n + 2;
+  real64 const nitrogen = 1.01 * std::sqrt( std::numeric_limits< real64 >::epsilon() );
+  struct DewCase
+  {
+    char const * eosName;
+    real64 pressure;
+    real64 liquidNitrogen;
+  };
+  constexpr DewCase cases[] = {
+    { "PengRobinson", 4107384.457251379, 1.89765396479e-9 },
+    { "SoaveRedlichKwong", 4146774.64272382, 1.90663458113e-9 }
+  };
+  auto fluid = createReservoirFluid();
+  auto properties = fluid->createKernelWrapper();
+  array1d< integer > types;
+  types.emplace_back( static_cast< integer >( PhaseType::LIQUID ) );
+  types.emplace_back( static_cast< integer >( PhaseType::VAPOUR ) );
+  stackArray1d< real64, n > z( n );
+  z.zero();
+  z[0] = 1.0 - nitrogen;
+  z[1] = nitrogen;
+  for( DewCase const & state : cases )
+  {
+    SCOPED_TRACE( state.eosName );
+    auto parameters = reservoirFlashParameters( *fluid, state.eosName );
+    NegativeTwoPhaseFlashModel model( "Flash", fluid->getComponentProperties(), *parameters, types );
+    stackArray2d< real64, n > k( 1, n );
+    k.zero();
+    StackArray< real64, 3, 2, multifluid::LAYOUT_PHASE > fraction( 1, 1, 2 );
+    StackArray< real64, 4, 2*nd, multifluid::LAYOUT_PHASE_DC > df( 1, 1, 2, nd );
+    StackArray< real64, 4, 2*n, multifluid::LAYOUT_PHASE_DC > comp( 1, 1, 2, n );
+    StackArray< real64, 5, 2*n *nd, multifluid::LAYOUT_PHASE_COMP_DC > dc( 1, 1, 2, n, nd );
+    model.createKernelWrapper().compute( properties, state.pressure, 280.0, z.toSliceConst(), k.toSlice(),
+                                         NegativeTwoPhaseFlashModelUpdate::PhaseProp::SliceType( fraction[0][0], df[0][0] ),
+                                         NegativeTwoPhaseFlashModelUpdate::PhaseComp::SliceType( comp[0][0], dc[0][0] ) );
+    EXPECT_DOUBLE_EQ( fraction[0][0][1], 1.0 );
+    auto const x = comp[0][0][0];
+    EXPECT_NEAR( x[1], state.liquidNitrogen, 1e-5 * state.liquidNitrogen );
+    EXPECT_NEAR( x[0] + x[1], 1.0, 1e-14 );
+    for( integer i = 2; i < n; ++i )
+    {
+      EXPECT_DOUBLE_EQ( x[i], 0.0 );
+    }
+  }
+}
+
 // Trace species at opposite ends of the volatility range enter and leave a CH4/C3H8 split.
 TEST( NegativeTwoPhaseFlashModel, simultaneousTraceComponents )
 {

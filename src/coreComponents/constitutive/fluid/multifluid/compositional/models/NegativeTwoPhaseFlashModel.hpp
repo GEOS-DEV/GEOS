@@ -93,9 +93,46 @@ public:
     integer almostPureComponent = -1;
     checkPureMixture( m_numComponents, compFraction, pureComponent, almostPureComponent );
 
-    // Check if k-Values need to be initialised
     auto kVapourLiquid = kValues[0];
-    bool const needInitialisation = (pureComponent < 0) && hasZero( m_numComponents, kVapourLiquid.toSliceConst() );
+    using Dilute = NegativeTwoPhaseFlashRecovery::DiluteOutcome;
+    Dilute dilute = Dilute::Unresolved;
+    auto const resolveDilute = [&]( arraySlice1d< real64 > const & trial, bool const nearBoundaryTrialOnly )
+    {
+      auto const liquid = phaseCompFraction.value[m_liquidIndex];
+      auto const vapour = phaseCompFraction.value[m_vapourIndex];
+      real64 & beta = phaseFraction.value[m_vapourIndex];
+      return m_flashData.liquidEos == EquationOfStateType::PengRobinson
+        ? NegativeTwoPhaseFlashRecovery::resolveDilute< PengRobinsonEOS >( m_numComponents, pressure, temperature, compFraction, componentProperties,
+                                                                           kVapourLiquid, beta, liquid, vapour, trial, nearBoundaryTrialOnly )
+        : NegativeTwoPhaseFlashRecovery::resolveDilute< SoaveRedlichKwongEOS >( m_numComponents, pressure, temperature, compFraction, componentProperties,
+                                                                                kVapourLiquid, beta, liquid, vapour, trial, nearBoundaryTrialOnly );
+    };
+    real64 const diluteLimit = LvArray::math::sqrt( MultiFluidConstants::epsilon );
+    if( m_useTangentPlaneStability && almostPureComponent >= 0 && 1.0 - compFraction[almostPureComponent] < diluteLimit )
+    {
+      real64 dilution = 0.0;
+      for( integer ic = 0; ic < m_numComponents; ++ic )
+      {
+        if( ic != almostPureComponent )
+        {
+          dilution += compFraction[ic];
+        }
+      }
+      if( dilution > 0.0 )
+      {
+        pureComponent = -1;
+      }
+      if( dilution > 0.0 && dilution < diluteLimit )
+      {
+        // A positive impurity opens a finite bubble/dew interval. Root selection is
+        // decisive here because normalized compositions can agree to flash tolerance.
+        dilute = resolveDilute( incipientComposition.toSlice(), false );
+      }
+    }
+
+    // Check if k-Values need to be initialised
+    bool const needsStability = dilute == Dilute::Unresolved && pureComponent < 0;
+    bool const needInitialisation = needsStability && hasZero( m_numComponents, kVapourLiquid.toSliceConst() );
     if( needInitialisation )
     {
       initialiseKValues( componentProperties, pressure, temperature, compFraction, kVapourLiquid );
@@ -106,10 +143,10 @@ public:
     bool convergedBoundary = false;
     bool binaryTieLineRecovered = false;
     bool unstableMixture = false;
-    bool stabilityStatus = (0 <= pureComponent);
+    bool stabilityStatus = !needsStability;
     EquationOfStateType incipientEquationOfState = m_flashData.liquidEos;
 
-    if( ((pureComponent < 0) && (0 < stabilityIterations)) || needInitialisation )
+    if( (needsStability && 0 < stabilityIterations) || needInitialisation )
     {
       if( m_useTangentPlaneStability )
       {
@@ -158,6 +195,30 @@ public:
                                                            kVapourLiquid, phaseFraction, phaseCompFraction, false );
           }
         }
+        // Outside the dilute solve, a stable subcritical feed may have converged only to
+        // the feed itself. Recover an opposite-root stationary trial near its phase boundary
+        // without changing the single-phase verdict.
+        if( outcome == StabilityOutcome::Stable && !binaryTieLineRecovered && almostPureComponent >= 0 &&
+            temperature < componentProperties.m_componentCriticalTemperature[almostPureComponent] )
+        {
+          bool trivial = true;
+          for( integer ic = 0; ic < m_numComponents; ++ic )
+          {
+            trivial = trivial && LvArray::math::abs( incipientComposition[ic] - compFraction[ic] ) <= diluteLimit * compFraction[ic];
+          }
+          if( trivial )
+          {
+            StackArray< real64, 1, maxNumComps > trial( m_numComponents );
+            dilute = resolveDilute( trial.toSlice(), true );
+            if( dilute != Dilute::Unresolved )
+            {
+              for( integer ic = 0; ic < m_numComponents; ++ic )
+              {
+                incipientComposition[ic] = trial[ic];
+              }
+            }
+          }
+        }
         unstableMixture = ( outcome == StabilityOutcome::Unstable );
         stabilityStatus = ( outcome != StabilityOutcome::Undetermined );
         incipientEquationOfState = m_flashData.liquidEos;
@@ -178,7 +239,7 @@ public:
                                                   incipientComposition.toSlice() );
       }
     }
-    else
+    else if( dilute == Dilute::Unresolved )
     {
       for( integer ic = 0; ic < m_numComponents; ++ic )
       {
@@ -193,16 +254,16 @@ public:
     }
 
     // If the stability test failed to converge to a stationary point then we will assume the mixture is unstable
-    if( binaryTieLineRecovered || unstableMixture || !stabilityStatus )
+    if( dilute == Dilute::Split || binaryTieLineRecovered || unstableMixture || !stabilityStatus )
     {
       // Unstable mixture
       // Iterative solve to converge flash
       bool const requireSplit = m_useTangentPlaneStability && unstableMixture;
-      bool endpointRecovered = convergedBoundary && m_numComponents > 2 &&
-                               recoverEndpoint( componentProperties, pressure, temperature, compFraction, incipientComposition.toSliceConst(),
-                                                kVapourLiquid, phaseFraction, phaseCompFraction, false );
-      bool flashStatus = binaryTieLineRecovered || endpointRecovered || solveFlash( componentProperties, pressure, temperature, compFraction, kValues,
-                                                                                    phaseFraction, phaseCompFraction, requireSplit );
+      bool fullCompositionFlash = dilute == Dilute::Split || (convergedBoundary && m_numComponents > 2 &&
+                                                              recoverEndpoint( componentProperties, pressure, temperature, compFraction, incipientComposition.toSliceConst(),
+                                                                               kVapourLiquid, phaseFraction, phaseCompFraction, false ));
+      bool flashStatus = binaryTieLineRecovered || fullCompositionFlash || solveFlash( componentProperties, pressure, temperature, compFraction, kValues,
+                                                                                       phaseFraction, phaseCompFraction, requireSplit );
 
       // The stability test found the mixture unstable but the flash collapsed to the trivial
       // solution: restart from the incipient phase found by the stability test
@@ -282,7 +343,7 @@ public:
       // flash. For a physical split, restore it to the equilibrium and lever-rule
       // equations before differentiating. Exactly absent components stay excluded.
       real64 const bulkBeta = phaseFraction.value[m_vapourIndex];
-      if( flashStatus && !endpointRecovered && m_useTangentPlaneStability && hasPositiveTrace &&
+      if( flashStatus && !fullCompositionFlash && m_useTangentPlaneStability && hasPositiveTrace &&
           MultiFluidConstants::epsilon < bulkBeta && bulkBeta < 1.0 - MultiFluidConstants::epsilon )
       {
         for( integer jc = 0; jc < m_numComponents; ++jc )
@@ -296,16 +357,19 @@ public:
                                                       m_discreteFlashParameters.toSliceConst(), kValues,
                                                       phaseFraction.value[m_vapourIndex], phaseCompFraction.value[m_liquidIndex],
                                                       phaseCompFraction.value[m_vapourIndex], true );
+        // A converged reflash can still be trivial. Preserve the stability
+        // witness and route a collapsed split through recovery.
+        flashStatus = flashStatus && ( !requireSplit || hasPhysicalSplit( phaseFraction, phaseCompFraction ) );
       }
 
       if( !flashStatus && m_numComponents > 2 && (requireSplit || (m_useTangentPlaneStability && hasPositiveTrace)) )
       {
         // A trace-bearing split can sit within roundoff of an endpoint. Use the
         // stability trial to continue the full equilibrium equations on either side.
-        endpointRecovered = recoverEndpoint( componentProperties, pressure, temperature, compFraction,
-                                             incipientComposition.toSliceConst(), kVapourLiquid,
-                                             phaseFraction, phaseCompFraction, requireSplit );
-        flashStatus = endpointRecovered;
+        fullCompositionFlash = recoverEndpoint( componentProperties, pressure, temperature, compFraction,
+                                                incipientComposition.toSliceConst(), kVapourLiquid,
+                                                phaseFraction, phaseCompFraction, requireSplit );
+        flashStatus = fullCompositionFlash;
       }
 
       // The ordinary fugacity tolerance is adequate for bulk compositions, but
@@ -313,7 +377,7 @@ public:
       // the converged minor phase as the starting point for the signed solve.
       real64 const splitBeta = phaseFraction.value[m_vapourIndex];
       real64 const minor = LvArray::math::min( splitBeta, 1.0 - splitBeta );
-      if( flashStatus && !endpointRecovered && m_useTangentPlaneStability && m_numComponents > 2 &&
+      if( flashStatus && !fullCompositionFlash && m_useTangentPlaneStability && m_numComponents > 2 &&
           0.0 < minor && minor < LvArray::math::sqrt( MultiFluidConstants::epsilon ) )
       {
         bool const trialIsVapour = splitBeta < 0.5;
@@ -361,7 +425,8 @@ public:
                                                    phaseCompFraction.value[m_vapourIndex].toSliceConst(),
                                                    phaseFraction.derivs[m_vapourIndex],
                                                    phaseCompFraction.derivs[m_liquidIndex],
-                                                   phaseCompFraction.derivs[m_vapourIndex] );
+                                                   phaseCompFraction.derivs[m_vapourIndex],
+                                                   dilute == Dilute::Split );
       }
 
       // Handle the negative flash
@@ -414,7 +479,12 @@ public:
 
       int sampleIndex = m_liquidIndex;
       int incipientIndex = m_vapourIndex;
-      if( m_flashData.liquidEos == EquationOfStateType::SoreideWhitson )
+      if( dilute == Dilute::Liquid || dilute == Dilute::Vapour )
+      {
+        sampleIndex = dilute == Dilute::Liquid ? m_liquidIndex : m_vapourIndex;
+        incipientIndex = dilute == Dilute::Liquid ? m_vapourIndex : m_liquidIndex;
+      }
+      else if( m_flashData.liquidEos == EquationOfStateType::SoreideWhitson )
       {
         // The liquid phase is the aqueous phase. A stable mixture is therefore the liquid phase only
         // if it is made mostly of water. The Li-temperature cannot be used here: it would label a
@@ -469,6 +539,8 @@ public:
       LvArray::forValuesInSlice( phaseFraction.derivs[m_vapourIndex], setZero );
 
       EquationOfStateType const sampleEquationOfState = (incipientEquationOfState == m_flashData.liquidEos) ? m_flashData.vapourEos : m_flashData.liquidEos;
+      CubicEOSRoot const sampleRoot = dilute == Dilute::Liquid ? CubicEOSRoot::MINIMUM :
+                                      (dilute == Dilute::Vapour ? CubicEOSRoot::MAXIMUM : CubicEOSRoot::AUTO);
       StabilityTest::computeDerivatives( m_numComponents,
                                          pressure,
                                          temperature,
@@ -479,7 +551,7 @@ public:
                                          m_flashData,
                                          incipientComposition.toSliceConst(),
                                          phaseCompFraction.derivs[incipientIndex],
-                                         phaseCompFraction.derivs[sampleIndex] );
+                                         phaseCompFraction.derivs[sampleIndex], sampleRoot );
 
       LvArray::forValuesInSlice( phaseCompFraction.derivs[sampleIndex], setZero );
       for( integer ic = 0; ic < m_numComponents; ++ic )

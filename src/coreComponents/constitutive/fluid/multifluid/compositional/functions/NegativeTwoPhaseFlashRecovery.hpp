@@ -20,6 +20,8 @@
 #ifndef GEOS_CONSTITUTIVE_FLUID_MULTIFLUID_COMPOSITIONAL_FUNCTIONS_NEGATIVETWOPHASEFLASHRECOVERY_HPP_
 #define GEOS_CONSTITUTIVE_FLUID_MULTIFLUID_COMPOSITIONAL_FUNCTIONS_NEGATIVETWOPHASEFLASHRECOVERY_HPP_
 
+#include <cmath>
+
 #include "RachfordRice.hpp"
 #include "FugacityCalculator.hpp"
 #include "Utilities.hpp"
@@ -75,6 +77,163 @@ private:
   static constexpr real64 materialBalanceTolerance = 1.0e-12;
 
 public:
+  enum class DiluteOutcome { Unresolved, Liquid, Vapour, Split };
+
+  /**
+   * @brief Resolve a near-pure feed on distinct liquid and vapour cubic roots.
+   * @details Near pure-component saturation, the phase compositions may differ by less than the
+   *          ordinary flash tolerance even with a macroscopic vapour fraction. For each trial
+   *          fraction, equilibrate K on the outer roots at normalized compositions. The signs of
+   *          the resulting Rachford-Rice function at zero and one distinguish a split from a
+   *          homogeneous feed. All positive feed components enter that balance.
+   */
+  template< typename EOS, integer USD1, integer USD2, integer USD3 >
+  GEOS_HOST_DEVICE
+  static DiluteOutcome resolveDilute( integer const n, real64 const pressure, real64 const temperature,
+                                      arraySlice1d< real64 const, USD1 > const & feed,
+                                      ComponentProperties::KernelWrapper const & properties,
+                                      arraySlice1d< real64, USD2 > const & kValues, real64 & vapourFraction,
+                                      arraySlice1d< real64, USD3 > const & liquid, arraySlice1d< real64, USD3 > const & vapour,
+                                      arraySlice1d< real64 > const & incipient, bool const nearBoundaryTrialOnly )
+  {
+    using Model = CubicEOSPhaseModel< EOS >;
+    constexpr real64 eps = MultiFluidConstants::epsilon;
+    typename Model::template StackVariables< false > stack( n, properties.m_componentBinaryCoeff.toSliceConst() );
+    Model::initialiseStack( n, pressure, temperature, properties, stack );
+    stackArray2d< real64, 5*maxNumComps > work( 5, n );
+    auto const x = work[0], y = work[1], phiL = work[2], phiV = work[3], logK = work[4];
+    for( integer i = 0; i < n; ++i )
+    {
+      x[i] = y[i] = feed[i];
+      logK[i] = 0.0;
+    }
+
+    real64 lo = 0.0, hi = 1.0, beta = 0.0;
+    real64 bubbleResidual = 0.0;
+    for( integer step = 0; step < 40; ++step )
+    {
+      real64 residual = 0.0, slope = 0.0;
+      bool converged = false;
+      for( integer it = 0; it < 16; ++it )
+      {
+        real64 zl = 0.0, zv = 0.0;
+        Model::computeMixtureCoefficients( n, x.toSliceConst(), stack );
+        Model::computeCompressibilityFactor( n, x.toSliceConst(), stack, zl, nullptr, CubicEOSRoot::MINIMUM );
+        Model::computeLogFugacityCoefficients( n, x.toSliceConst(), stack, zl, nullptr, phiL, nullptr );
+        Model::computeMixtureCoefficients( n, y.toSliceConst(), stack );
+        Model::computeCompressibilityFactor( n, y.toSliceConst(), stack, zv, nullptr, CubicEOSRoot::MAXIMUM );
+        if( !( zv - zl > LvArray::math::sqrt( eps ) ) )
+        {
+          return DiluteOutcome::Unresolved;
+        }
+        Model::computeLogFugacityCoefficients( n, y.toSliceConst(), stack, zv, nullptr, phiV, nullptr );
+
+        real64 sumX = 0.0, sumY = 0.0, change = 0.0;
+        residual = slope = 0.0;
+        for( integer i = 0; i < n; ++i )
+        {
+          real64 const q = phiL[i] - phiV[i];
+          if( feed[i] > 0.0 )
+          {
+            change = LvArray::math::max( change, LvArray::math::abs( q - logK[i] ) );
+          }
+          logK[i] = q;
+          real64 const k = LvArray::math::exp( q );
+          real64 const delta = ::expm1( q );
+          real64 const denom = (1.0 - beta) + beta*k;
+          x[i] = feed[i] / denom;
+          y[i] = k * x[i];
+          sumX += x[i];
+          sumY += y[i];
+          residual += x[i] * delta;
+          slope -= x[i] * delta * (delta / denom);
+        }
+        if( !(sumX > 0.0 && sumY > 0.0) )
+        {
+          return DiluteOutcome::Unresolved;
+        }
+        for( integer i = 0; i < n; ++i )
+        {
+          x[i] /= sumX;
+          y[i] /= sumY;
+        }
+        // A new beta changes both compositions before its fugacities can be tested.
+        if( it > 0 && change < 64.0 * eps )
+        {
+          converged = true;
+          break;
+        }
+      }
+      if( !converged )
+      {
+        return DiluteOutcome::Unresolved;
+      }
+      if( step == 0 )
+      {
+        bubbleResidual = residual;
+        if( residual <= 8.0*eps )
+        {
+          for( integer i = 0; i < n; ++i )
+          {
+            incipient[i] = y[i];
+          }
+          if( !nearBoundaryTrialOnly )
+          {
+            return DiluteOutcome::Liquid;
+          }
+        }
+        beta = 1.0;
+        continue;
+      }
+      if( step == 1 && nearBoundaryTrialOnly )
+      {
+        // Measure distance to the nearest endpoint in units of the local RR change
+        // between dew and bubble. Only repair a missing trial within one such interval.
+        real64 const span = bubbleResidual - residual;
+        if( bubbleResidual <= 0.0 )
+        {
+          return -bubbleResidual <= span ? DiluteOutcome::Liquid : DiluteOutcome::Unresolved;
+        }
+        if( !(0.0 <= residual && residual <= span) )
+        {
+          return DiluteOutcome::Unresolved;
+        }
+      }
+      if( step == 1 && residual >= -8.0*eps )
+      {
+        for( integer i = 0; i < n; ++i )
+        {
+          incipient[i] = x[i];
+        }
+        return DiluteOutcome::Vapour;
+      }
+      if( step > 1 && (LvArray::math::abs( residual ) <= 2.0*eps ||
+                       (hi - lo < 1.0e-12 && LvArray::math::abs( residual ) <= 32.0*eps)) )
+      {
+        vapourFraction = beta;
+        for( integer i = 0; i < n; ++i )
+        {
+          kValues[i] = LvArray::math::exp( logK[i] );
+          liquid[i] = x[i];
+          vapour[i] = y[i];
+        }
+        return DiluteOutcome::Split;
+      }
+      if( residual > 0.0 )
+      {
+        lo = beta;
+      }
+      else
+      {
+        hi = beta;
+      }
+      // The fixed-K slope accelerates the scalar solve within the sign bracket.
+      real64 const newton = slope < 0.0 ? beta - residual/slope : beta;
+      beta = (lo < newton && newton < hi) ? newton : 0.5*(lo + hi);
+    }
+    return DiluteOutcome::Unresolved;
+  }
+
   /**
    * @brief Continue a distinct incipient phase through zero phase amount.
    * @details For a converged stability search in the boundary band, or a failed unstable flash,

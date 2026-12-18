@@ -25,6 +25,13 @@ The stationarity condition, :math:`\ln Y_i + \ln \phi_i(\mathbf{y}) - h_i = 0` (
 Tangent-plane decision for one cubic equation of state
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+For a water-free PR or SRK fluid, a positive trace in an otherwise pure feed can open a narrow coexistence interval.
+If the total impurity fraction is below the square root of machine epsilon, GEOS tests the liquid and vapour cubic
+roots and equilibrates the K-values at each endpoint of the Rachford--Rice balance. A sign change across the
+endpoints brackets an interior vapour fraction. The flash differentiates this split on the same roots.
+Exactly pure feeds retain the pure-fluid shortcut. When the dilute test cannot resolve the roots or the equilibrium
+iteration, the general stability and flash procedure applies.
+
 When the same cubic equation of state (``PengRobinson`` or ``SoaveRedlichKwong``) is given for both phases and no component is water, the decision is made with the modified tangent-plane distance of Michelsen (1982a):
 
 .. math::
@@ -42,7 +49,7 @@ With :math:`\tau = \texttt{stabilityThreshold} < 0`, the decision follows these 
 - Trial phases: :math:`z_i K_i` and :math:`z_i / K_i` with the stored K-values, the same with Wilson's K-values when they differ from the stored ones, and the uniform composition.
 - Iteration: successive substitution, then a safeguarded Newton method in the variables :math:`\alpha_i = 2 \sqrt{Y_i}` with the exact Hessian (Michelsen and Mollerup, 2007). ``stabilityMaxIterations`` limits the iterations of each trial phase.
 - Instability is decided on :math:`tm` alone, not on the closeness of a stationary point to the feed. Near-pure mixtures can therefore be recognised as unstable even when their phases differ by less than :math:`10^{-4}` in mole fraction, provided the negative tangent-plane distance exceeds the configured instability threshold in magnitude. Extremely narrow two-phase windows can remain unresolved at the default threshold. Newton iterations improve convergence near a critical point; they do not guarantee convergence at every state.
-- When the mixture is stable, the absent phase carries the converged stationary point furthest from the feed, as before.
+- When the mixture is stable, the absent phase carries the converged stationary point furthest from the feed. For a subcritical, nearly pure feed whose only trial reproduces the feed, GEOS can recover an opposite-root trial near the phase boundary. It accepts that trial on the homogeneous side when the endpoint residual magnitude lies within the change between the bubble and dew residuals.
 
 Every other configuration (two different equations of state, ``SoreideWhitson``, a component named ``H2O`` or with the molar weight and critical temperature of water, the hydrocarbon flash of the immiscible-water model) uses the test described above, unchanged. In these configurations the distance to the feed still takes part in the decision.
 
@@ -115,7 +122,7 @@ At phase appearance the Gibbs reduction is second order in the emerging phase fr
 
 A lower Gibbs energy than the single phase is an improvement over it, not a proof that the split is the global minimum of the Gibbs energy. A physical split that converges by successive substitution does not invoke recovery. Near a critical point the Gibbs energy is nearly flat along one direction, so the flash tolerance bounds the fugacity residual much more tightly than the vapour fraction (this holds for successive substitution as well).
 
-For eligible fluids, a proven unstable mixture must return a physical, nontrivial split. A successful substitution status with an endpoint phase fraction or identical phase compositions is rejected. Recovery first uses the last substitution iterate; if that fails, it can use the saved initial k-values, which substitution may have collapsed. The bounded sequence uses the stored k-values, the incipient phase from stability, and fresh Wilson k-values.
+For eligible fluids, a proven unstable mixture must return a physical, nontrivial split. A successful substitution status with an endpoint phase fraction or identical phase compositions is rejected. The all-positive-species trace reflash applies the same check before accepting its result. Recovery first uses the last substitution iterate; if that fails, it can use the saved initial k-values, which substitution may have collapsed. The bounded sequence uses the stored k-values, the incipient phase from stability, and fresh Wilson k-values.
 
 If these attempts do not produce a split after instability has been proved, the existing error "Negative two phase flash failed to converge" is raised. A previous trivial result is never restored as success. The legacy endpoint fallback remains for configurations without a tangent-plane proof of instability. Defaults for stability and flash tolerances are unchanged.
 

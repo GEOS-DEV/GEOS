@@ -256,6 +256,7 @@ public:
    * @param[in] flashData The parameters required for the flash
    * @param[in] incipientComposition The composition of the incipient phase
    * @param[out] incipientCompositionDerivs Derivatives of the composition of the incipient phase
+   * @param[in] sampleRoot Cubic root selected by the near-pure endpoint solve, if applicable
    * @param[out] compositionDerivs Workspace
    */
   template< integer USD1, integer USD2 >
@@ -270,14 +271,15 @@ public:
                                   FlashData const & flashData,
                                   arraySlice1d< real64 const > const & incipientComposition,
                                   arraySlice2d< real64, USD2 > const & incipientCompositionDerivs,
-                                  arraySlice2d< real64, USD2 > const & compositionDerivs )
+                                  arraySlice2d< real64, USD2 > const & compositionDerivs,
+                                  CubicEOSRoot const sampleRoot = CubicEOSRoot::AUTO )
   {
     integer constexpr maxNumRows = MultiFluidConstants::MAX_NUM_COMPONENTS + 1;
     integer constexpr maxDofs = MultiFluidConstants::MAX_NUM_COMPONENTS + 2;
 
     integer const numDofs = 2 + numComps;
 
-    StackArray< real64, 1, maxNumComps > logFugacity( numComps );
+    StackArray< real64, 1, maxNumComps > logFugacity( numComps ), transfer( numComps );
     auto const & logFugacityIncipientDerivs = incipientCompositionDerivs;
     auto const & logFugacitySampleDerivs = compositionDerivs;
 
@@ -288,8 +290,10 @@ public:
                                                        componentProperties,
                                                        sampleEquationOfState,
                                                        flashData,
-                                                       logFugacity.toSlice(),
-                                                       logFugacitySampleDerivs );
+                                                       transfer.toSlice(),
+                                                       logFugacitySampleDerivs, sampleRoot );
+    CubicEOSRoot const incipientRoot = sampleRoot == CubicEOSRoot::MINIMUM ? CubicEOSRoot::MAXIMUM :
+                                       (sampleRoot == CubicEOSRoot::MAXIMUM ? CubicEOSRoot::MINIMUM : CubicEOSRoot::AUTO);
     FugacityCalculator::computeLogFugacityDerivatives( numComps,
                                                        pressure,
                                                        temperature,
@@ -298,7 +302,19 @@ public:
                                                        incipientEquationOfState,
                                                        flashData,
                                                        logFugacity.toSlice(),
-                                                       logFugacityIncipientDerivs );
+                                                       logFugacityIncipientDerivs, incipientRoot );
+
+    // On prescribed roots, y_i/z_i is the normalized fugacity-coefficient ratio,
+    // including its one-sided limit at z_i = 0.
+    real64 transferSum = 0.0;
+    if( sampleRoot != CubicEOSRoot::AUTO )
+    {
+      for( integer ic = 0; ic < numComps; ++ic )
+      {
+        transfer[ic] = LvArray::math::exp( transfer[ic] - logFugacity[ic] );
+        transferSum += composition[ic] * transfer[ic];
+      }
+    }
 
     StackArray< real64, 2, maxNumRows * maxNumRows, MatrixLayout::COL_MAJOR_PERM > A( numComps + 1, numComps + 1 );
     StackArray< real64, 2, maxNumRows * maxDofs, MatrixLayout::COL_MAJOR_PERM > X( numComps + 1, numDofs );
@@ -329,7 +345,11 @@ public:
         integer const idof = Deriv::dC + jc;
         X( ic, idof ) = yi*logFugacitySampleDerivs( ic, idof );
       }
-      if( MultiFluidConstants::epsilon < composition[ic] )
+      if( sampleRoot != CubicEOSRoot::AUTO )
+      {
+        X( ic, Deriv::dC+ic ) += transfer[ic]/transferSum;
+      }
+      else if( MultiFluidConstants::epsilon < composition[ic] )
       {
         X( ic, Deriv::dC+ic ) += yi/composition[ic];
       }

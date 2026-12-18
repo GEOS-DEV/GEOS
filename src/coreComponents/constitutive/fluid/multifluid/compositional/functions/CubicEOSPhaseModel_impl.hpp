@@ -108,7 +108,8 @@ computeLogFugacityCoefficientsAndDerivs( integer const numComps,
                                          arraySlice1d< real64 const, USD1 > const & composition,
                                          ComponentProperties::KernelWrapper const & componentProperties,
                                          arraySlice1d< real64 > const & logFugacityCoefficients,
-                                         arraySlice2d< real64, USD2 > const & logFugacityCoefficientDerivs )
+                                         arraySlice2d< real64, USD2 > const & logFugacityCoefficientDerivs,
+                                         SelectedRoot const selectedRoot )
 {
   integer constexpr numMaxDofs = StackVariables< true >::maxNumDof;
   integer const numDofs = 2 + numComps;
@@ -136,7 +137,7 @@ computeLogFugacityCoefficientsAndDerivs( integer const numComps,
                                               composition,
                                               stack,
                                               compressibilityFactor,
-                                              compressibilityFactorDerivs.toSlice() );
+                                              compressibilityFactorDerivs.toSlice(), selectedRoot );
 
   // Step 4: Use mixture coefficients and compressibility factor to update fugacity coefficients
   computeLogFugacityCoefficients< USD1, true >( numComps,
