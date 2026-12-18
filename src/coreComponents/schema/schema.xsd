@@ -2556,7 +2556,7 @@ Information output from lower logLevels is added with the desired log level
 		<!--maxNumConfigurationAttempts => Max number of times that the configuration can be changed-->
 		<xsd:attribute name="maxNumConfigurationAttempts" type="integer" default="10" />
 		<!--maxSubSteps => Maximum number of time sub-steps allowed for the solver-->
-		<xsd:attribute name="maxSubSteps" type="integer" default="10" />
+		<xsd:attribute name="maxSubSteps" type="integer" default="100" />
 		<!--maxTimeStepCuts => Max number of time-step cuts-->
 		<xsd:attribute name="maxTimeStepCuts" type="integer" default="2" />
 		<!--minNormalizer => Value used to make sure that residual normalizers are not too small when computing residual norm.-->
