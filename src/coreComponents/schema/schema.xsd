@@ -9237,6 +9237,8 @@ If you want to do a three-phase simulation, please use instead wettingIntermedia
 * linear
 * quadratic-->
 		<xsd:attribute name="viscosityModelType" type="geos_constitutive_ExponentApproximationType" default="linear" />
+		<!--viscosityTableName => Optional linear TableFunction for dynamic viscosity [Pa*s], with axes in pressure [Pa] and then temperature [K]. Pressure-only queries use referenceTemperature.-->
+		<xsd:attribute name="viscosityTableName" type="groupNameRef" default="" />
 		<!--name => A name is required for any non-unique nodes-->
 		<xsd:attribute name="name" type="groupName" use="required" />
 	</xsd:complexType>
@@ -9397,6 +9399,8 @@ To neglect hysteresis on this phase, just use the same table name for the draina
 * linear
 * quadratic-->
 		<xsd:attribute name="viscosityModelType" type="geos_constitutive_ExponentApproximationType" default="linear" />
+		<!--viscosityTableName => Optional linear TableFunction for dynamic viscosity [Pa*s], with axes in pressure [Pa] and then temperature [K]. Pressure-only queries use referenceTemperature.-->
+		<xsd:attribute name="viscosityTableName" type="groupNameRef" default="" />
 		<!--name => A name is required for any non-unique nodes-->
 		<xsd:attribute name="name" type="groupName" use="required" />
 	</xsd:complexType>

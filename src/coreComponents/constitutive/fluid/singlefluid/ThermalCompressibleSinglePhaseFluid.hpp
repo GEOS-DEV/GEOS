@@ -24,6 +24,9 @@
 #include "constitutive/fluid/singlefluid/CompressibleSinglePhaseFluid.hpp"
 
 #include "constitutive/ExponentialRelation.hpp"
+#include "functions/TableFunction.hpp"
+
+#include <limits>
 
 namespace geos
 {
@@ -47,6 +50,22 @@ public:
   using IntEnergyRelationType = ExponentialRelation< real64, INTENERGY_EAT >;
   using DerivOffset = constitutive::singlefluid::DerivativeOffsetC< 1 >;
 
+  struct TableAxis
+  {
+    real64 lower;
+    real64 upper;
+    real64 nextAfterLower;
+    real64 previousBeforeUpper;
+  };
+
+  struct ViscosityTable
+  {
+    TableFunction::KernelWrapper kernel;
+    TableAxis pressure{};
+    TableAxis temperature{};
+    bool enabled = false;
+  };
+
   ThermalCompressibleSinglePhaseUpdate( DensRelationType const & densRelation,
                                         ViscRelationType const & viscRelation,
                                         IntEnergyRelationType const & intEnergyRelation,
@@ -58,7 +77,9 @@ public:
                                         arrayView3d< real64, constitutive::singlefluid::USD_FLUID_DER > const & dInternalEnergy,
                                         arrayView2d< real64, constitutive::singlefluid::USD_FLUID > const & enthalpy,
                                         arrayView3d< real64, constitutive::singlefluid::USD_FLUID_DER > const & dEnthalpy,
-                                        real64 const & refIntEnergy )
+                                        real64 const refIntEnergy,
+                                        real64 const refTemperature,
+                                        ViscosityTable const & viscosityTable )
     : SingleFluidBaseUpdate( density,
                              dDensity,
                              viscosity,
@@ -70,7 +91,9 @@ public:
     m_densRelation( densRelation ),
     m_viscRelation( viscRelation ),
     m_intEnergyRelation( intEnergyRelation ),
-    m_refIntEnergy( refIntEnergy )
+    m_refIntEnergy( refIntEnergy ),
+    m_refTemperature( refTemperature ),
+    m_viscosityTable( viscosityTable )
   {}
 
   /// Default copy constructor
@@ -94,7 +117,16 @@ public:
                         real64 & dViscosity_dPressure ) const override final
   {
     m_densRelation.compute( pressure, density, dDensity_dPressure );
-    m_viscRelation.compute( pressure, viscosity, dViscosity_dPressure );
+    real64 dViscosity_dTemperature = 0.0;
+    if( m_viscosityTable.enabled )
+    {
+      computeTableViscosity( pressure, m_refTemperature, viscosity, dViscosity_dPressure, dViscosity_dTemperature );
+    }
+    else
+    {
+      m_viscRelation.compute( pressure, viscosity, dViscosity_dPressure );
+    }
+    checkViscosity( pressure, m_refTemperature, viscosity, dViscosity_dPressure, dViscosity_dTemperature );
   }
 
   GEOS_HOST_DEVICE
@@ -116,7 +148,15 @@ public:
   {
     m_densRelation.compute( pressure, temperature, density, dDensity_dPressure, dDensity_dTemperature );
 
-    m_viscRelation.compute( pressure, temperature, viscosity, dViscosity_dPressure, dViscosity_dTemperature );
+    if( m_viscosityTable.enabled )
+    {
+      computeTableViscosity( pressure, temperature, viscosity, dViscosity_dPressure, dViscosity_dTemperature );
+    }
+    else
+    {
+      m_viscRelation.compute( pressure, temperature, viscosity, dViscosity_dPressure, dViscosity_dTemperature );
+    }
+    checkViscosity( pressure, temperature, viscosity, dViscosity_dPressure, dViscosity_dTemperature );
 
     /// Compute the internal energy (only sensitive to temperature)
     m_intEnergyRelation.compute( temperature, internalEnergy, dInternalEnergy_dTemperature );
@@ -189,6 +229,65 @@ public:
 
 private:
 
+  GEOS_HOST_DEVICE
+  GEOS_FORCE_INLINE
+  static void checkViscosity( real64 const pressure,
+                              real64 const temperature,
+                              real64 const viscosity,
+                              real64 const dViscosity_dPressure,
+                              real64 const dViscosity_dTemperature )
+  {
+    constexpr real64 max = std::numeric_limits< real64 >::max();
+    GEOS_THROW_IF( !(viscosity > 0.0 && viscosity <= max),
+                   GEOS_FMT( "Thermal fluid viscosity must be positive and finite. Got {} Pa*s at {} Pa and {} K",
+                             viscosity, pressure, temperature ),
+                   SimulationError );
+    GEOS_THROW_IF( !(dViscosity_dPressure >= -max && dViscosity_dPressure <= max
+                     && dViscosity_dTemperature >= -max && dViscosity_dTemperature <= max),
+                   GEOS_FMT( "Thermal fluid viscosity derivatives must be finite at {} Pa and {} K",
+                             pressure, temperature ),
+                   SimulationError );
+  }
+
+  GEOS_HOST_DEVICE
+  GEOS_FORCE_INLINE
+  void computeTableViscosity( real64 const pressure,
+                              real64 const temperature,
+                              real64 & viscosity,
+                              real64 & dViscosity_dPressure,
+                              real64 & dViscosity_dTemperature ) const
+  {
+    TableAxis const & p = m_viscosityTable.pressure;
+    TableAxis const & t = m_viscosityTable.temperature;
+    GEOS_THROW_IF( !(pressure >= p.lower && pressure <= p.upper
+                     && temperature >= t.lower && temperature <= t.upper),
+                   GEOS_FMT( "Viscosity table query is outside its pressure-temperature bounds. "
+                             "Requested {} Pa and {} K. Supported pressure is [{}, {}] Pa and temperature is [{}, {}] K",
+                             pressure, temperature, p.lower, p.upper, t.lower, t.upper ),
+                   SimulationError );
+
+    real64 const coordinates[] = { pressure, temperature };
+    real64 derivatives[2]{};
+    viscosity = m_viscosityTable.kernel.compute( coordinates, derivatives );
+    dViscosity_dPressure = derivatives[0];
+    dViscosity_dTemperature = derivatives[1];
+
+    // TableFunction returns zero slope at endpoints. Use the slope of the
+    // adjacent cell where only the derivative into the table is defined.
+    if( pressure <= p.lower || pressure >= p.upper )
+    {
+      real64 const adjacentPressure = pressure <= p.lower ? p.nextAfterLower : p.previousBeforeUpper;
+      real64 const adjacent[] = { adjacentPressure, temperature };
+      dViscosity_dPressure = (m_viscosityTable.kernel.compute( adjacent ) - viscosity) / (adjacentPressure - pressure);
+    }
+    if( temperature <= t.lower || temperature >= t.upper )
+    {
+      real64 const adjacentTemperature = temperature <= t.lower ? t.nextAfterLower : t.previousBeforeUpper;
+      real64 const adjacent[] = { pressure, adjacentTemperature };
+      dViscosity_dTemperature = (m_viscosityTable.kernel.compute( adjacent ) - viscosity) / (adjacentTemperature - temperature);
+    }
+  }
+
   /// Fluid internal energy and derivatives
   arrayView2d< real64, constitutive::singlefluid::USD_FLUID > m_internalEnergy;
   arrayView3d< real64, constitutive::singlefluid::USD_FLUID_DER > m_dInternalEnergy;
@@ -209,6 +308,11 @@ private:
   /// Reference internal energy of the fluid
   real64 const m_refIntEnergy;
 
+  /// Temperature used by pressure-only calls to the table model
+  real64 const m_refTemperature;
+
+  ViscosityTable m_viscosityTable;
+
 };
 
 class ThermalCompressibleSinglePhaseFluid : public CompressibleSinglePhaseFluid
@@ -223,6 +327,9 @@ public:
 
   virtual void allocateConstitutiveData( dataRepository::Group & parent,
                                          localIndex const numPts ) override;
+
+  std::unique_ptr< ConstitutiveBase >
+  deliverClone( string const & name, dataRepository::Group * const parent ) const override;
 
   using CompressibleSinglePhaseFluid::m_densityModelType;
 
@@ -239,6 +346,7 @@ public:
   {
     static constexpr char const * thermalExpansionCoeffString() { return "thermalExpansionCoeff"; }
     static constexpr char const * temperatureViscosityCoefficient() { return "temperatureViscosityCoefficient"; }
+    static constexpr char const * viscosityTableNameString() { return "viscosityTableName"; }
     static constexpr char const * specificHeatCapacityString() { return "specificHeatCapacity"; }
     static constexpr char const * referenceTemperatureString() { return "referenceTemperature"; }
     static constexpr char const * referenceInternalEnergyString() { return "referenceInternalEnergy"; }
@@ -256,6 +364,10 @@ private:
 
   /// scalar fluid temperature-viscosity coefficient
   real64 m_temperatureViscosityCoefficient;
+
+  /// Optional pressure-temperature lookup table shared across constitutive clones
+  string m_viscosityTableName;
+  TableFunction const * m_viscosityTable = nullptr;
 
   /// scalar fluid volumetric heat capacity coefficient
   real64 m_specificHeatCapacity;
