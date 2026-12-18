@@ -29,6 +29,15 @@ namespace geos
 class NonlinearSolverParameters : public dataRepository::Group
 {
 public:
+  static constexpr integer automaticLineSearchMaxCuts = -1;
+  static constexpr integer defaultLineSearchMaxCuts = 4;
+
+  /// Limit used by an ordinary line search.
+  integer lineSearchMaxCuts() const
+  {
+    return m_lineSearchMaxCuts == automaticLineSearchMaxCuts ? defaultLineSearchMaxCuts : m_lineSearchMaxCuts;
+  }
+
 
   /**
    * @brief Default constructor.

@@ -45,9 +45,10 @@ NonlinearSolverParameters::NonlinearSolverParameters( string const & name,
                     "* Parabolic" );
 
   registerWrapper( viewKeysStruct::lineSearchMaxCutsString(), &m_lineSearchMaxCuts ).
-    setApplyDefaultValue( 4 ).
+    setApplyDefaultValue( automaticLineSearchMaxCuts ).
     setInputFlag( InputFlags::OPTIONAL ).
-    setDescription( "Maximum number of line search cuts." );
+    setDescription( "Maximum number of line search cuts. The default (-1, automatic) uses four cuts per search "
+                    "and permits a deeper final retry for optional linear backtracking on reduced timesteps." );
 
   registerWrapper( viewKeysStruct::lineSearchCutFactorString(), &m_lineSearchCutFactor ).
     setApplyDefaultValue( 0.5 ).
@@ -265,7 +266,7 @@ void NonlinearSolverParameters::print() const
   if( m_lineSearchAction != LineSearchAction::None )
   {
     tableData.addRow( "  Interpolation type", m_lineSearchInterpType );
-    tableData.addRow( "  Maximum number of cuts", m_lineSearchMaxCuts );
+    tableData.addRow( "  Maximum number of cuts", lineSearchMaxCuts() );
     tableData.addRow( "  Cut factor", m_lineSearchCutFactor );
     tableData.addRow( "  Starting iteration", m_lineSearchStartingIteration );
     tableData.addRow( "  Residual increase factor", m_lineSearchResidualFactor );

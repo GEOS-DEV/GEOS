@@ -1228,12 +1228,31 @@ private:
    * @param dt the desired timestep
    * @param cycleNumber the current cycle number
    * @param domain the domain partition
+   * @param lineSearchAction the line-search action for this Newton solve
+   * @param searched whether this Newton solve performed any line searches
+   * @param retryLineSearchMaxCuts linear backtracking limit for the final retry, zero for ordinary searches
    * @return true if the nonlinear system was solved, false otherwise
    */
   bool solveNonlinearSystem( real64 const & time_n,
                              real64 const & dt,
                              integer const cycleNumber,
-                             DomainPartition & domain );
+                             DomainPartition & domain,
+                             NonlinearSolverParameters::LineSearchAction const lineSearchAction,
+                             bool & searched,
+                             integer const retryLineSearchMaxCuts = 0 );
+
+  bool linearBacktracking( real64 const & time_n,
+                           real64 const & dt,
+                           integer const cycleNumber,
+                           integer const newtonIter,
+                           DomainPartition & domain,
+                           DofManager const & dofManager,
+                           CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                           ParallelVector & rhs,
+                           ParallelVector & solution,
+                           real64 const scaleFactor,
+                           real64 & lastResidual,
+                           integer const maxNumberLineSearchCuts );
 
   /**
    * @brief output information about the cycle to the log

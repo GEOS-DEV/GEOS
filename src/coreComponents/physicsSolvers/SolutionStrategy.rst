@@ -49,6 +49,28 @@ to provide a reduced residual norm:
 
 2. reject the solution and request a timestep cut;
 
+In optional linear line search mode (Attempt), two failed searches without an
+intervening successful search suspend backtracking for the current Newton solve.
+The solver continues with its usual checked Newton updates and resumes searching
+when the residual falls below its value before the second failed search. Each
+new Newton solve starts with the configured line search. On a reduced timestep,
+if the first configuration exhausts its Newton iteration budget after using
+optional linear backtracking, the solver restores the beginning-of-step state
+and retries that timestep once with ordinary Newton updates. Both attempts use
+the configured convergence tolerance and solution checks.
+
+The default value of ``lineSearchMaxCuts`` is ``-1`` (automatic). Ordinary
+searches use four cuts. If the retry with ordinary Newton updates fails and the
+cut factor is 0.5, the solver restores the beginning-of-step state for one final
+Newton solve before cutting the timestep again. During this solve, each line
+search can halve the original update until its relative scale reaches the
+square root of machine epsilon, or 26 cuts in double precision.
+Each Newton solve uses the configured iteration limit and checks
+for convergence as usual. Backtracking can assemble the residual and Jacobian at
+each trial, so the final retry can increase assembly work. An explicit
+nonnegative value for ``lineSearchMaxCuts``, including four, sets the cut limit
+and disables this deeper retry.
+
 Timestepping Strategy
 ==================================
 

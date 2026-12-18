@@ -2489,8 +2489,8 @@ Information output from lower logLevels is added with the desired log level
  * Linear
 * Parabolic-->
 		<xsd:attribute name="lineSearchInterpolationType" type="geos_NonlinearSolverParameters_LineSearchInterpolationType" default="Linear" />
-		<!--lineSearchMaxCuts => Maximum number of line search cuts.-->
-		<xsd:attribute name="lineSearchMaxCuts" type="integer" default="4" />
+		<!--lineSearchMaxCuts => Maximum number of line search cuts. The default (-1, automatic) uses four cuts per search and permits a deeper final retry for optional linear backtracking on reduced timesteps.-->
+		<xsd:attribute name="lineSearchMaxCuts" type="integer" default="-1" />
 		<!--lineSearchResidualFactor => Factor to determine residual increase (recommended values: 1.1 (conservative), 2.0 (relaxed), 10.0 (aggressive)).-->
 		<xsd:attribute name="lineSearchResidualFactor" type="real64" default="1" />
 		<!--lineSearchStartingIteration => Iteration when line search starts.-->
