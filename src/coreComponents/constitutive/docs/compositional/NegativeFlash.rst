@@ -159,3 +159,20 @@ Parameters
 * ``stabilityMaxIterations``: Maximum successive substitution steps for stability analysis. A zero or negative value skips the stability test (default: 300). Unit: [dimensionless].
 * ``flashTolerance``: Convergence tolerance for the fugacity ratio error (default: 1.0e-8). Unit: [dimensionless].
 * ``flashMaxIterations``: Maximum successive substitution steps for the flash solve (default: 300). Unit: [dimensionless].
+
+
+Multicomponent phase appearance
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+For dry mixtures with the same cubic EOS in both phases, the stability search can
+converge to a distinct incipient composition whose tangent-plane distance lies
+inside the numerical boundary band. For a fully present multicomponent feed, the
+flash uses that composition to initialise a local Newton solve for log K and the
+signed amount of the incipient phase. The equations enforce component balance
+and equal phase fugacities. A small positive amount gives a physical split;
+a negative amount continues the parent phase. The local solve checks the
+residual, the phase separation, the signed step and the slope of the equilibrium
+Rachford-Rice residual. It declines large steps or singular systems. When a
+separate stability witness has already proved instability, recovery must return
+a physical split. Normal phase-property and derivative calculations use the
+accepted phase state.

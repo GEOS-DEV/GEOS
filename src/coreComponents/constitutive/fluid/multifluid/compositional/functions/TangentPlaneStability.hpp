@@ -112,6 +112,7 @@ public:
    * @param[out] incipientComposition normalised composition of the incipient phase: the witness if the mixture is
    *             unstable; otherwise the converged stationary point furthest from the feed, or the feed if no
    *             trial converged
+   * @param[out] convergedBoundary optional flag for a converged search in the boundary band
    * @return the outcome of the test: Unstable if an iterate has a distance below the threshold; Stable if every
    *         trial converged and every converged stationary point away from the feed has a distance of at least the
    *         opposite of the threshold; Undetermined otherwise (a trial did not converge, or a stationary point away
@@ -135,8 +136,13 @@ public:
                                    arraySlice1d< real64 const > const & continuousFlashParameters,
                                    arraySlice1d< integer const > const & discreteFlashParameters,
                                    real64 & tangentPlaneDistance,
-                                   arraySlice1d< real64 > const & incipientComposition )
+                                   arraySlice1d< real64 > const & incipientComposition,
+                                   bool * const convergedBoundary = nullptr )
   {
+    if( convergedBoundary != nullptr )
+    {
+      *convergedBoundary = false;
+    }
     integer const numDofs = numComps + 2;
 
     stackArray2d< real64, 10*maxNumComps > workSpace( 10, numComps );
@@ -415,6 +421,10 @@ public:
       // distance inside the refined threshold. Exclude cancellation noise at the trivial root.
       real64 const distanceRoundoff = 32.0 * numPresent * MultiFluidConstants::epsilon;
       onBoundary = onBoundary || ( numComps == 2 && lowestDistance < -distanceRoundoff );
+    }
+    if( convergedBoundary != nullptr )
+    {
+      *convergedBoundary = allConverged && onBoundary;
     }
     return ( allConverged && !onBoundary ) ? StabilityOutcome::Stable : StabilityOutcome::Undetermined;
   }

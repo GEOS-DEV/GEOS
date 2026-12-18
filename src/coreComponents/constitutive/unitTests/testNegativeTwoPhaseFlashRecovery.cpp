@@ -504,6 +504,83 @@ TEST_F( FlashRecoveryFixture, derivatives )
   }
 }
 
+
+// Independent bubble continuation using matched PR component constants and public ThermoPack fugacities.
+// The reference bubble pressure is 23475793.9728 Pa. Even the second split has a distinct incipient composition.
+TEST( NegativeFlashEndpoint, signedTracePhase )
+{
+  constexpr integer n = 9;
+  constexpr integer nd = n + 2;
+  auto fluid = TestFluid< n >::create( {Fluid::CO2, Fluid::N2, Fluid::CH4, Fluid::C2H6, Fluid::C3H8,
+                                        Fluid::C4H10, Fluid::C5H12, Fluid::C8H18, Fluid::C10H22} );
+  TestFluid< n >::populateArray( fluid->criticalTemperature, Feed< n >{ 304.7, 126.2, 190.6, 305.43, 369.8, 419.5, 465.9, 507.5, 678.8 } );
+  TestFluid< n >::populateArray( fluid->criticalPressure, Feed< n >{ 7386590.0, 3394390.0, 4604210.0, 4883870.0, 4245520.0, 3747000.0, 3358920.0, 3010370.0, 2054900.0 } );
+  TestFluid< n >::populateArray( fluid->acentricFactor, Feed< n >{ 0.225, 0.04, 0.013, 0.0986, 0.1524, 0.1956, 0.2413, 0.299, 0.5618 } );
+  TestFluid< n >::populateArray( fluid->molecularWeight, Feed< n >{ 0.04401, 0.02801, 0.01604, 0.03007, 0.0441, 0.05812, 0.07215, 0.08618, 0.218 } );
+  fluid->setBinaryCoefficients( Feed< 36 >{
+        0.01,
+        0.0, 0.003732,
+        0.0, 0.01, 0.0,
+        0.0, 0.01, 0.0, 0.0,
+        0.0, 0.0, 0.0, 0.0, 0.0,
+        0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+        0.01, 0.0, 0.028, 0.01, 0.01, 0.0, 0.0,
+        0.01, 0.0, 0.04532, 0.01, 0.01, 0.0, 0.0, 0.0 } );
+
+  auto parameters = NegativeTwoPhaseFlashModel::createParameters( std::make_unique< ModelParameters >() );
+  auto * eos = const_cast< EquationOfState * >( parameters->get< EquationOfState >() );
+  eos->m_equationsOfStateNames.emplace_back( "PengRobinson" );
+  eos->m_equationsOfStateNames.emplace_back( "PengRobinson" );
+  auto * cv = const_cast< CriticalVolume * >( parameters->get< CriticalVolume >() );
+  cv->m_componentCriticalVolume.resize( n );
+  for( integer i = 0; i < n; ++i )
+  {
+    cv->m_componentCriticalVolume[i] = 2.215e-6 * fluid->criticalTemperature[i] / (0.025 + 1.0e-6 * fluid->criticalPressure[i]);
+  }
+  array1d< integer > types;
+  types.emplace_back( static_cast< integer >( PhaseType::LIQUID ) );
+  types.emplace_back( static_cast< integer >( PhaseType::VAPOUR ) );
+  NegativeTwoPhaseFlashModel model( "Flash", fluid->getComponentProperties(), *parameters, types );
+  auto const flash = model.createKernelWrapper();
+  auto const properties = fluid->createKernelWrapper();
+  stackArray1d< real64, n > z( n );
+  TestFluid< n >::populateArray( z, Feed< n >{
+        0.471590325849512, 0.0001285477220495052, 0.3029536369601463,
+        0.05366393361524225, 0.054793588536753327, 0.017002213733869124,
+        0.01589111997560643, 0.0033291154717553038, 0.08064751813506577 } );
+  constexpr real64 pressures[] = { 23475793.921666436, 23475793.968618024, 23475793.94930683, 23475793.99625842 };
+  constexpr real64 expected[] = { 3.023602529904421e-06, 2.5058664901556173e-07, 1.3807462813368625e-06, 0.0 };
+
+  for( integer j = 0; j < 4; ++j )
+  {
+    stackArray2d< real64, n > k( 1, n );
+    k.zero();
+    StackArray< real64, 3, 2, multifluid::LAYOUT_PHASE > fraction( 1, 1, 2 );
+    StackArray< real64, 4, 2*nd, multifluid::LAYOUT_PHASE_DC > df( 1, 1, 2, nd );
+    StackArray< real64, 4, 2*n, multifluid::LAYOUT_PHASE_DC > comp( 1, 1, 2, n );
+    StackArray< real64, 5, 2*n *nd, multifluid::LAYOUT_PHASE_COMP_DC > dc( 1, 1, 2, n, nd );
+    flash.compute( properties, pressures[j], 400.24201486497964, z.toSliceConst(), k.toSlice(),
+                   NegativeTwoPhaseFlashModelUpdate::PhaseProp::SliceType( fraction[0][0], df[0][0] ),
+                   NegativeTwoPhaseFlashModelUpdate::PhaseComp::SliceType( comp[0][0], dc[0][0] ) );
+    real64 const beta = fraction[0][0][1];
+    EXPECT_NEAR( beta, expected[j], 3e-8 );
+    if( expected[j] > 0.0 )
+    {
+      EXPECT_GT( beta, 0.0 );
+      EXPECT_LT( df[0][0][1][0], 0.0 );
+    }
+    else
+    {
+      EXPECT_DOUBLE_EQ( beta, 0.0 );
+      EXPECT_DOUBLE_EQ( df[0][0][1][0], 0.0 );
+    }
+    for( integer i = 0; i < n; ++i )
+    {
+      EXPECT_NEAR( z[i], (1.0-beta)*comp[0][0][0][i] + beta*comp[0][0][1][i], 1e-10 );
+    }
+  }
+}
+
 } // testing
 
 } // geos

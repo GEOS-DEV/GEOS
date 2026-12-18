@@ -103,6 +103,7 @@ public:
 
     integer const stabilityIterations = m_discreteFlashParameters[FlashParameters::STABILITY_MAX_ITERATIONS];
 
+    bool convergedBoundary = false;
     bool binaryTieLineRecovered = false;
     bool unstableMixture = false;
     bool stabilityStatus = (0 <= pureComponent);
@@ -140,7 +141,7 @@ public:
           outcome = TangentPlaneStability::compute( m_numComponents, pressure, temperature, compFraction, componentProperties,
                                                     m_flashData.liquidEos, m_flashData, kVapourLiquid.toSliceConst(),
                                                     refined.toSliceConst(), m_discreteFlashParameters.toSliceConst(),
-                                                    tangentPlaneDistance, incipientComposition.toSlice() );
+                                                    tangentPlaneDistance, incipientComposition.toSlice(), &convergedBoundary );
         }
         // At a mixture critical point, even distinct stationary compositions can have
         // indistinguishable tangent-plane distances. Check for a short tie line before
@@ -197,8 +198,11 @@ public:
       // Unstable mixture
       // Iterative solve to converge flash
       bool const requireSplit = m_useTangentPlaneStability && unstableMixture;
-      bool flashStatus = binaryTieLineRecovered || solveFlash( componentProperties, pressure, temperature, compFraction, kValues,
-                                                               phaseFraction, phaseCompFraction, requireSplit );
+      bool const endpointRecovered = convergedBoundary && m_numComponents > 2 &&
+                                     recoverEndpoint( componentProperties, pressure, temperature, compFraction, incipientComposition.toSliceConst(),
+                                                      kVapourLiquid, phaseFraction, phaseCompFraction, false );
+      bool flashStatus = binaryTieLineRecovered || endpointRecovered || solveFlash( componentProperties, pressure, temperature, compFraction, kValues,
+                                                                                    phaseFraction, phaseCompFraction, requireSplit );
 
       // The stability test found the mixture unstable but the flash collapsed to the trivial
       // solution: restart from the incipient phase found by the stability test
@@ -248,6 +252,12 @@ public:
         binaryTieLineRecovered = recoverBinaryTieLine( componentProperties, pressure, temperature, compFraction, kVapourLiquid,
                                                        phaseFraction, phaseCompFraction, requireSplit );
         flashStatus = binaryTieLineRecovered;
+      }
+
+      if( !flashStatus && requireSplit && m_numComponents > 2 )
+      {
+        flashStatus = recoverEndpoint( componentProperties, pressure, temperature, compFraction, incipientComposition.toSliceConst(),
+                                       kVapourLiquid, phaseFraction, phaseCompFraction, true );
       }
 
       // Preserve the legacy endpoint fallback only when instability has not been proved by
@@ -442,6 +452,21 @@ public:
     {
       phaseFraction.derivs[m_liquidIndex][ic] = -phaseFraction.derivs[m_vapourIndex][ic];
     }
+  }
+
+  template< integer USD1, integer USD2 >
+  GEOS_HOST_DEVICE
+  bool recoverEndpoint( ComponentProperties::KernelWrapper const & properties,
+                        real64 const pressure, real64 const temperature,
+                        arraySlice1d< real64 const, USD1 > const & feed, arraySlice1d< real64 const > const & incipient,
+                        arraySlice1d< real64, USD2 > const & kValues,
+                        PhaseProp::SliceType const phaseFraction, PhaseComp::SliceType const phaseCompFraction,
+                        bool const requireSplit ) const
+  {
+    bool const trialIsVapour = calculateLiTemperature( properties, incipient ) < calculateLiTemperature( properties, feed );
+    return NegativeTwoPhaseFlashRecovery::recoverEndpoint( m_numComponents, pressure, temperature, feed, properties, m_flashData,
+                                                           incipient, trialIsVapour, requireSplit, kValues, phaseFraction.value[m_vapourIndex],
+                                                           phaseCompFraction.value[m_liquidIndex], phaseCompFraction.value[m_vapourIndex] );
   }
 
   /**

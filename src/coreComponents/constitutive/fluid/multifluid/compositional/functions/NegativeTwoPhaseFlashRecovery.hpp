@@ -76,6 +76,149 @@ private:
 
 public:
   /**
+   * @brief Continue a distinct incipient phase through zero phase amount.
+   * @details For a converged stability search in the boundary band, or a failed unstable flash,
+   * solve fugacity equality and Rachford-Rice simultaneously in log K
+   * (incipient/parent) and signed incipient amount. The normalized phase compositions remain
+   * positive on either side. A negative amount continues the homogeneous parent.
+   */
+  template< integer USD1, integer USD2, integer USD3 >
+  GEOS_HOST_DEVICE
+  static bool recoverEndpoint( integer const n, real64 const pressure, real64 const temperature,
+                               arraySlice1d< real64 const, USD1 > const & feed,
+                               ComponentProperties::KernelWrapper const & properties, FlashData const & data,
+                               arraySlice1d< real64 const > const & seed, bool const trialIsVapour, bool const requireSplit,
+                               arraySlice1d< real64, USD2 > const & kValues, real64 & vapourFraction,
+                               arraySlice1d< real64, USD3 > const & liquid, arraySlice1d< real64, USD3 > const & vapour )
+  {
+    // This local solve is for fully present components and a normalized feed.
+    constexpr real64 maxAmount = 1.0e-3;
+    stackArray2d< real64, 7 * maxNumComps > work( 7, n );
+    auto const u = work[0], k = work[1], denom = work[2], x = work[3], y = work[4], phiX = work[5], phiY = work[6];
+    real64 total = 0.0;
+    for( integer i = 0; i < n; ++i )
+    {
+      if( !( feed[i] > MultiFluidConstants::minForSpeciesPresence && seed[i] > 0.0 ) )
+      {
+        return false;
+      }
+      total += feed[i];
+      u[i] = LvArray::math::log( seed[i] / feed[i] );
+    }
+    if( !( LvArray::math::abs( total - 1.0 ) < materialBalanceTolerance ) )
+    {
+      return false;
+    }
+
+    stackArray2d< real64, maxNumComps * maxNumDofs > dx( n, n+2 ), dy( n, n+2 );
+    stackArray2d< real64, (maxNumComps+1)*(maxNumComps+1) > jacobian( n+1, n+1 );
+    stackArray2d< real64, 2*(maxNumComps+1) > rhs( n+1, 2 );
+    real64 amount = 0.0;
+    for( integer iter = 0; iter < 10; ++iter )
+    {
+      real64 sx = 0.0, sy = 0.0, rr = 0.0;
+      for( integer i = 0; i < n; ++i )
+      {
+        k[i] = LvArray::math::exp( u[i] );
+        denom[i] = 1.0 + amount * (k[i] - 1.0);
+        if( !( denom[i] > 0.0 ) )
+        {
+          return false;
+        }
+        x[i] = feed[i] / denom[i];
+        y[i] = k[i]*x[i];
+        sx += x[i];
+        sy += y[i];
+        rr += x[i]*(k[i]-1.0);
+      }
+      real64 separation = 0.0;
+      for( integer i = 0; i < n; ++i )
+      {
+        x[i] /= sx;
+        y[i] /= sy;
+        separation = LvArray::math::max( separation, LvArray::math::abs( y[i]-x[i] ) );
+      }
+      if( !(separation > identicalPhaseTolerance) )
+      {
+        return false;
+      }
+      FugacityCalculator::computeLogFugacityDerivatives( n, pressure, temperature, x.toSliceConst(), properties,
+                                                         data.liquidEos, data, phiX, dx.toSlice() );
+      FugacityCalculator::computeLogFugacityDerivatives( n, pressure, temperature, y.toSliceConst(), properties,
+                                                         data.liquidEos, data, phiY, dy.toSlice() );
+      real64 norm = LvArray::math::abs( rr );
+      jacobian( n, n ) = 0.0;
+      rhs( n, 0 ) = -rr;
+      rhs( n, 1 ) = 1.0;
+      for( integer i = 0; i < n; ++i )
+      {
+        rhs( i, 0 ) = -(u[i] + phiY[i] - phiX[i]);
+        rhs( i, 1 ) = 0.0;
+        norm = LvArray::math::max( norm, LvArray::math::abs( rhs( i, 0 ) ) );
+        real64 avgX = 0.0, avgY = 0.0;
+        for( integer j = 0; j < n; ++j )
+        {
+          avgX += x[j]*dx( i, Deriv::dC+j );
+          avgY += y[j]*dy( i, Deriv::dC+j );
+        }
+        jacobian( i, n ) = 0.0;
+        for( integer j = 0; j < n; ++j )
+        {
+          real64 const a = (dx( i, Deriv::dC+j ) - avgX) / sx;
+          real64 const b = (dy( i, Deriv::dC+j ) - avgY) / sy;
+          real64 const w = feed[j] / (denom[j]*denom[j]);
+          jacobian( i, j ) = (i == j ? 1.0 : 0.0) + w*k[j]*(amount*a + (1.0-amount)*b);
+          jacobian( i, n ) += w*(k[j]-1.0)*(a-k[j]*b);
+        }
+        real64 const w = feed[i] / (denom[i]*denom[i]);
+        jacobian( n, i ) = w*k[i];
+        jacobian( n, n ) -= w*(k[i]-1.0)*(k[i]-1.0);
+      }
+      auto matrix = jacobian.toSlice();
+      if( !denseLinearAlgebra::solveGaussianElimination( matrix, rhs.toSlice() ) )
+      {
+        return false;
+      }
+      // The second RHS gives the inverse slope of the equilibrium RR residual.
+      // Require the stable (decreasing) branch and a resolved phase amount.
+      real64 const correction = LvArray::math::abs( rhs( n, 0 ) );
+      real64 const roundoff = 16.0 * MultiFluidConstants::epsilon * LvArray::math::abs( rhs( n, 1 ) );
+      bool const atBoundary = LvArray::math::abs( amount ) + correction <= LvArray::math::min( roundoff, 1.0e-7 );
+      if( norm < 1.0e-13 && correction < 1.0e-7 && rhs( n, 1 ) < 0.0 &&
+          ( atBoundary || LvArray::math::abs( amount ) > 2.0 * correction ) )
+      {
+        if( requireSplit && (atBoundary || amount <= 0.0) )
+        {
+          return false;
+        }
+        for( integer i = 0; i < n; ++i )
+        {
+          liquid[i] = trialIsVapour ? x[i] : y[i];
+          vapour[i] = trialIsVapour ? y[i] : x[i];
+          kValues[i] = vapour[i]/liquid[i];
+        }
+        real64 const signedFraction = atBoundary ? 0.0 : amount;
+        vapourFraction = trialIsVapour ? signedFraction : 1.0 - signedFraction;
+        return true;
+      }
+      amount += rhs( n, 0 );
+      if( !(LvArray::math::abs( amount ) < maxAmount) )
+      {
+        return false;
+      }
+      for( integer i = 0; i < n; ++i )
+      {
+        if( !( LvArray::math::abs( rhs( i, 0 ) ) < 0.1 ) )
+        {
+          return false;
+        }
+        u[i] += rhs( i, 0 );
+      }
+    }
+    return false;
+  }
+
+  /**
    * @brief Attempt the recovery from the k-values left by successive substitution
    * @param[in] numComps number of components
    * @param[in] pressure pressure
