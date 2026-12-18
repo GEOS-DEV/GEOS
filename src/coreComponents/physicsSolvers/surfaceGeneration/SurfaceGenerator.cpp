@@ -175,6 +175,21 @@ SurfaceGenerator::SurfaceGenerator( const string & name,
     setInputFlag( InputFlags::OPTIONAL ).
     setDescription( "Flag for choosing between node or edge based criteria: 1 for node based criterion" );
 
+  registerWrapper( viewKeyStruct::tipFaceSplitCriterionString(), &m_tipFaceSplitCriterion ).
+    setInputFlag( InputFlags::OPTIONAL ).
+    setApplyDefaultValue( m_tipFaceSplitCriterion ).
+    setDescription( "Rule for selecting the tip faces to split once a tip node is critical "
+                    "(SIF-to-toughness ratio > 1); node-based criterion only (nodeBasedSIF=\"1\"). Options are:\n"
+                    "* " + EnumStrings< TipFaceSplitCriterion >::toString( TipFaceSplitCriterion::MaxNodeSIF ) +
+                    ": split the tip faces of a critical tip node based on the face SIF (maximum over the face's "
+                    "tip nodes)\n"
+                    "* " + EnumStrings< TipFaceSplitCriterion >::toString( TipFaceSplitCriterion::MinNodeSIF ) +
+                    ": split a tip face if the minimum SIF-to-toughness ratio of the two nodes of one of its tip edges "
+                    "is > 1\n"
+                    "* " + EnumStrings< TipFaceSplitCriterion >::toString( TipFaceSplitCriterion::MeanNodeSIF ) +
+                    ": split a tip face if the mean SIF-to-toughness ratio of the two nodes of one of its tip edges "
+                    "is > 1" );
+
   registerWrapper( viewKeyStruct::isPoroelasticString(), &m_isPoroelastic ).
     setInputFlag( InputFlags::OPTIONAL ).
     setDescription( "Flag that defines whether the material is poroelastic or not." );
@@ -223,6 +238,11 @@ void SurfaceGenerator::postInputInitialization()
   GEOS_ERROR_IF( binaryOptions.count( m_mpiCommOrder ) == 0,
                  "option can be either 0 (false) or 1 (true)",
                  getWrapperDataContext( viewKeyStruct::mpiCommOrderString() ) );
+
+  GEOS_ERROR_IF( m_nodeBasedSIF == 0 && m_tipFaceSplitCriterion != TipFaceSplitCriterion::MaxNodeSIF,
+                 GEOS_FMT( "option applies to the node-based criterion only; set {}=\"1\"",
+                           viewKeyStruct::nodeBasedSIFString() ),
+                 getWrapperDataContext( viewKeyStruct::tipFaceSplitCriterionString() ) );
 }
 
 SurfaceGenerator::~SurfaceGenerator()
@@ -2945,7 +2965,7 @@ void SurfaceGenerator::calculateKinkAngles( FaceManager const & faceManager,
 }
 
 
-void SurfaceGenerator::identifyRupturedFaces( DomainPartition const & domain,
+void SurfaceGenerator::identifyRupturedFaces( DomainPartition & domain,
                                               NodeManager & nodeManager,
                                               EdgeManager & edgeManager,
                                               FaceManager & faceManager,
@@ -2985,15 +3005,15 @@ void SurfaceGenerator::identifyRupturedFaces( DomainPartition const & domain,
 
             if( SIF > minimumToughnessOnEdge( iEdge, nodeManager, edgeManager, faceManager ) * 0.5 ) // && edgeMode == 1)
             {
-              markRuptureFaceFromEdge( iEdge, trailFaceID,
-                                       nodeManager,
-                                       edgeManager,
-                                       faceManager,
-                                       elementManager,
-                                       vecTipNorm,
-                                       vecTip,
-                                       modifiedObjects,
-                                       edgeMode );
+              markRuptureFaceFromEdgeSIF( iEdge, trailFaceID,
+                                          nodeManager,
+                                          edgeManager,
+                                          faceManager,
+                                          elementManager,
+                                          vecTipNorm,
+                                          vecTip,
+                                          modifiedObjects,
+                                          edgeMode );
             }
           }
         }
@@ -3005,18 +3025,32 @@ void SurfaceGenerator::identifyRupturedFaces( DomainPartition const & domain,
     ModifiedObjectLists modifiedObjects;
 
     calculateNodeAndFaceSif( domain, nodeManager, edgeManager, faceManager, elementManager );
+
+    // SIFNode is only computed on locally owned tip nodes. MinNodeSIF / MeanNodeSIF also read it on the other node
+    // of a tip edge, which can be a ghost, so the owned values are sent to the ghosts first.
+    if( m_tipFaceSplitCriterion != TipFaceSplitCriterion::MaxNodeSIF )
+    {
+      CommunicationTools::getInstance().synchronizeFields( { surfaceGeneration::SIFNode::key() },
+                                                           nodeManager,
+                                                           domain.getNeighbors(),
+                                                           false );
+    }
+
     arrayView1d< real64 const > const & SIFNode = nodeManager.getField< surfaceGeneration::SIFNode >();
+    arrayView1d< integer const > const & isNodeGhost = nodeManager.ghostRank();
 
     for( auto nodeIndex: m_tipNodes )
     {
-      if( SIFNode[nodeIndex] > minimumToughnessOnNode( nodeIndex, nodeManager, edgeManager, faceManager ))
+      // The rank owning the critical tip node decides which faces around it to split.
+      if( isNodeGhost[nodeIndex] < 0 &&
+          SIFNode[nodeIndex] > minimumToughnessOnNode( nodeIndex, nodeManager, edgeManager, faceManager ))
       {
-        markRuptureFaceFromNode( nodeIndex,
-                                 nodeManager,
-                                 edgeManager,
-                                 faceManager,
-                                 elementManager,
-                                 modifiedObjects );
+        markRuptureFaceFromNodeSIF( nodeIndex,
+                                    nodeManager,
+                                    edgeManager,
+                                    faceManager,
+                                    elementManager,
+                                    modifiedObjects );
       }
     }
   }
@@ -4168,12 +4202,12 @@ int SurfaceGenerator::checkOrphanElement( ElementRegionManager const & elementMa
 
 }
 
-void SurfaceGenerator::markRuptureFaceFromNode( localIndex const nodeIndex,
-                                                NodeManager const & nodeManager,
-                                                EdgeManager const & edgeManager,
-                                                FaceManager & faceManager,
-                                                ElementRegionManager const & GEOS_UNUSED_PARAM( elementManager ),
-                                                ModifiedObjectLists & modifiedObjects )
+void SurfaceGenerator::markRuptureFaceFromNodeSIF( localIndex const nodeIndex,
+                                                   NodeManager const & nodeManager,
+                                                   EdgeManager const & edgeManager,
+                                                   FaceManager & faceManager,
+                                                   ElementRegionManager const & GEOS_UNUSED_PARAM( elementManager ),
+                                                   ModifiedObjectLists & modifiedObjects )
 {
   GEOS_MARK_FUNCTION;
 
@@ -4186,6 +4220,62 @@ void SurfaceGenerator::markRuptureFaceFromNode( localIndex const nodeIndex,
   ArrayOfSetsView< localIndex const > const & nodeToFaceMap = nodeManager.faceList().toViewConst();
   arrayView2d< real64 const, nodes::REFERENCE_POSITION_USD > const & X = nodeManager.referencePosition();
 
+  // MinNodeSIF / MeanNodeSIF: the split is decided per tip edge from the SIFs of the edge's two nodes. A tip face
+  // around the critical node is split if, on any of its tip edges, the minimum (MinNodeSIF) or mean (MeanNodeSIF)
+  // SIF-to-toughness ratio of the two edge nodes exceeds 1 (toughness taken in the direction from the edge into the
+  // face). Both nodes must be tip nodes; SIFNode is synchronized on ghosts in identifyRupturedFaces, so the result
+  // does not depend on the partitioning.
+  if( m_tipFaceSplitCriterion != TipFaceSplitCriterion::MaxNodeSIF )
+  {
+    arrayView1d< real64 const > const & SIFNode = nodeManager.getField< surfaceGeneration::SIFNode >();
+    arrayView2d< localIndex const > const & edgeToNodeMap = edgeManager.nodeList();
+
+    for( localIndex const faceIndex : nodeToFaceMap[ nodeIndex ] )
+    {
+      if( !m_tipFaces.contains( faceIndex ))
+      {
+        continue;
+      }
+      real64 const fc[3] = LVARRAY_TENSOROPS_INIT_LOCAL_3( faceCenter[faceIndex] );
+
+      for( localIndex const edgeIndex : faceToEdgeMap[ faceIndex ] )
+      {
+        if( !m_tipEdges.contains( edgeIndex ))
+        {
+          continue;
+        }
+        real64 direction[3] = LVARRAY_TENSOROPS_INIT_LOCAL_3( fc );
+        real64 edgeCenter[3];
+        edgeManager.calculateCenter( edgeIndex, X, edgeCenter );
+        LvArray::tensorOps::subtract< 3 >( direction, edgeCenter );
+        LvArray::tensorOps::normalize< 3 >( direction );
+        real64 const faceToughness = std::fabs( LvArray::tensorOps::AiBi< 3 >( direction, KIC[faceIndex] )) + 1e-108;
+
+        localIndex const n0 = edgeToNodeMap[edgeIndex][0];
+        localIndex const n1 = edgeToNodeMap[edgeIndex][1];
+        if( !m_tipNodes.contains( n0 ) || !m_tipNodes.contains( n1 ))
+        {
+          continue;
+        }
+        real64 const ratio0 = SIFNode[n0] / faceToughness;
+        real64 const ratio1 = SIFNode[n1] / faceToughness;
+
+        real64 const edgeRatio = ( m_tipFaceSplitCriterion == TipFaceSplitCriterion::MinNodeSIF )
+                                 ? std::min( ratio0, ratio1 )
+                                 : 0.5 * ( ratio0 + ratio1 );
+        if( edgeRatio > 1.0 )
+        {
+          ruptureState[faceIndex] = 1;
+          modifiedObjects.modifiedFaces.insert( faceIndex );
+          break;
+        }
+      }
+    }
+    return;
+  }
+
+  // MaxNodeSIF: decide which tip faces connected to the critical node to split, from their SIFonFace-to-toughness
+  // ratios.
   localIndex_array eligibleFaces;
   real64_array faceSIFToToughnessRatio;
   real64 lowestSIF = std::numeric_limits< real64 >::max();
@@ -4219,6 +4309,9 @@ void SurfaceGenerator::markRuptureFaceFromNode( localIndex const nodeIndex,
     }
   }
 
+  // MaxNodeSIF only: eligible faces are the tip faces connected to the critical node. If there are fewer than 3 of
+  // them, split them all; otherwise split only those whose SIF-to-toughness ratio is within 20% of the
+  // (highest - lowest) range below the highest. In both cases the highest ratio must exceed 1.
   for( localIndex i = 0; i < eligibleFaces.size(); ++i )
   {
     localIndex pickedFace = eligibleFaces[i];
@@ -4232,16 +4325,16 @@ void SurfaceGenerator::markRuptureFaceFromNode( localIndex const nodeIndex,
   }
 }
 
-void SurfaceGenerator::markRuptureFaceFromEdge( localIndex const edgeID,
-                                                localIndex const & GEOS_UNUSED_PARAM( trailFaceID ),
-                                                NodeManager const & nodeManager,
-                                                EdgeManager const & edgeManager,
-                                                FaceManager & faceManager,
-                                                ElementRegionManager const & elementManager,
-                                                real64 ( &GEOS_UNUSED_PARAM( vecTipNorm ) )[3],
-                                                real64 ( & vecTip )[3],
-                                                ModifiedObjectLists & modifiedObjects,
-                                                int const edgeMode )
+void SurfaceGenerator::markRuptureFaceFromEdgeSIF( localIndex const edgeID,
+                                                   localIndex const & GEOS_UNUSED_PARAM( trailFaceID ),
+                                                   NodeManager const & nodeManager,
+                                                   EdgeManager const & edgeManager,
+                                                   FaceManager & faceManager,
+                                                   ElementRegionManager const & elementManager,
+                                                   real64 ( &GEOS_UNUSED_PARAM( vecTipNorm ) )[3],
+                                                   real64 ( & vecTip )[3],
+                                                   ModifiedObjectLists & modifiedObjects,
+                                                   int const edgeMode )
 {
   GEOS_MARK_FUNCTION;
 
