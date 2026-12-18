@@ -1,0 +1,509 @@
+/*
+ * ------------------------------------------------------------------------------------------------------------
+ * SPDX-License-Identifier: LGPL-2.1-only
+ *
+ * Copyright (c) 2016-2024 Lawrence Livermore National Security LLC
+ * Copyright (c) 2018-2024 TotalEnergies
+ * Copyright (c) 2018-2024 The Board of Trustees of the Leland Stanford Junior University
+ * Copyright (c) 2023-2024 Chevron
+ * Copyright (c) 2019-     GEOS/GEOSX Contributors
+ * All rights reserved
+ *
+ * See top level LICENSE, COPYRIGHT, CONTRIBUTORS, NOTICE, and ACKNOWLEDGEMENTS files for details.
+ * ------------------------------------------------------------------------------------------------------------
+ */
+
+// Source includes
+#include "codingUtilities/UnitTestUtilities.hpp"
+#include "constitutive/fluid/multifluid/MultiFluidUtils.hpp"
+#include "constitutive/fluid/multifluid/compositional/functions/NegativeTwoPhaseFlash.hpp"
+#include "constitutive/fluid/multifluid/compositional/functions/NegativeTwoPhaseFlashRecovery.hpp"
+#include "constitutive/fluid/multifluid/compositional/functions/KValueInitialization.hpp"
+#include "constitutive/fluid/multifluid/compositional/parameters/EquationOfState.hpp"
+#include "constitutive/fluid/multifluid/compositional/parameters/CriticalVolume.hpp"
+#include "constitutive/fluid/multifluid/compositional/parameters/FlashParameters.hpp"
+#include "constitutive/fluid/multifluid/compositional/models/NegativeTwoPhaseFlashModel.hpp"
+#include "constitutive/fluid/multifluid/compositional/parameters/PhaseType.hpp"
+#include "TestFluid.hpp"
+#include "TestFluidUtilities.hpp"
+
+using namespace geos::constitutive;
+using namespace geos::constitutive::compositional;
+
+namespace geos
+{
+namespace testing
+{
+
+static constexpr integer numComps = 2;
+static constexpr integer numPhases = 2;
+static constexpr integer numDofs = numComps + 2;
+
+// CH4 + C3H8, Peng-Robinson for both phases (eligible), TestFluid constants, kij 0.1. The reference vapour mole
+// fractions come from an independent Peng-Robinson equilibrium (exhaustive tangent-plane scan, then successive
+// substitution converged to 1e-9; stability-test-redesign/pvt-driver-study). At these states, near the critical
+// region of the mixture, successive substitution needs 300 to 1 700 iterations and stops at flashMaxIterations.
+struct NearCriticalState
+{
+  real64 pressure;
+  real64 temperature;
+  real64 methane;
+  real64 vapourFraction;
+};
+
+/* UNCRUSTIFY-OFF */
+static NearCriticalState const nearCriticalStates[14] = {
+  { 9.50e6, 316.00, 0.50, 0.4031683107 },
+  { 9.50e6, 316.50, 0.50, 0.4169184553 },
+  { 9.50e6, 317.00, 0.50, 0.4329059810 },
+  { 9.50e6, 317.50, 0.50, 0.4524331983 },
+  { 9.50e6, 318.00, 0.50, 0.4785886887 },
+  { 9.50e6, 318.50, 0.50, 0.5226013991 },
+  { 9.25e6, 320.00, 0.50, 0.6541746262 },
+  { 9.30e6, 320.00, 0.50, 0.6643361578 },
+  { 9.35e6, 320.00, 0.50, 0.6884501193 },
+  { 9.40e6, 320.00, 0.50, 0.7799275361 },
+  { 1.055e7, 260.00, 0.70, 0.2675665507 },
+  { 1.060e7, 260.00, 0.70, 0.2215909261 },
+  { 1.065e7, 260.00, 0.70, 0.1502834289 },
+  { 1.070e7, 260.00, 0.70, 0.0106644987 }
+};
+/* UNCRUSTIFY-ON */
+
+class FlashRecoveryFixture : public ::testing::Test
+{
+public:
+  using Deriv = geos::constitutive::multifluid::DerivativeOffset;
+  using PhasePropSlice = NegativeTwoPhaseFlashModelUpdate::PhaseProp::SliceType;
+  using PhaseCompSlice = NegativeTwoPhaseFlashModelUpdate::PhaseComp::SliceType;
+  using CompProp = StackArray< real64, 3, numPhases, multifluid::LAYOUT_PHASE >;
+  using PhaseProp = StackArray< real64, 4, numPhases *numDofs, multifluid::LAYOUT_PHASE_DC >;
+  using PhaseComp = StackArray< real64, 5, numPhases *numComps *numDofs, multifluid::LAYOUT_PHASE_COMP_DC >;
+  static constexpr integer numValues = numPhases * ( 1 + numComps );
+  static constexpr integer vapourIndex = 1;
+
+  FlashRecoveryFixture()
+  {
+    m_phaseTypes.emplace_back( static_cast< integer >( PhaseType::LIQUID ) );
+    m_phaseTypes.emplace_back( static_cast< integer >( PhaseType::VAPOUR ) );
+    createFlashModel( {Fluid::CH4, Fluid::C3H8} );
+  }
+
+  void createFlashModel( std::array< integer, numComps > const & componentOrder )
+  {
+    m_flash.reset();
+    m_fluid = TestFluid< numComps >::create( componentOrder );
+    m_fluid->setBinaryCoefficients( Feed< 1 >{ 0.1 } );
+    ComponentProperties const & componentProperties = m_fluid->getComponentProperties();
+    m_parameters = NegativeTwoPhaseFlashModel::createParameters( std::make_unique< ModelParameters >() );
+    auto * equationOfState = const_cast< EquationOfState * >( m_parameters->get< EquationOfState >() );
+    string const eosName = EnumStrings< EquationOfStateType >::toString( EquationOfStateType::PengRobinson );
+    equationOfState->m_equationsOfStateNames.emplace_back( eosName );
+    equationOfState->m_equationsOfStateNames.emplace_back( eosName );
+    auto * criticalVolume = const_cast< CriticalVolume * >( m_parameters->get< CriticalVolume >() );
+    criticalVolume->m_componentCriticalVolume.resize( numComps );
+    TestFluid< numComps >::populateArray( criticalVolume->m_componentCriticalVolume, m_fluid->criticalVolume );
+    m_flash = std::make_unique< NegativeTwoPhaseFlashModel >( "FlashModel", componentProperties, *m_parameters, m_phaseTypes );
+  }
+
+  // One call of the flash model with the given stored k-values (zero: initialised by the model)
+  void evaluate( real64 const pressure,
+                 real64 const temperature,
+                 real64 const firstComponent,
+                 real64 const secondComponent,
+                 stackArray2d< real64, ( numPhases - 1 ) * numComps > & kValues,
+                 stackArray1d< real64, numValues > & values,
+                 stackArray2d< real64, numValues * numDofs > * const derivatives ) const
+  {
+    stackArray1d< real64, numComps > composition( numComps );
+    composition[0] = firstComponent;
+    composition[1] = secondComponent;
+    CompProp phaseFractionData( 1, 1, numPhases );
+    PhaseProp dPhaseFractionData( 1, 1, numPhases, numDofs );
+    PhaseProp phaseComponentFractionData( 1, 1, numPhases, numComps );
+    PhaseComp dPhaseComponentFractionData( 1, 1, numPhases, numComps, numDofs );
+    auto phaseFraction = phaseFractionData[0][0];
+    auto dPhaseFraction = dPhaseFractionData[0][0];
+    auto phaseComponentFraction = phaseComponentFractionData[0][0];
+    auto dPhaseComponentFraction = dPhaseComponentFractionData[0][0];
+    auto componentProperties = m_fluid->createKernelWrapper();
+    auto flashKernelWrapper = m_flash->createKernelWrapper();
+    flashKernelWrapper.compute( componentProperties, pressure, temperature, composition.toSliceConst(), kValues.toSlice(),
+                                PhasePropSlice( phaseFraction, dPhaseFraction ),
+                                PhaseCompSlice( phaseComponentFraction, dPhaseComponentFraction ) );
+    integer j = 0;
+    for( integer ip = 0; ip < numPhases; ++ip )
+    {
+      if( derivatives != nullptr )
+      {
+        for( integer idof = 0; idof < numDofs; ++idof )
+        {
+          ( *derivatives )( j, idof ) = dPhaseFraction( ip, idof );
+        }
+      }
+      values[j++] = phaseFraction[ip];
+      for( integer ic = 0; ic < numComps; ++ic )
+      {
+        if( derivatives != nullptr )
+        {
+          for( integer idof = 0; idof < numDofs; ++idof )
+          {
+            ( *derivatives )( j, idof ) = dPhaseComponentFraction( ip, ic, idof );
+          }
+        }
+        values[j++] = phaseComponentFraction( ip, ic );
+      }
+    }
+  }
+
+  void evaluateCold( real64 const pressure, real64 const temperature, real64 const methane,
+                     stackArray1d< real64, numValues > & values, stackArray2d< real64, numValues * numDofs > * const derivatives ) const
+  {
+    stackArray2d< real64, ( numPhases - 1 ) * numComps > kValues( numPhases - 1, numComps );
+    kValues( 0, 0 ) = 0.0;
+    kValues( 0, 1 ) = 0.0;
+    evaluate( pressure, temperature, methane, 1.0 - methane, kValues, values, derivatives );
+  }
+
+protected:
+  std::unique_ptr< TestFluid< numComps > > m_fluid{};
+  std::unique_ptr< NegativeTwoPhaseFlashModel > m_flash{};
+  std::unique_ptr< ModelParameters > m_parameters{};
+  array1d< integer > m_phaseTypes{};
+};
+
+TEST_F( FlashRecoveryFixture, collapsedStoredKValues )
+{
+  // ThermoPack 2.2.3 public TP flash, with matching PR constants and kij=0.1.
+  // This is well inside the two-phase region, not a phase-boundary tolerance test.
+  real64 const seeds[][2] = { {1.0, 1.0}, {2.0, 2.0}, {0.5, 0.5},
+    {1.000001, 0.999999}, {1.001, 0.999}, {0.0, 0.0} };
+  for( auto const & seed : seeds )
+  {
+    stackArray2d< real64, numComps > kValues( 1, numComps );
+    kValues( 0, 0 ) = seed[0];
+    kValues( 0, 1 ) = seed[1];
+    for( integer repeat = 0; repeat < 3; ++repeat )
+    {
+      stackArray1d< real64, numValues > values( numValues );
+      evaluate( 7.85e6, 260.0, 0.5, 0.5, kValues, values, nullptr );
+      EXPECT_NEAR( values[3], 0.144204758, 1.0e-6 ) << seed[0] << ", " << seed[1] << ", repeat " << repeat;
+      for( integer ic = 0; ic < numComps; ++ic )
+      {
+        EXPECT_NEAR( values[0] * values[1 + ic] + values[3] * values[4 + ic], 0.5, 1.0e-10 );
+      }
+    }
+  }
+}
+
+TEST_F( FlashRecoveryFixture, exhaustedFlashIsNotSinglePhaseSuccess )
+{
+  stackArray1d< real64, numComps > composition( numComps ), incipient( numComps );
+  composition[0] = 0.5;
+  composition[1] = 0.5;
+  stackArray2d< real64, numComps > kValues( 1, numComps );
+  kValues( 0, 0 ) = 1.0;
+  kValues( 0, 1 ) = 1.0;
+  auto const properties = m_fluid->createKernelWrapper();
+  auto * parameters = const_cast< FlashParameters * >( m_parameters->get< FlashParameters >() );
+  // Valid but deliberately restrictive settings exercise exhaustion of the bounded solve.
+  parameters->m_discreteParameters[FlashParameters::FLASH_MAX_ITERATIONS] = 1;
+  parameters->m_continuousParameters[FlashParameters::FLASH_TOLERANCE] = MultiFluidConstants::epsilon;
+  FlashData flashData;
+  flashData.liquidEos = EquationOfStateType::PengRobinson;
+  flashData.vapourEos = EquationOfStateType::PengRobinson;
+  real64 distance = 0.0;
+  auto const outcome = TangentPlaneStability::compute( numComps, 9.5e6, 317.0, composition.toSliceConst(), properties,
+                                                       flashData.liquidEos, flashData, kValues[0].toSliceConst(),
+                                                       parameters->m_continuousParameters.toSliceConst(),
+                                                       parameters->m_discreteParameters.toSliceConst(), distance, incipient.toSlice() );
+  ASSERT_EQ( outcome, StabilityOutcome::Unstable );
+  ASSERT_LT( distance, parameters->m_continuousParameters[FlashParameters::STABILITY_THRESHOLD] );
+  // Exhaustion after a proof of instability must take the existing error path.
+  stackArray1d< real64, numValues > values( numValues );
+  EXPECT_DEATH_IF_SUPPORTED( evaluate( 9.5e6, 317.0, 0.5, 0.5, kValues, values, nullptr ), "" );
+}
+
+// Cold start (k-values initialised by the model) at the near-critical states: the split of the reference
+TEST_F( FlashRecoveryFixture, nearCriticalColdStart )
+{
+  for( NearCriticalState const & s : nearCriticalStates )
+  {
+    stackArray1d< real64, numValues > values( numValues );
+    evaluateCold( s.pressure, s.temperature, s.methane, values, nullptr );
+    real64 const vapourFraction = values[vapourIndex * ( 1 + numComps )];
+    EXPECT_NEAR( vapourFraction, s.vapourFraction, 1.0e-5 ) << "P " << s.pressure << " T " << s.temperature;
+  }
+}
+
+// Adjacent pressures straddle the bubble point. Public-API ThermoPack PR flash,
+// using the component properties and binary interaction coefficient of this fixture.
+TEST_F( FlashRecoveryFixture, bubblePointBracket317K )
+{
+  stackArray1d< real64, numValues > values( numValues );
+  evaluateCold( 9.628e6, 317.0, 0.5, values, nullptr );
+  EXPECT_NEAR( values[vapourIndex * ( 1 + numComps )], 0.064766964, 1.0e-5 );
+  evaluateCold( 9.630e6, 317.0, 0.5, values, nullptr );
+  real64 const vapourFraction = values[vapourIndex * ( 1 + numComps )];
+  EXPECT_TRUE( vapourFraction == 0.0 || vapourFraction == 1.0 );
+}
+
+TEST_F( FlashRecoveryFixture, smallPhaseAppearance )
+{
+  // Logged depletion states and one pressure one pascal closer to the bubble point.
+  // Reference fractions satisfy material balance and the ThermoPack public PR chemical potentials.
+  NearCriticalState const states[] = {
+    {9858200.0, 312.0, 0.5, 4.84882808178407e-5},
+    {9781780.0, 314.0, 0.5, 9.50644797904056e-6},
+    {9781781.0, 314.0, 0.5, 4.07841904295138e-6},
+    {9629680.0, 317.0, 0.5, 1.09989150045478e-2},
+    {9567330.0, 318.0, 0.5, 7.41181246482803e-3}
+  };
+  for( NearCriticalState const & s : states )
+  {
+    SCOPED_TRACE( s.pressure );
+    stackArray1d< real64, numValues > values( numValues );
+    evaluateCold( s.pressure, s.temperature, s.methane, values, nullptr );
+    EXPECT_NEAR( values[3], s.vapourFraction, 5.0e-7 );
+    EXPECT_LT( values[1], s.methane );
+    EXPECT_LT( s.methane, values[4] );
+    for( integer ic = 0; ic < numComps; ++ic )
+    {
+      EXPECT_NEAR( values[0] * values[1 + ic] + values[3] * values[4 + ic], 0.5, 1.0e-10 );
+    }
+  }
+}
+
+TEST_F( FlashRecoveryFixture, smallPhaseAppearanceWithStoredKValues )
+{
+  // Pressure and entering k-values of the first failed coupled 312 K update.
+  stackArray2d< real64, numComps > kValues( 1, numComps );
+  kValues( 0, 0 ) = 3.6272560348694189;
+  kValues( 0, 1 ) = 0.12846501013069911;
+  stackArray1d< real64, numValues > values( numValues );
+  evaluate( 9858200.0448142793, 312.0, 0.5, 0.5, kValues, values, nullptr );
+  EXPECT_NEAR( values[3], 4.84882808178407e-5, 5.0e-7 );
+}
+
+TEST_F( FlashRecoveryFixture, stableStateAfterUnresolvedFlash )
+{
+  // Exact state and stored k-values from the 318.25 K depletion failure.
+  // The methane fraction is below the liquid endpoint of the nearby tie line.
+  real64 const methane = 0.50001824796294192;
+  real64 const propane = 0.49998175203705802;
+  real64 const seeds[][2] = {{0.0, 0.0}, {1.0075768250910908, 0.99243773756650677}};
+  for( auto const & seed : seeds )
+  {
+    stackArray2d< real64, numComps > kValues( 1, numComps );
+    kValues( 0, 0 ) = seed[0];
+    kValues( 0, 1 ) = seed[1];
+    stackArray1d< real64, numValues > values( numValues );
+    stackArray2d< real64, numValues * numDofs > derivatives( numValues, numDofs );
+    evaluate( 9550685.1764119994, 318.25, methane, propane, kValues, values, &derivatives );
+    EXPECT_DOUBLE_EQ( values[0], 1.0 );
+    EXPECT_DOUBLE_EQ( values[1], methane );
+    EXPECT_DOUBLE_EQ( values[2], propane );
+    EXPECT_DOUBLE_EQ( values[3], 0.0 );
+    for( integer idof = 0; idof < numDofs; ++idof )
+    {
+      EXPECT_DOUBLE_EQ( derivatives( 3, idof ), 0.0 );
+      EXPECT_DOUBLE_EQ( derivatives( 1, idof ), idof == Deriv::dC ? 1.0 : 0.0 );
+      EXPECT_DOUBLE_EQ( derivatives( 2, idof ), idof == Deriv::dC + 1 ? 1.0 : 0.0 );
+    }
+  }
+}
+
+TEST_F( FlashRecoveryFixture, narrowBinaryTieLine )
+{
+  // A weak two-phase state from the 318.5 K depletion path. The reference
+  // uses independently integrated curvature of the public Peng-Robinson EOS.
+  real64 const pressure = 9533392.5741746966;
+  real64 const temperature = 318.5;
+  real64 const methane = 0.50025095561571886;
+  real64 const propane = 0.49974904438428103;
+  real64 const liquidMethane = 0.4996851600259071;
+  real64 const vapourMethane = 0.5002702501373903;
+  real64 const vapourFraction = 0.967022991343035;
+  real64 const seeds[][2] = {{0.0, 0.0}, {1.0043812383258335, 0.99563830613868742}};
+  for( integer order = 0; order < 2; ++order )
+  {
+    createFlashModel( order == 0 ? std::array< integer, numComps >{Fluid::CH4, Fluid::C3H8}
+                                 : std::array< integer, numComps >{Fluid::C3H8, Fluid::CH4} );
+    for( auto const & seed : seeds )
+    {
+      SCOPED_TRACE( order );
+      SCOPED_TRACE( seed[0] );
+      stackArray2d< real64, numComps > kValues( 1, numComps );
+      kValues( 0, 0 ) = seed[order];
+      kValues( 0, 1 ) = seed[1 - order];
+      stackArray1d< real64, numValues > values( numValues );
+      stackArray2d< real64, numValues * numDofs > derivatives( numValues, numDofs );
+      evaluate( pressure, temperature, order == 0 ? methane : propane, order == 0 ? propane : methane,
+                kValues, values, &derivatives );
+      EXPECT_NEAR( values[3], vapourFraction, 5.0e-7 );
+      EXPECT_NEAR( values[1 + order], liquidMethane, 5.0e-9 );
+      EXPECT_NEAR( values[4 + order], vapourMethane, 5.0e-9 );
+      EXPECT_NEAR( values[0] * values[1 + order] + values[3] * values[4 + order], methane, 1.0e-12 );
+      EXPECT_NEAR( derivatives( 3, Deriv::dC + order ) - derivatives( 3, Deriv::dC + 1 - order ),
+                   1.0 / (vapourMethane - liquidMethane), 1.0e-3 );
+      EXPECT_NEAR( derivatives( 3, Deriv::dP ), 0.02929291168835, 1.0e-8 );
+      EXPECT_NEAR( derivatives( 3, Deriv::dT ), 2053.198306677, 1.0e-3 );
+    }
+  }
+}
+
+TEST_F( FlashRecoveryFixture, stableBinaryLabelsAcrossSaturationContinuations )
+{
+  // Pressures bracketing the spurious label jump in the coupled 316 K replay.
+  // ThermoPack's PR envelope continues as oil above the 316 K bubble point,
+  // and as gas below the normal dew and above the 319 K retrograde dew.
+  NearCriticalState const states[] = {
+    {9690269.6823427659, 316.0, 0.5, 0.0},
+    {9690270.0745568536, 316.0, 0.5, 0.0},
+    {10500000.0, 316.0, 0.5, 0.0},
+    {3911818.622770347, 316.0, 0.5, 1.0},
+    {9498532.670630787, 319.0, 0.5, 1.0},
+    {10500000.0, 319.0, 0.5, 1.0},
+  };
+  std::array< integer, numComps > const componentOrders[] = {{Fluid::CH4, Fluid::C3H8}, {Fluid::C3H8, Fluid::CH4}};
+  for( auto const & componentOrder : componentOrders )
+  {
+    createFlashModel( componentOrder );
+    for( NearCriticalState const & state : states )
+    {
+      SCOPED_TRACE( state.pressure );
+      stackArray1d< real64, numValues > values( numValues );
+      evaluateCold( state.pressure, state.temperature, state.methane, values, nullptr );
+      EXPECT_DOUBLE_EQ( values[3], state.vapourFraction );
+    }
+  }
+}
+
+// Warm start along the 95 bar isobar with the k-values carried from one state to the next, as in a flow cell
+TEST_F( FlashRecoveryFixture, nearCriticalWarmStart )
+{
+  for( integer direction = 0; direction < 2; ++direction )
+  {
+    stackArray2d< real64, ( numPhases - 1 ) * numComps > kValues( numPhases - 1, numComps );
+    kValues( 0, 0 ) = 0.0;
+    kValues( 0, 1 ) = 0.0;
+    for( integer n = 0; n < 6; ++n )
+    {
+      NearCriticalState const & s = nearCriticalStates[direction == 0 ? n : 5 - n];
+      stackArray1d< real64, numValues > values( numValues );
+      evaluate( s.pressure, s.temperature, s.methane, 1.0 - s.methane, kValues, values, nullptr );
+      EXPECT_NEAR( values[vapourIndex * ( 1 + numComps )], s.vapourFraction, 1.0e-5 ) << "T " << s.temperature << " direction " << direction;
+    }
+  }
+}
+
+// A single-phase state next to the region: the recovery must not invent a split (95 bar, 319 K, single phase in the
+// reference). Substitution from Wilson k-values does not converge there and its last iterate is two-phase; Newton
+// from it converges to a split whose Gibbs energy is not below the single phase, which must be rejected.
+TEST_F( FlashRecoveryFixture, noSplitInvented )
+{
+  stackArray1d< real64, numValues > values( numValues );
+  evaluateCold( 9.5e6, 319.0, 0.5, values, nullptr );
+  real64 const vapourFraction = values[vapourIndex * ( 1 + numComps )];
+  EXPECT_TRUE( vapourFraction < 1.0e-12 || 1.0 - vapourFraction < 1.0e-12 ) << vapourFraction;
+
+  // The function itself, from the last iterate of substitution
+  auto componentProperties = m_fluid->createKernelWrapper();
+  FlashParameters const * flashParameters = m_parameters->get< FlashParameters >();
+  constitutive::compositional::FlashData flashData;
+  flashData.liquidEos = EquationOfStateType::PengRobinson;
+  flashData.vapourEos = EquationOfStateType::PengRobinson;
+  stackArray1d< real64, numComps > composition( numComps );
+  composition[0] = 0.5;
+  composition[1] = 0.5;
+  stackArray2d< real64, numComps > kValues( 1, numComps );
+  KValueInitialization::computeWilsonGasLiquidKvalue( numComps, 9.5e6, 319.0, componentProperties, kValues[0] );
+  stackArray1d< real64, numComps > x( numComps ), y( numComps );
+  real64 V = 0.0;
+  NegativeTwoPhaseFlash::compute( numComps, 9.5e6, 319.0, composition.toSliceConst(), componentProperties, flashData,
+                                  flashParameters->m_continuousParameters.toSliceConst(), flashParameters->m_discreteParameters.toSliceConst(),
+                                  kValues.toSlice(), V, x.toSlice(), y.toSlice() );
+  real64 const k0 = kValues( 0, 0 ), k1 = kValues( 0, 1 );
+  bool const recovered = NegativeTwoPhaseFlashRecovery::compute( numComps, 9.5e6, 319.0, composition.toSliceConst(), componentProperties, flashData,
+                                                                 flashParameters->m_continuousParameters.toSliceConst(), kValues.toSlice(),
+                                                                 V, x.toSlice(), y.toSlice() );
+  EXPECT_FALSE( recovered );
+  // nothing changed on rejection
+  EXPECT_DOUBLE_EQ( kValues( 0, 0 ), k0 );
+  EXPECT_DOUBLE_EQ( kValues( 0, 1 ), k1 );
+}
+
+// The recovery declines k-values that do not give a two-phase split
+TEST_F( FlashRecoveryFixture, declinesWithoutSplit )
+{
+  auto componentProperties = m_fluid->createKernelWrapper();
+  FlashParameters const * flashParameters = m_parameters->get< FlashParameters >();
+  constitutive::compositional::FlashData flashData;
+  flashData.liquidEos = EquationOfStateType::PengRobinson;
+  flashData.vapourEos = EquationOfStateType::PengRobinson;
+  stackArray1d< real64, numComps > composition( numComps );
+  composition[0] = 0.5;
+  composition[1] = 0.5;
+  stackArray2d< real64, numComps > kValues( 1, numComps );
+  stackArray1d< real64, numComps > x( numComps ), y( numComps );
+  real64 V = -1.0;
+  for( real64 const k : { 1.0, 2.0, 0.5 } )        // trivial, all above one, all below one
+  {
+    kValues( 0, 0 ) = k;
+    kValues( 0, 1 ) = k;
+    EXPECT_FALSE( NegativeTwoPhaseFlashRecovery::compute( numComps, 9.5e6, 317.0, composition.toSliceConst(), componentProperties, flashData,
+                                                          flashParameters->m_continuousParameters.toSliceConst(), kValues.toSlice(),
+                                                          V, x.toSlice(), y.toSlice() ) ) << k;
+    EXPECT_DOUBLE_EQ( V, -1.0 );
+  }
+}
+
+// Derivatives of the recovered split against central differences (feed perturbed without renormalisation)
+TEST_F( FlashRecoveryFixture, derivatives )
+{
+  for( integer const index : { 2, 12 } )
+  {
+    NearCriticalState const & s = nearCriticalStates[index];
+    stackArray1d< real64, numValues > values( numValues ), plus( numValues ), minus( numValues );
+    stackArray2d< real64, numValues * numDofs > derivatives( numValues, numDofs );
+    stackArray2d< real64, numValues * numDofs > * const noDerivatives = nullptr;
+    evaluateCold( s.pressure, s.temperature, s.methane, values, &derivatives );
+    for( integer idof = 0; idof < numDofs; ++idof )
+    {
+      real64 step = 0.0;
+      stackArray2d< real64, ( numPhases - 1 ) * numComps > kPlus( numPhases - 1, numComps ), kMinus( numPhases - 1, numComps );
+      kPlus( 0, 0 ) = 0.0; kPlus( 0, 1 ) = 0.0; kMinus( 0, 0 ) = 0.0; kMinus( 0, 1 ) = 0.0;
+      real64 const z0 = s.methane, z1 = 1.0 - s.methane;
+      if( idof == Deriv::dP )
+      {
+        step = 1.0e-6 * s.pressure;
+        evaluate( s.pressure + step, s.temperature, z0, z1, kPlus, plus, noDerivatives );
+        evaluate( s.pressure - step, s.temperature, z0, z1, kMinus, minus, noDerivatives );
+      }
+      else if( idof == Deriv::dT )
+      {
+        step = 1.0e-6 * s.temperature;
+        evaluate( s.pressure, s.temperature + step, z0, z1, kPlus, plus, noDerivatives );
+        evaluate( s.pressure, s.temperature - step, z0, z1, kMinus, minus, noDerivatives );
+      }
+      else
+      {
+        step = 1.0e-6;
+        bool const first = ( idof == Deriv::dC );
+        evaluate( s.pressure, s.temperature, z0 + ( first ? step : 0.0 ), z1 + ( first ? 0.0 : step ), kPlus, plus, noDerivatives );
+        evaluate( s.pressure, s.temperature, z0 - ( first ? step : 0.0 ), z1 - ( first ? 0.0 : step ), kMinus, minus, noDerivatives );
+      }
+      for( integer j = 0; j < numValues; ++j )
+      {
+        real64 const numerical = ( plus[j] - minus[j] ) / ( 2.0 * step );
+        real64 const scale = LvArray::math::max( LvArray::math::abs( numerical ), LvArray::math::abs( derivatives( j, idof ) ) );
+        EXPECT_NEAR( derivatives( j, idof ), numerical, 1.0e-4 * scale + 1.0e-9 / step )
+          << "state " << index << ", value " << j << ", degree of freedom " << idof;
+      }
+    }
+  }
+}
+
+} // testing
+
+} // geos

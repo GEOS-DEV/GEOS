@@ -103,7 +103,8 @@ ImmiscibleWaterFlashModelUpdate::ImmiscibleWaterFlashModelUpdate(
                    salinity,
                    componentCriticalVolume,
                    continuousFlashParameters,
-                   discreteFlashParameters ),
+                   discreteFlashParameters,
+                   false ),   // the hydrocarbon flash of a fluid with a water component keeps the stability test of StabilityTest
   m_numComponents( numComponents ),
   m_liquidIndex( liquidIndex ),
   m_vapourIndex( vapourIndex ),

@@ -251,12 +251,14 @@ public:
     // otherwise, we just check that the total density is positive, and negative component densities
     // will be chopped (i.e., set to zero) in ApplySystemSolution)
     real64 totalDens = 0.0;
+    real64 previousTotalDens = 0.0;
     if( !m_allowCompDensChopping )
     {
       for( integer ic = 0; ic < m_numComp; ++ic )
       {
         real64 const newDens = m_compDens[ei][ic] + (localScaling ? m_compDensScalingFactor[ei] : m_scalingFactor) * m_localSolution[stack.localRow + ic + 1];
         totalDens += newDens;
+        previousTotalDens += m_compDens[ei][ic];
 
         // we invalidate timestep if new density is negative, and we report density as too low if negative or equal to zero
         bool const isNewDensNegative = newDens < 0.0;
@@ -274,6 +276,7 @@ public:
       {
         real64 const newDens = m_compDens[ei][ic] + (localScaling ? m_compDensScalingFactor[ei] : m_scalingFactor) * m_localSolution[stack.localRow + ic + 1];
         totalDens += LvArray::math::max( newDens, 0.0 );
+        previousTotalDens += m_compDens[ei][ic];
 
         // we never invalidate timestep as negatives will be chopped later in ApplySystemSolution(), and we report density as too low if
         // negative or equal to zero
@@ -286,6 +289,11 @@ public:
     }
     {
       bool const isNewTotalDensTooLow = totalDens <= 0.0;
+      // An element emptied by this update cannot be repaired by chopping: its component fractions, and all
+      // the fluid properties, are undefined (division by the total density). Invalidate the time step.
+      // An element that was already empty (well that is shut or not yet initialised) is left as it is.
+      bool const isElementEmptied = isNewTotalDensTooLow && 0.0 < previousTotalDens;
+      stack.localMinVal = isElementEmptied ? 0 : stack.localMinVal;
       stack.localNumNegTotalDens += isNewTotalDensTooLow;
       stack.localMinNegTotalDens = isNewTotalDensTooLow ?
                                    LvArray::math::min( stack.localMinNegTotalDens, totalDens ) :

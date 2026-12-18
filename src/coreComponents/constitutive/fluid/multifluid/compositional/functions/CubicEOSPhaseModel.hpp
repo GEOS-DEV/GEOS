@@ -35,10 +35,10 @@ namespace compositional
 
 struct PengRobinsonEOS
 {
-  static constexpr real64 omegaA = 0.457235529;
-  static constexpr real64 omegaB = 0.077796074;
-  static constexpr real64 delta1 = 2.4142135624; // 1 + sqrt( 2 )
-  static constexpr real64 delta2 = -0.4142135624; // 1 - sqrt( 2 )
+  static constexpr real64 omegaA = 0.4572355289213822;
+  static constexpr real64 omegaB = 0.07779607390388846;
+  static constexpr real64 delta1 = 2.4142135623730951; // 1 + sqrt( 2 )
+  static constexpr real64 delta2 = -0.41421356237309505; // 1 - sqrt( 2 )
 
   GEOS_HOST_DEVICE
   GEOS_FORCE_INLINE

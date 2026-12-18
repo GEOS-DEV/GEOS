@@ -106,6 +106,12 @@ public:
     // Measure of distance to trivial solution
     real64 maxDistanceToTrivialSolution = 0.0;
 
+    // Squared distance (on the logarithm of the composition) below which a stationary point with a zero
+    // tangent-plane distance is the trivial solution. With a different equation of state for each phase
+    // the stationary point next to the feed is not exactly the feed: 1e-4 is a 1 % change of a component.
+    // A larger stability threshold keeps its role.
+    real64 const minDistanceToTrivialSolution = LvArray::math::max( 1.0e-4, -stabilityThreshold );
+
     for( integer configStep = 0; configStep < numConfigSteps; ++configStep )
     {
       EquationOfStateType const sampleEos = (configStep == 0) ? flashData.liquidEos : flashData.vapourEos;
@@ -188,11 +194,20 @@ public:
         allConverged = allConverged && converged;
 
         // Calculate the tangent-plane-distance (TPD) and distance to the trivial solution
+        // The distance to the trivial solution is measured on the logarithm of the composition so that
+        // it does not depend on the amount of the components: a nearly pure mixture splits into two
+        // phases whose mole fractions differ by less than 1e-4, which a distance on the mole fractions
+        // cannot tell from the trivial solution.
         real64 tpd = 1.0;
         real64 distance = 0.0;
+        real64 trialTotal = 0.0;
         for( integer const ic : presentComponents )
         {
-          real64 const dZ = normalizedComposition[ic] - composition[ic];
+          trialTotal += normalizedComposition[ic];
+        }
+        for( integer const ic : presentComponents )
+        {
+          real64 const dZ = LvArray::math::log( normalizedComposition[ic] / trialTotal ) - LvArray::math::log( composition[ic] );
           real64 const dG = logTrialComposition[ic] + logFugacity[ic] - hyperplane[ic];
           tpd += normalizedComposition[ic] * (dG - 1.0);
           distance += (dZ*dZ);
@@ -214,7 +229,7 @@ public:
         {
           unstableMixture = true;
         }
-        else if((tpd < -stabilityThreshold) && (-stabilityThreshold < distance))
+        else if((tpd < -stabilityThreshold) && (minDistanceToTrivialSolution < distance))
         {
           unstableMixture = true;
         }

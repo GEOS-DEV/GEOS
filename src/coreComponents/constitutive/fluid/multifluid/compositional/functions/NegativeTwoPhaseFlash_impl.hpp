@@ -72,6 +72,9 @@ bool NegativeTwoPhaseFlash::compute( integer const numComps,
     vapourComposition[ic] = composition[ic];
   }
 
+  // Largest difference between the two phase compositions below which an iterate is the trivial solution
+  constexpr real64 trivialSolutionTolerance = 1.0e-12;
+
   bool converged = false;
   for( localIndex iterationCount = 0; iterationCount < maxIterations; ++iterationCount )
   {
@@ -116,10 +119,34 @@ bool NegativeTwoPhaseFlash::compute( integer const numComps,
     }
     error = LvArray::math::sqrt( error );
 
-    // Compute fugacity ratios and check convergence
-    converged = (error < flashTolerance);
+    // Both phases have the same composition: the iterate is at the trivial solution. It can be reached with
+    // k-values that are not all equal (components whose k-value is one to round-off, the others removed from
+    // both phases by a vapour fraction of the order of 1/epsilon); the error then stalls above the tolerance
+    // because of that vapour fraction and further iterations do not leave this point. The iteration is
+    // stopped and the caller returns the feed as a single phase. As for the trivial solution with equal
+    // k-values, this does not establish that no two-phase solution exists.
+    real64 phaseDifference = 0.0;
+    for( integer const ic : presentComponents )
+    {
+      phaseDifference = LvArray::math::max( phaseDifference, LvArray::math::abs( liquidComposition[ic] - vapourComposition[ic] ) );
+    }
+    if( phaseDifference < trivialSolutionTolerance && 0 < iterationCount )
+    {
+      converged = true;
+      break;
+    }
 
-    if( converged )
+    // Compute fugacity ratios and check convergence
+    // The lever rule amplifies composition error as the tie line shrinks.
+    // Resolve short, physical tie lines more accurately before accepting a split.
+    real64 const target = ( 0 < vapourPhaseMoleFraction && vapourPhaseMoleFraction < 1 && phaseDifference < 0.05 )
+                          ? LvArray::math::min( flashTolerance, 1.0e-12 ) : flashTolerance;
+    converged = (error < target);
+
+    // The k-values are stored from one call to the next. If they pass the test at the first iteration the
+    // result does not depend on the pressure and temperature of this call, although its derivatives do:
+    // always apply at least one update so that the flash responds to every change of state.
+    if( converged && 0 < iterationCount )
     {
       break;
     }

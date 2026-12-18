@@ -24,6 +24,9 @@
 #include "TestFluid.hpp"
 #include "TestFluidUtilities.hpp"
 
+#include <cmath>
+#include <iterator>
+
 using namespace geos::constitutive;
 using namespace geos::constitutive::compositional;
 
@@ -51,7 +54,7 @@ struct FluidData {};
 template<>
 struct FluidData< 2 >
 {
-  static constexpr integer testComponents[numTestComps] = {0, 1, 1};
+  static constexpr integer testComponents[] = {0, 1};
   static std::unique_ptr< TestFluid< 2 > > createFluid()
   {
     auto fluid = TestFluid< 2 >::create( {Fluid::CH4, Fluid::C5H12} );
@@ -174,10 +177,42 @@ public:
                                 PhasePropSlice( phaseFraction, dPhaseFraction ),
                                 PhaseCompSlice( phaseComponentFraction, dPhaseComponentFraction ) );
 
+    real64 feedSum = 0.0;
+    for( integer ic = 0; ic < numComps; ++ic )
+    {
+      feedSum += composition[ic];
+    }
+    // Some legacy feeds are rounded. At a single-phase endpoint the model returns the feed verbatim.
+    bool const split = phaseFraction[0] > 0.0 && phaseFraction[1] > 0.0;
+    EXPECT_NEAR( phaseFraction[0] + phaseFraction[1], 1.0, 1.0e-12 );
+    for( integer ip = 0; ip < numPhases; ++ip )
+    {
+      ASSERT_GE( phaseFraction[ip], 0.0 );
+      ASSERT_LE( phaseFraction[ip], 1.0 );
+      if( phaseFraction[ip] > 0.0 )
+      {
+        real64 sum = 0.0;
+        for( integer ic = 0; ic < numComps; ++ic )
+        {
+          real64 const x = phaseComponentFraction[ip][ic];
+          EXPECT_TRUE( std::isfinite( x ) );
+          EXPECT_GE( x, 0.0 );
+          sum += x;
+        }
+        EXPECT_NEAR( sum, split ? 1.0 : feedSum, absTol );
+      }
+    }
+    for( integer ic = 0; ic < numComps; ++ic )
+    {
+      real64 const recovered = phaseFraction[0] * phaseComponentFraction[0][ic]
+                               + phaseFraction[1] * phaseComponentFraction[1][ic];
+      EXPECT_NEAR( recovered, split ? composition[ic] / feedSum : composition[ic], absTol ) << "component " << ic;
+    }
+
     for( integer ip = 0; ip < numPhases; ip++ )
     {
       checkRelativeError( phaseFraction[ip], expectedPhaseFraction[ip], relTol, absTol );
-      for( integer i = 0; i < numTestComps; ++i )
+      for( size_t i = 0; i < std::size( FluidData< numComps >::testComponents ); ++i )
       {
         integer const ic = FluidData< numComps >::testComponents[i];
         checkRelativeError( phaseComponentFraction[ip][ic], expectedPhaseComponentFraction[ip][i], relTol, absTol );
@@ -359,7 +394,10 @@ TEST_P( SoaveRedlichKwong2, testFlashDerivatives )
   auto const param = GetParam();
   setStabilityThreshold( -1.0e-8 );
   testFlashDerivatives( param );
-  setStabilityThreshold( 1.0e-8 );
+  // Both phases share an eligible cubic EOS: a positive threshold would treat
+  // round-off at a stable feed as proof of instability. Production validation
+  // forbids it. Exercise the tightest permitted threshold instead.
+  setStabilityThreshold( -1.0e-14 );
   testFlashDerivatives( param );
 }
 TEST_P( SoreideWhitson4, testFlashDerivatives )
@@ -406,7 +444,8 @@ INSTANTIATE_TEST_SUITE_P(
     {1.00000e+07, 278.15, { 0.88228400, 0.05854300, 0.05882300, 0.00035000 }, 0.00020630, 0.99979370, { 0.00181934, 0.00244237, 0.99161209 }, { 0.88246568, 0.05855458, 0.00014546 }},
     {1.00000e+07, 293.15, { 0.88228400, 0.05854300, 0.05882300, 0.00035000 }, 0.00000000, 1.00000000, { 0.88228400, 0.05854300, 0.00035000 }, { 0.88228400, 0.05854300, 0.00035000 }},
     {1.00000e+07, 303.15, { 0.88228400, 0.05854300, 0.05882300, 0.00035000 }, 0.00000000, 1.00000000, { 0.88228400, 0.05854300, 0.00035000 }, { 0.88228400, 0.05854300, 0.00035000 }},
-    {1.00000e+07, 293.15, { 0.00000000, 0.00000500, 0.00000000, 0.99999500 }, 1.00000000, 0.00000000, { 0.00000000, 0.00000500, 0.99999500 }, { 0.00000000, 0.00071931, 0.99928069 }},
+    // The negative vapour fraction is truncated to zero and both compositions revert to the feed.
+    {1.00000e+07, 293.15, { 0.00000000, 0.00000500, 0.00000000, 0.99999500 }, 1.00000000, 0.00000000, { 0.00000000, 0.00000500, 0.99999500 }, { 0.00000000, 0.00000500, 0.99999500 }},
     {1.00000e+07, 293.15, { 0.00000000, 0.02572500, 0.00000000, 0.97427500 }, 1.00000000, 0.00000000, { 0.00000000, 0.02572500, 0.97427500 }, { 0.00000000, 0.02572500, 0.97427500 }},
     {1.00000e+07, 293.15, { 0.00000000, 0.02572600, 0.00000000, 0.97427400 }, 0.99999969, 0.00000031, { 0.00000000, 0.02572570, 0.97427430 }, { 0.00000000, 0.99724814, 0.00275186 }},
     {1.00000e+07, 293.15, { 0.99999500, 0.00000000, 0.00000000, 0.00000500 }, 0.00000000, 1.00000000, { 0.99999500, 0.00000000, 0.00000500 }, { 0.99999500, 0.00000000, 0.00000500 }},
@@ -421,9 +460,11 @@ INSTANTIATE_TEST_SUITE_P(
   ::testing::ValuesIn<FlashData<2>>({
     {1.00000e+07, 293.15, { 0.75000000, 0.25000000 }, 0.26178317, 0.73821683, { 0.08177948, 0.91822052, 0.91822052 }, { 0.98696139, 0.01303861, 0.01303861 }},
     {1.00000e+07, 293.15, { 0.08178000, 0.91822000 }, 0.99999943, 0.00000057, { 0.08177948, 0.91822052, 0.91822052 }, { 0.98696139, 0.01303861, 0.01303861 }},
-    {1.00000e+07, 293.15, { 0.08177900, 0.91822100 }, 1.00000000, 0.00000000, { 0.08177900, 0.91822100, 0.91822100 }, { 0.08177900, 0.91822100, 0.91822100 }},
-    {1.00000e+07, 293.15, { 0.08177800, 0.91822200 }, 1.00000000, 0.00000000, { 0.08177800, 0.91822200, 0.91822200 }, { 0.08177800, 0.91822200, 0.91822200 }},
-    {1.00000e+07, 293.15, { 0.98696200, 0.01303800 }, 0.00000000, 1.00000000, { 0.98696200, 0.01303800, 0.01303800 }, { 0.98696200, 0.01303800, 0.01303800 }},
+    // The absent phase is the nontrivial stationary point of the tangent-plane distance.
+    // TangentPlaneFlashModelFixture.absentPhaseSoaveRedlichKwong checks these roots and their derivatives.
+    {1.00000e+07, 293.15, { 0.08177900, 0.91822100 }, 1.00000000, 0.00000000, { 0.08177900, 0.91822100, 0.91822100 }, { 0.98696132, 0.01303868, 0.01303868 }},
+    {1.00000e+07, 293.15, { 0.08177800, 0.91822200 }, 1.00000000, 0.00000000, { 0.08177800, 0.91822200, 0.91822200 }, { 0.98696116, 0.01303884, 0.01303884 }},
+    {1.00000e+07, 293.15, { 0.98696200, 0.01303800 }, 0.00000000, 1.00000000, { 0.08178332, 0.91821668, 0.91821668 }, { 0.98696200, 0.01303800, 0.01303800 }},
     {1.00000e+07, 293.15, { 0.98696100, 0.01303900 }, 0.00000044, 0.99999956, { 0.08177948, 0.91822052, 0.91822052 }, { 0.98696139, 0.01303861, 0.01303861 }},
     {1.00000e+07, 293.15, { 0.98696000, 0.01304000 }, 0.00000154, 0.99999846, { 0.08177948, 0.91822052, 0.91822052 }, { 0.98696139, 0.01303861, 0.01303861 }}
   })

@@ -32,6 +32,7 @@ set( gtest_geosx_tests
      testNegativeTwoPhaseFlash.cpp
      testNegativeTwoPhaseFlash9Comp.cpp
      testNegativeTwoPhaseFlashModel.cpp
+     testNegativeTwoPhaseFlashRecovery.cpp
      testParticleFluidEnums.cpp
      testPressureTemperatureCoordinates.cpp
      testPropertyConversions.cpp
@@ -40,6 +41,7 @@ set( gtest_geosx_tests
      testSoreideWhitsonFlash.cpp
      testStabilityTest2Comp.cpp
      testStabilityTest9Comp.cpp
+     testTangentPlaneStability.cpp
      testRachfordRice.cpp
      testTwoPhaseImmiscibleFluid.cpp )
 
