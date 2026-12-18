@@ -47,7 +47,8 @@ bool NegativeTwoPhaseFlash::compute( integer const numComps,
                                      arraySlice2d< real64, USD1 > const & kValues,
                                      real64 & vapourPhaseMoleFraction,
                                      arraySlice1d< real64, USD2 > const & liquidComposition,
-                                     arraySlice1d< real64, USD2 > const & vapourComposition )
+                                     arraySlice1d< real64, USD2 > const & vapourComposition,
+                                     bool const includeTraceComponents )
 {
   constexpr integer maxNumComps = MultiFluidConstants::MAX_NUM_COMPONENTS;
   StackArray< real64, 2, 3*maxNumComps > workSpace( 3, maxNumComps );
@@ -57,7 +58,8 @@ bool NegativeTwoPhaseFlash::compute( integer const numComps,
   stackArray1d< integer, maxNumComps > componentIndices( numComps );
   auto const & kVapourLiquid = kValues[0];
 
-  calculatePresentComponents( numComps, composition, componentIndices );
+  calculatePresentComponents( numComps, composition, componentIndices,
+                              includeTraceComponents ? 0.0 : MultiFluidConstants::minForSpeciesPresence );
 
   auto const presentComponents = componentIndices.toSliceConst();
 
@@ -86,12 +88,24 @@ bool NegativeTwoPhaseFlash::compute( integer const numComps,
     // so a negative vapour fraction can sit on their pole 1/(1-K): leave them at their initial feed value
     for( integer const ic : presentComponents )
     {
-      liquidComposition[ic] = composition[ic] / ( 1.0 + vapourPhaseMoleFraction * ( kVapourLiquid[ic] - 1.0 ) );
-      vapourComposition[ic] = kVapourLiquid[ic] * liquidComposition[ic];
+      real64 const K = kVapourLiquid[ic];
+      real64 const V = vapourPhaseMoleFraction;
+      if( includeTraceComponents && 1.0 < K )
+      {
+        // Recover the enriched phase first; the dilute phase can underflow.
+        vapourComposition[ic] = composition[ic] / ( V + ( 1.0 - V ) / K );
+        liquidComposition[ic] = vapourComposition[ic] / K;
+      }
+      else
+      {
+        real64 const denominator = includeTraceComponents ? ( 1.0 - V ) + V * K : 1.0 + V * ( K - 1.0 );
+        liquidComposition[ic] = composition[ic] / denominator;
+        vapourComposition[ic] = K * liquidComposition[ic];
+      }
     }
 
-    normalizeComposition( numComps, liquidComposition );
-    normalizeComposition( numComps, vapourComposition );
+    real64 const sumX = normalizeComposition( numComps, liquidComposition );
+    real64 const sumY = normalizeComposition( numComps, vapourComposition );
 
     FugacityCalculator::computeLogFugacity( numComps,
                                             pressure,
@@ -111,10 +125,17 @@ bool NegativeTwoPhaseFlash::compute( integer const numComps,
                                             logVapourFugacity );
 
     // Compute fugacity ratios and calculate the error
+    // During trace polishing use K directly: a subnormal phase concentration can
+    // round to zero even though the partition coefficient is finite.
+    real64 const logNormalization = includeTraceComponents ? log( (sumY + MultiFluidConstants::epsilon) /
+                                                                  (sumX + MultiFluidConstants::epsilon) ) : 0.0;
     real64 error = 0.0;
     for( integer const ic : presentComponents )
     {
-      fugacityRatios[ic] = ( logLiquidFugacity[ic] - logVapourFugacity[ic] ) + log( liquidComposition[ic] ) - log( vapourComposition[ic] );
+      real64 const logPhiRatio = logLiquidFugacity[ic] - logVapourFugacity[ic];
+      fugacityRatios[ic] = includeTraceComponents
+                         ? logPhiRatio + logNormalization - log( kVapourLiquid[ic] )
+                         : logPhiRatio + log( liquidComposition[ic] ) - log( vapourComposition[ic] );
       error += (fugacityRatios[ic]*fugacityRatios[ic]);
     }
     error = LvArray::math::sqrt( error );
@@ -151,8 +172,8 @@ bool NegativeTwoPhaseFlash::compute( integer const numComps,
       break;
     }
 
-    // Update K-values
-    for( integer ic = 0; ic < numComps; ++ic )
+    // Update only the components for which fugacity residuals were evaluated.
+    for( integer const ic : presentComponents )
     {
       kVapourLiquid[ic] *= exp( fugacityRatios[ic] );
     }

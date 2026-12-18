@@ -27,6 +27,8 @@
 #include "TestFluid.hpp"
 #include "TestFluidUtilities.hpp"
 
+#include <limits>
+
 using namespace geos::constitutive;
 using namespace geos::constitutive::compositional;
 
@@ -577,6 +579,88 @@ TEST( NegativeFlashEndpoint, signedTracePhase )
     for( integer i = 0; i < n; ++i )
     {
       EXPECT_NEAR( z[i], (1.0-beta)*comp[0][0][0][i] + beta*comp[0][0][1][i], 1e-10 );
+    }
+  }
+}
+
+// Trace species at opposite ends of the volatility range enter and leave a CH4/C3H8 split.
+TEST( NegativeTwoPhaseFlashModel, simultaneousTraceComponents )
+{
+  constexpr integer n = 4;
+  constexpr integer nd = n + 2;
+  constexpr real64 pressure = 3.0e6;
+  constexpr real64 temperature = 270.0;
+  auto fluid = TestFluid< n >::create( { Fluid::CH4, Fluid::C3H8, Fluid::N2, Fluid::C10H22 } );
+  auto properties = fluid->createKernelWrapper();
+  array1d< integer > types;
+  types.emplace_back( static_cast< integer >( PhaseType::LIQUID ) );
+  types.emplace_back( static_cast< integer >( PhaseType::VAPOUR ) );
+
+  for( auto const eos : { EquationOfStateType::PengRobinson, EquationOfStateType::SoaveRedlichKwong } )
+  {
+    string const eosName = EnumStrings< EquationOfStateType >::toString( eos );
+    SCOPED_TRACE( eosName );
+    auto parameters = NegativeTwoPhaseFlashModel::createParameters( std::make_unique< ModelParameters >() );
+    auto * eosParams = const_cast< EquationOfState * >( parameters->get< EquationOfState >() );
+    eosParams->m_equationsOfStateNames.emplace_back( eosName );
+    eosParams->m_equationsOfStateNames.emplace_back( eosName );
+    auto * cv = const_cast< CriticalVolume * >( parameters->get< CriticalVolume >() );
+    cv->m_componentCriticalVolume.resize( n );
+    TestFluid< n >::populateArray( cv->m_componentCriticalVolume, fluid->criticalVolume );
+    NegativeTwoPhaseFlashModel model( "Flash", fluid->getComponentProperties(), *parameters, types );
+    auto const flash = model.createKernelWrapper();
+    constitutive::compositional::FlashData data;
+    data.liquidEos = eos;
+    data.vapourEos = eos;
+    stackArray2d< real64, n > k( 1, n );
+    k.zero();
+    constexpr real64 denorm = std::numeric_limits< real64 >::denorm_min();
+    for( real64 const trace : { 0.0, 2.0 * denorm, 1e-14, 1e-10, 2e-10, 1e-14, 0.0 } )
+    {
+      SCOPED_TRACE( trace );
+      stackArray1d< real64, n > z( n );
+      TestFluid< n >::populateArray( z, Feed< n >{ 0.5 - 1.5 * trace, 0.5, trace, 0.5 * trace } );
+      StackArray< real64, 3, 2, multifluid::LAYOUT_PHASE > fraction( 1, 1, 2 );
+      StackArray< real64, 4, 2*nd, multifluid::LAYOUT_PHASE_DC > df( 1, 1, 2, nd );
+      StackArray< real64, 4, 2*n, multifluid::LAYOUT_PHASE_DC > comp( 1, 1, 2, n );
+      StackArray< real64, 5, 2*n *nd, multifluid::LAYOUT_PHASE_COMP_DC > dc( 1, 1, 2, n, nd );
+      flash.compute( properties, pressure, temperature, z.toSliceConst(), k.toSlice(),
+                     NegativeTwoPhaseFlashModelUpdate::PhaseProp::SliceType( fraction[0][0], df[0][0] ),
+                     NegativeTwoPhaseFlashModelUpdate::PhaseComp::SliceType( comp[0][0], dc[0][0] ) );
+      real64 const beta = fraction[0][0][1];
+      ASSERT_GT( beta, 0.0 );
+      ASSERT_LT( beta, 1.0 );
+      auto const x = comp[0][0][0];
+      auto const y = comp[0][0][1];
+      stackArray1d< real64, n > logPhiL( n ), logPhiV( n );
+      FugacityCalculator::computeLogFugacity( n, pressure, temperature, x.toSliceConst(), properties, eos, data, logPhiL.toSlice() );
+      FugacityCalculator::computeLogFugacity( n, pressure, temperature, y.toSliceConst(), properties, eos, data, logPhiV.toSlice() );
+      for( integer ic = 0; ic < n; ++ic )
+      {
+        SCOPED_TRACE( ic );
+        if( z[ic] == 0.0 )
+        {
+          EXPECT_DOUBLE_EQ( x[ic], 0.0 );
+          EXPECT_DOUBLE_EQ( y[ic], 0.0 );
+        }
+        else if( z[ic] < std::numeric_limits< real64 >::min() )
+        {
+          // Evaluate in units of the smallest representable value. The dilute phase
+          // can round to zero while the enriched phase still carries the component.
+          real64 const K = std::exp( logPhiL[ic] - logPhiV[ic] );
+          real64 const expectedX = ( z[ic] / denorm ) / ( 1.0 - beta + beta * K );
+          EXPECT_NEAR( x[ic] / denorm, expectedX, 1.0 );
+          EXPECT_NEAR( y[ic] / denorm, K * expectedX, 1.0 );
+          EXPECT_NEAR( ( 1.0 - beta ) * ( x[ic] / denorm ) + beta * ( y[ic] / denorm ), z[ic] / denorm, 1.0 );
+        }
+        else
+        {
+          ASSERT_GT( x[ic], 0.0 );
+          ASSERT_GT( y[ic], 0.0 );
+          EXPECT_NEAR( ( 1.0 - beta ) * x[ic] + beta * y[ic], z[ic], 1e-7 * z[ic] );
+          EXPECT_NEAR( std::log( y[ic] / x[ic] ), logPhiL[ic] - logPhiV[ic], 1e-6 );
+        }
+      }
     }
   }
 }

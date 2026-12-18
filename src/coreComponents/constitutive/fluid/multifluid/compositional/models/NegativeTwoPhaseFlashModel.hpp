@@ -210,6 +210,7 @@ public:
       // k-values are equal. They need not be equal to one: with all k-values above (below) one the
       // Rachford-Rice solve returns a vapour fraction of one (zero) and the normalised phase
       // compositions are both equal to the feed.
+      bool hasPositiveTrace = false;
       real64 minLogK = LvArray::NumericLimits< real64 >::max;
       real64 maxLogK = -LvArray::NumericLimits< real64 >::max;
       for( integer ic = 0; ic < m_numComponents; ++ic )
@@ -219,6 +220,10 @@ public:
           real64 const logK = LvArray::math::log( kVapourLiquid[ic] );
           minLogK = LvArray::math::min( minLogK, logK );
           maxLogK = LvArray::math::max( maxLogK, logK );
+        }
+        else if( compFraction[ic] > 0.0 )
+        {
+          hasPositiveTrace = true;
         }
       }
       // The same restart is used when the flash did not converge: with all the starting k-values on
@@ -277,6 +282,26 @@ public:
         real64 const vapourFraction = phaseFraction.value[m_vapourIndex];
         flashStatus = ( allAboveOne && 1.0 - vapourFraction < MultiFluidConstants::epsilon ) ||
                       ( allBelowOne && vapourFraction < MultiFluidConstants::epsilon );
+      }
+
+      // A positive species below the presence cutoff did not participate in the bulk
+      // flash. For a physical split, restore it to the equilibrium and lever-rule
+      // equations before differentiating. Exactly absent components stay excluded.
+      real64 const bulkBeta = phaseFraction.value[m_vapourIndex];
+      if( flashStatus && m_useTangentPlaneStability && hasPositiveTrace &&
+          MultiFluidConstants::epsilon < bulkBeta && bulkBeta < 1.0 - MultiFluidConstants::epsilon )
+      {
+        for( integer jc = 0; jc < m_numComponents; ++jc )
+        {
+          real64 const x = phaseCompFraction.value( m_liquidIndex, jc );
+          real64 const y = phaseCompFraction.value( m_vapourIndex, jc );
+          kVapourLiquid[jc] = ( compFraction[jc] > MultiFluidConstants::minForSpeciesPresence && x > 0.0 && y > 0.0 ) ? y / x : 1.0;
+        }
+        flashStatus = NegativeTwoPhaseFlash::compute( m_numComponents, pressure, temperature, compFraction,
+                                                      componentProperties, m_flashData, m_continuousFlashParameters.toSliceConst(),
+                                                      m_discreteFlashParameters.toSliceConst(), kValues,
+                                                      phaseFraction.value[m_vapourIndex], phaseCompFraction.value[m_liquidIndex],
+                                                      phaseCompFraction.value[m_vapourIndex], true );
       }
 
 #if defined(GEOS_DEVICE_COMPILE)

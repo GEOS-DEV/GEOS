@@ -63,6 +63,7 @@ public:
    * @param[out] liquidComposition Calculated composition of the liquid phase (x_i).
    * @param[out] vapourComposition Calculated composition of the vapor phase (y_i).
    *
+   * @param[in] includeTraceComponents Include positive trace species when polishing an established split.
    * @return True if the flash calculation was successful; false otherwise.
    */
   template< int USD1, int USD2 >
@@ -78,7 +79,8 @@ public:
                        arraySlice2d< real64, USD1 > const & kValues,
                        real64 & vapourPhaseMoleFraction,
                        arraySlice1d< real64, USD2 > const & liquidComposition,
-                       arraySlice1d< real64, USD2 > const & vapourComposition );
+                       arraySlice1d< real64, USD2 > const & vapourComposition,
+                       bool const includeTraceComponents = false );
 
   /**
    * @brief Calculate derivatives from the two-phase negative flash
