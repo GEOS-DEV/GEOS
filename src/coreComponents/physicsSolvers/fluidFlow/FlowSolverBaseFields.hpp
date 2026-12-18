@@ -272,6 +272,15 @@ DECLARE_FIELD( fractureCreationTime,
                LEVEL_1,
                WRITE_AND_READ,
                "The creation time for the fracture cell." );
+
+DECLARE_FIELD( deferredCarterLeakoff,
+               "deferredCarterLeakoff",
+               array1d< real64 >,
+               0,
+               LEVEL_1,
+               WRITE_AND_READ,
+               "The part of the Carter leak-off deferred to later steps, as a volume per unit area [m], because the fluid "
+               "stored in the fracture element could not supply it in earlier steps." );
 }
 
 }
