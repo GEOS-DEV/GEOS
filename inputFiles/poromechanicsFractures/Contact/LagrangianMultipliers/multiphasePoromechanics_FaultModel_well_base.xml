@@ -18,9 +18,9 @@
       phaseNames="{ gas, water }"
       componentNames="{ co2, water }"
       componentMolarWeight="{ 44e-3, 18e-3 }"
-      pressureCoordinates="{1e6, 10e7}"
+      pressureCoordinates="{1e5, 1e8}"
       pressureInterval="5e4"
-      temperatureCoordinates="{367.15, 369.15}"
+      temperatureCoordinates="{288.15, 369.15}"
       temperatureInterval="1" />
 
     <BiotPorosity

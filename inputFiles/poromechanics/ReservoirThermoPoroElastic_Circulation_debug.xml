@@ -62,7 +62,7 @@
       logLevel="1"
       isThermal="1"
       discretization="tpfaFlow"
-      temperature="0.0"
+      temperature="273.15"
       targetRegions="{ Domain }"/>
 
     <WellManager
@@ -78,7 +78,7 @@
         enableCrossflow="0"
         useSurfaceConditions="1"
         surfacePressure="101325"
-        surfaceTemperature="20"
+        surfaceTemperature="293.15"
         writeCSV="1">
         <MinimumBHPConstraint
           name="minbhp"
@@ -96,7 +96,7 @@
         enableCrossflow="0"
         useSurfaceConditions="1"
         surfacePressure="101325"
-        surfaceTemperature="20"
+        surfaceTemperature="293.15"
         writeCSV="1">
         <MaximumBHPConstraint
           name="maxbhp"
@@ -106,7 +106,7 @@
           name="maxvolrateinj"
           constraintScheduleTableName="injectorTotalRateTable"
           injectionStream="{ 1.0, 0.0 }"
-          injectionTemperature="20"/>
+          injectionTemperature="293.15"/>
       </SinglePhaseWell>
     </WellManager>
   </Solvers>

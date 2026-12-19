@@ -1,6 +1,6 @@
 baselines:
   bucket: geosx
-  baseline: integratedTests/baseline_integratedTests-pr4214-18222-81f235d
+  baseline: integratedTests/baseline_integratedTests-pr4216-18241-02144e4
 allow_fail:
   all: ''
   streak: ''

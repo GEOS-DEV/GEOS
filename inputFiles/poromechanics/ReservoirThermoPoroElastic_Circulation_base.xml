@@ -38,7 +38,7 @@
     <SolidInternalEnergy
       name="rockInternalEnergy"
       referenceVolumetricHeatCapacity="2.4e6"
-      referenceTemperature="0.0"
+      referenceTemperature="273.15"
       referenceInternalEnergy="0.0"/>
     
     <ThermalCompressibleSinglePhaseFluid
@@ -51,6 +51,7 @@
       thermalExpansionCoeff="0.0"
       viscosibility="0.0"
       specificHeatCapacity="4.2e3"
+      referenceTemperature="273.15"
       referenceInternalEnergy="0.001"/>          
 
     <ConstantPermeability

@@ -124,12 +124,14 @@ WellControls::WellControls( string const & name, Group * const parent )
   registerWrapper( viewKeyStruct::surfacePressureString(), &m_surfacePres ).
     setDefaultValue( 0 ).
     setInputFlag( InputFlags::OPTIONAL ).
-    setDescription( "Surface pressure used to compute volumetric rates when surface conditions are used [Pa]" );
+    setDescription( "Surface pressure used to compute volumetric rates when surface conditions are used [Pa].\n"
+                    "Required, and positive, when useSurfaceConditions=1, e.g. 101325 Pa for the standard conditions" );
 
   registerWrapper( viewKeyStruct::surfaceTemperatureString(), &m_surfaceTemp ).
     setDefaultValue( 0 ).
     setInputFlag( InputFlags::OPTIONAL ).
-    setDescription( "Surface temperature used to compute volumetric rates when surface conditions are used [K]" );
+    setDescription( "Surface temperature used to compute volumetric rates when surface conditions are used [K].\n"
+                    "Required, and positive, when useSurfaceConditions=1, e.g. 288.71 K (60 F) for the standard conditions" );
 
   registerWrapper( viewKeyStruct::enableCrossflowString(), &m_isCrossflowEnabled ).
     setDefaultValue( 1 ).
@@ -368,6 +370,21 @@ void WellControls::postInputInitialization()
   GEOS_THROW_IF( m_useSurfaceConditions != 0 && m_useSurfaceConditions != 1,
                  "The flag to select surface/reservoir conditions must be equal to 0 or 1",
                  InputError, getWrapperDataContext( viewKeyStruct::useSurfaceConditionsString() ) );
+
+  // 3.1) with surface conditions, the surface pressure and temperature must be given: their default value of 0 is not
+  // physical and would silently give wrong volumetric rates
+  string const standardConditionsHint =
+    GEOS_FMT( "Set both {} and {}, for instance to the standard conditions of the oil and gas industry: {}=\"101325\" (1 atm, in Pa) and {}=\"288.71\" (60 F, in K)",
+              viewKeyStruct::surfacePressureString(), viewKeyStruct::surfaceTemperatureString(),
+              viewKeyStruct::surfacePressureString(), viewKeyStruct::surfaceTemperatureString() );
+  GEOS_THROW_IF( m_useSurfaceConditions == 1 && m_surfacePres <= 0.0,
+                 GEOS_FMT( "{} is {}, but rates are checked at surface conditions ({}=\"1\"), which needs a positive surface pressure. {}",
+                           viewKeyStruct::surfacePressureString(), m_surfacePres, viewKeyStruct::useSurfaceConditionsString(), standardConditionsHint ),
+                 InputError, getWrapperDataContext( viewKeyStruct::surfacePressureString() ) );
+  GEOS_THROW_IF( m_useSurfaceConditions == 1 && m_surfaceTemp <= 0.0,
+                 GEOS_FMT( "{} is {}, but rates are checked at surface conditions ({}=\"1\"), which needs a positive surface temperature. {}",
+                           viewKeyStruct::surfaceTemperatureString(), m_surfaceTemp, viewKeyStruct::useSurfaceConditionsString(), standardConditionsHint ),
+                 InputError, getWrapperDataContext( viewKeyStruct::surfaceTemperatureString() ) );
 
 
 
