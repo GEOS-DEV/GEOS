@@ -5,6 +5,10 @@ This file is designed to track changes to the integrated test baselines.
 Any developer who updates the baseline ID in the .integrated_tests.yaml file is expected to create an entry in this file with the pull request number, date, and their justification for rebaselining.
 These notes should be in reverse-chronological order, and use the following time format: (YYYY-MM-DD).
 
+PR #4216 (2026-12-18) <https://storage.googleapis.com/geosx/integratedTests/baseline_integratedTests-pr4216-18241-02144e4.tar.gz>
+=====================
+Require surface pressure and temperature with useSurfaceConditions.
+
 PR #4214 (2026-12-18) <https://storage.googleapis.com/geosx/integratedTests/baseline_integratedTests-pr4214-18222-81f235d.tar.gz>
 =====================
 Fix upwind the enthalpy in the thermal single-phase well energy flux.

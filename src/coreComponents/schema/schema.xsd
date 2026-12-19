@@ -6364,9 +6364,11 @@ Setting cycleFrequency='1' will update the pressure every timestep, note that is
 		<!--statusTableName => Name of the well status table when the status of the well is a time dependent function. 
 If the status function evaluates to a positive value at the current time, the well will be open otherwise the well will be shut.-->
 		<xsd:attribute name="statusTableName" type="groupNameRef" default="" />
-		<!--surfacePressure => Surface pressure used to compute volumetric rates when surface conditions are used [Pa]-->
+		<!--surfacePressure => Surface pressure used to compute volumetric rates when surface conditions are used [Pa].
+Required, and positive, when useSurfaceConditions=1, e.g. 101325 Pa for the standard conditions-->
 		<xsd:attribute name="surfacePressure" type="real64" default="0" />
-		<!--surfaceTemperature => Surface temperature used to compute volumetric rates when surface conditions are used [K]-->
+		<!--surfaceTemperature => Surface temperature used to compute volumetric rates when surface conditions are used [K].
+Required, and positive, when useSurfaceConditions=1, e.g. 288.71 K (60 F) for the standard conditions-->
 		<xsd:attribute name="surfaceTemperature" type="real64" default="0" />
 		<!--timeStepFromTables => Choose time step to honor rates/bhp tables time intervals-->
 		<xsd:attribute name="timeStepFromTables" type="integer" default="0" />
@@ -6610,9 +6612,11 @@ Setting cycleFrequency='1' will update the pressure every timestep, note that is
 		<!--statusTableName => Name of the well status table when the status of the well is a time dependent function. 
 If the status function evaluates to a positive value at the current time, the well will be open otherwise the well will be shut.-->
 		<xsd:attribute name="statusTableName" type="groupNameRef" default="" />
-		<!--surfacePressure => Surface pressure used to compute volumetric rates when surface conditions are used [Pa]-->
+		<!--surfacePressure => Surface pressure used to compute volumetric rates when surface conditions are used [Pa].
+Required, and positive, when useSurfaceConditions=1, e.g. 101325 Pa for the standard conditions-->
 		<xsd:attribute name="surfacePressure" type="real64" default="0" />
-		<!--surfaceTemperature => Surface temperature used to compute volumetric rates when surface conditions are used [K]-->
+		<!--surfaceTemperature => Surface temperature used to compute volumetric rates when surface conditions are used [K].
+Required, and positive, when useSurfaceConditions=1, e.g. 288.71 K (60 F) for the standard conditions-->
 		<xsd:attribute name="surfaceTemperature" type="real64" default="0" />
 		<!--timeStepFromTables => Choose time step to honor rates/bhp tables time intervals-->
 		<xsd:attribute name="timeStepFromTables" type="integer" default="0" />

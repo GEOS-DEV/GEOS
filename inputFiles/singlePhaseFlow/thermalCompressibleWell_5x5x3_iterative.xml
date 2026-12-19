@@ -47,7 +47,9 @@
         type="producer"
         control="totalVolRate"
         enableCrossflow="0"
-        useSurfaceConditions="1">
+        useSurfaceConditions="1"
+        surfacePressure="101325"
+        surfaceTemperature="288.71">
         <ProductionVolumeRateConstraint
           name="maxwatprod"
           volumeRate="10e-5"/>
