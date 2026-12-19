@@ -169,7 +169,7 @@ struct ConstraintHelper
     // current constraint value
     arrayView1d< real64 > const & currentPhaseVolRate =
       wellControls.getReference< array1d< real64 > >( CompositionalMultiphaseWell::viewKeyStruct::currentPhaseVolRateString() );
-    integer const useSurfaceConditions = wellControls.useSurfaceConditions();
+    integer const useSegmentDerivatives = wellControls.flashUsesSegmentConditions();
 
     // residual
     real64 controlEqn =  currentPhaseVolRate[ip] - targetPhaseRate;
@@ -187,7 +187,7 @@ struct ConstraintHelper
                                 compFrac,
                                 dCompFrac_dCompDens,
                                 &dControlEqn,
-                                &useSurfaceConditions,
+                                &useSegmentDerivatives,
                                 localRhs,
                                 controlEqn,
                                 eqnRowIndex,
@@ -208,13 +208,13 @@ struct ConstraintHelper
                                                          - dPhaseDens[iwelemRef][0][ip][Deriv::dP] * phaseFracTimesPhaseDensInv * phaseDensInv;
 
         // divide the total mass/molar rate by the (phase density * phase fraction) to get the phase volumetric rate
-        dControlEqn[COFFSET_WJ::dP] = ( useSurfaceConditions ==  0 ) * currentTotalRate * dPhaseFracTimesPhaseDensInv_dPres;
+        dControlEqn[COFFSET_WJ::dP] = ( useSegmentDerivatives == 1 ) * currentTotalRate * dPhaseFracTimesPhaseDensInv_dPres;
         dControlEqn[COFFSET_WJ::dQ] = phaseFracTimesPhaseDensInv;
         if constexpr (IS_THERMAL )
         {
           real64 const dPhaseFracTimesPhaseDensInv_dTemp = dPhaseFrac[iwelemRef][0][ip][Deriv::dT] * phaseDensInv
                                                            - dPhaseDens[iwelemRef][0][ip][Deriv::dT] * phaseFracTimesPhaseDensInv * phaseDensInv;
-          dControlEqn[COFFSET_WJ::dT] = ( useSurfaceConditions ==  0 ) * currentTotalRate * dPhaseFracTimesPhaseDensInv_dTemp;
+          dControlEqn[COFFSET_WJ::dT] = ( useSegmentDerivatives == 1 ) * currentTotalRate * dPhaseFracTimesPhaseDensInv_dTemp;
         }
 
         for( integer ic = 0; ic < NC; ++ic )
@@ -278,7 +278,7 @@ struct ConstraintHelper
     // current constraint value
     real64 const & currentTotalVolRate =
       wellControls.getReference< real64 >( CompositionalMultiphaseWell::viewKeyStruct::currentTotalVolRateString() );
-    integer const useSurfaceConditions = wellControls.useSurfaceConditions();
+    integer const useSegmentDerivatives = wellControls.flashUsesSegmentConditions();
 
     // residual
     real64 controlEqn =  currentTotalVolRate - targetTotalVolRate;
@@ -293,7 +293,7 @@ struct ConstraintHelper
                                 compFrac,
                                 dCompFrac_dCompDens,
                                 &dControlEqn,
-                                &useSurfaceConditions,
+                                &useSegmentDerivatives,
                                 localRhs,
                                 controlEqn,
                                 eqnRowIndex,
@@ -320,10 +320,10 @@ struct ConstraintHelper
 
       // Compute derivatives  dP dT
       real64 const dTotalDensInv_dPres = -dTotalDens[iwelemRef][0][Deriv::dP] * totalDensInv * totalDensInv;
-      dControlEqn[COFFSET_WJ::dP] = ( useSurfaceConditions ==  0 ) * currentTotalRate * dTotalDensInv_dPres;
+      dControlEqn[COFFSET_WJ::dP] = ( useSegmentDerivatives == 1 ) * currentTotalRate * dTotalDensInv_dPres;
       if constexpr ( IS_THERMAL )
       {
-        dControlEqn[COFFSET_WJ::dT] = ( useSurfaceConditions ==  0 ) * currentTotalRate * -dTotalDens[iwelemRef][0][Deriv::dT] * totalDensInv * totalDensInv;
+        dControlEqn[COFFSET_WJ::dT] = ( useSegmentDerivatives == 1 ) * currentTotalRate * -dTotalDens[iwelemRef][0][Deriv::dT] * totalDensInv * totalDensInv;
       }
 
       dControlEqn[COFFSET_WJ::dQ] = totalDensInv;
@@ -384,7 +384,7 @@ struct ConstraintHelper
     // fix to use stored massrate
     real64 const & currentTotalVolRate =
       wellControls.getReference< real64 >( CompositionalMultiphaseWell::viewKeyStruct::currentTotalVolRateString() );
-    integer const useSurfaceConditions = wellControls.useSurfaceConditions();
+    integer const useSegmentDerivatives = wellControls.flashUsesSegmentConditions();
 
     // residual
     real64 controlEqn =  massDensity*currentTotalVolRate - targetMassRate;
@@ -400,7 +400,7 @@ struct ConstraintHelper
                                 compFrac,
                                 dCompFrac_dCompDens,
                                 &dControlEqn,
-                                &useSurfaceConditions,
+                                &useSegmentDerivatives,
                                 localRhs,
                                 controlEqn,
                                 eqnRowIndex,
@@ -427,10 +427,10 @@ struct ConstraintHelper
 
       // Compute derivatives  dP dT
       real64 const dTotalDensInv_dPres = -dTotalDens[iwelemRef][0][Deriv::dP] * totalDensInv * totalDensInv;
-      dControlEqn[COFFSET_WJ::dP] = ( useSurfaceConditions ==  0 )*massDensity * currentTotalRate * dTotalDensInv_dPres;
+      dControlEqn[COFFSET_WJ::dP] = ( useSegmentDerivatives == 1 )*massDensity * currentTotalRate * dTotalDensInv_dPres;
       if constexpr ( IS_THERMAL )
       {
-        dControlEqn[COFFSET_WJ::dT] = ( useSurfaceConditions ==  0 ) * massDensity* currentTotalRate * -dTotalDens[iwelemRef][0][Deriv::dT] * totalDensInv * totalDensInv;
+        dControlEqn[COFFSET_WJ::dT] = ( useSegmentDerivatives == 1 ) * massDensity* currentTotalRate * -dTotalDens[iwelemRef][0][Deriv::dT] * totalDensInv * totalDensInv;
       }
 
       dControlEqn[COFFSET_WJ::dQ] = massDensity*totalDensInv;
