@@ -100,6 +100,9 @@ public:
   virtual void
   resetStateToBeginningOfStep( DomainPartition & domain ) override;
 
+  virtual void
+  updateStateAfterReset( DomainPartition & domain ) override;
+
   void updateState( DomainPartition & domain ) override final;
 
   void assembleContact( DomainPartition & domain,
