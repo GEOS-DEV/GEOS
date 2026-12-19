@@ -47,7 +47,11 @@ struct StateUpdateKernel
    * @param[out] aperture the aperture
    * @param[in] oldHydraulicAperture the old hydraulic aperture
    * @param[out] hydraulicAperture the effecture aperture
+   * @param[out] dHydraulicAperture_dNormalJump the derivative of the hydraulic aperture wrt the normal jump
    * @param[in] fractureTraction the fracture traction
+   * @param[in] fractureState the fracture state
+   * @param[in] closedIgnoresPositiveJump if true, a closed (non-open) element uses min( normal jump, 0 ),
+   *            since a positive normal jump there is regularization slack, not an opening
    */
   template< typename POLICY, typename POROUS_WRAPPER, typename HYDRAULIC_APERTURE_WRAPPER >
   static void
@@ -62,22 +66,34 @@ struct StateUpdateKernel
           arrayView1d< real64 > const & aperture,
           arrayView1d< real64 const > const & oldHydraulicAperture,
           arrayView1d< real64 > const & hydraulicAperture,
+          arrayView1d< real64 > const & dHydraulicAperture_dNormalJump,
           arrayView2d< real64 const > const & fractureTraction,
-          arrayView1d< integer > const & fractureState )
+          arrayView1d< integer > const & fractureState,
+          bool const closedIgnoresPositiveJump = false )
   {
 
     forAll< POLICY >( size, [=] GEOS_HOST_DEVICE ( localIndex const k )
     {
       // update aperture to be equal to the normal displacement jump
       aperture[k] = dispJump[k][0]; // the first component of the jump is the normal one.
+      bool const clipped = closedIgnoresPositiveJump
+                           && fractureState[k] != fields::contact::FractureState::Open
+                           && aperture[k] > 0.0;
+      if( clipped )
+      {
+        aperture[k] = 0.0;
+      }
 
-      real64 dHydraulicAperture_dNormalJump = 0.0;
       real64 dHydraulicAperture_dNormalTraction = 0.0;
       hydraulicAperture[k] = contactWrapper.computeHydraulicAperture( aperture[k],
                                                                       fractureTraction[k][0],
                                                                       fractureState[k],
-                                                                      dHydraulicAperture_dNormalJump,
+                                                                      dHydraulicAperture_dNormalJump[k],
                                                                       dHydraulicAperture_dNormalTraction );
+      if( clipped )
+      {
+        dHydraulicAperture_dNormalJump[k] = 0.0;
+      }
 
       deltaVolume[k] = hydraulicAperture[k] * area[k] - volume[k];
 
@@ -87,7 +103,7 @@ struct StateUpdateKernel
       porousMaterialWrapper.updateStateFromPressureApertureJumpAndTraction( k, 0, pressure[k],
                                                                             oldHydraulicAperture[k],
                                                                             hydraulicAperture[k],
-                                                                            dHydraulicAperture_dNormalJump,
+                                                                            dHydraulicAperture_dNormalJump[k],
                                                                             jump,
                                                                             traction );
 
