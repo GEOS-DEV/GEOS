@@ -672,7 +672,7 @@ protected:
   integer const m_numDof;
 
   /// Index of the target phase
-  integer m_targetPhaseIndex;
+  integer m_targetPhaseIndex = -1;
 
   /// Time step size
   real64 const m_dt;
@@ -688,7 +688,7 @@ protected:
 
   /// Controls
   ConstraintTypeId const m_currentControl;
-  real64 m_constraintValue;
+  real64 m_constraintValue = 0.0;
   real64 m_targetBHP;
 
 
