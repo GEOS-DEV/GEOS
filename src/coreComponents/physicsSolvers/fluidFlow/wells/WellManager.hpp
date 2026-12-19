@@ -448,16 +448,16 @@ private:
 
 
   /// number of phases
-  integer m_numFluidPhases;
+  integer m_numFluidPhases = 0;
 
   /// number of components
-  integer m_numFluidComponents;
+  integer m_numFluidComponents = 0;
 
   /// number of degrees of freedom per well element
-  integer m_numDofPerWellElement;
+  integer m_numDofPerWellElement = 0;
 
   /// number of degrees of freedom per reservoir element
-  integer m_numDofPerResElement;
+  integer m_numDofPerResElement = 0;
 
   /// minimum value of the scaling factor obtained by enforcing maxCompFracChange
   real64 m_minScalingFactor;
