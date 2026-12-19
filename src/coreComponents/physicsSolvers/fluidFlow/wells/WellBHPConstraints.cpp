@@ -72,15 +72,21 @@ void BHPConstraint< T >::postInputInitialization()
 
 
 template< BHPConstraintTypeId T >
+real64 BHPConstraint< T >::currentValue( WellConstraintBase const & currentConstraint ) const
+{
+  return currentConstraint.bottomHolePressure();
+}
+
+template< BHPConstraintTypeId T >
 bool BHPConstraint< T >::checkViolation( WellConstraintBase const & currentConstraint, real64 const & currentTime ) const
 {
   if constexpr (T == BHPConstraintTypeId::MAX)
   {
-    return currentConstraint.bottomHolePressure() > getConstraintValue( currentTime );
+    return currentValue( currentConstraint ) > getConstraintValue( currentTime );
   }
   else
   {
-    return currentConstraint.bottomHolePressure() < getConstraintValue( currentTime );
+    return currentValue( currentConstraint ) < getConstraintValue( currentTime );
   }
 }
 

@@ -114,6 +114,8 @@ public:
 
   virtual bool checkViolation( WellConstraintBase const & currentConstraint, real64 const & currentTime ) const override;
 
+  virtual real64 currentValue( WellConstraintBase const & currentConstraint ) const override;
+
   /**
    * @brief Getter for the reference elevation where the BHP control is enforced
    * @return the reference elevation
