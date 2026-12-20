@@ -3065,6 +3065,12 @@ void SurfaceGenerator::calculateNodeAndFaceSif( DomainPartition const & domain,
   arrayView1d< localIndex const > const & childNodeIndices = nodeManager.getField< fields::childIndex >();
   arrayView1d< localIndex const > const & parentNodeIndices = nodeManager.getField< fields::parentIndex >();
 
+  // SIF of an energy release rate; negative if the energy release rate is negative or the fracture is closed.
+  auto const signedSIF = []( real64 const energyReleaseRate, real64 const opening ) -> real64
+  {
+    return ( energyReleaseRate > 0.0 && opening >= 0.0 ? 1.0 : -1.0 ) * sqrt( fabs( energyReleaseRate ) );
+  };
+
   ConstitutiveManager const & constitutiveManager = domain.getConstitutiveManager();
   m_solidMaterialFullIndex.resize( elementManager.numRegions() );
   elementManager.forElementRegionsComplete< CellElementRegion >( [&]( localIndex regionIndex,
@@ -3314,15 +3320,9 @@ void SurfaceGenerator::calculateNodeAndFaceSif( DomainPartition const & domain,
               tipArea *= 2.0;
             }
 
-            // Signed energy release rate, Wu et al. (2021), eq. 4; a negative value gives a negative SIF.
+            // Energy release rate without absolute value, Wu et al. (2021), eq. 4.
             real64 const energyReleaseRate = LvArray::tensorOps::AiBi< 3 >( tipNodeForce, trailingNodeDisp ) / 2.0 / tipArea;
-            tipNodeSIF = std::copysign( sqrt( fabs( energyReleaseRate ) ), energyReleaseRate );
-
-            // Invert SIF if aperture is negative (confining stress).
-            if( LvArray::tensorOps::AiBi< 3 >( trailingNodeDisp, faceNormalVector ) < 0.0 )
-            {
-              tipNodeSIF = -fabs( tipNodeSIF );
-            }
+            tipNodeSIF = signedSIF( energyReleaseRate, LvArray::tensorOps::AiBi< 3 >( trailingNodeDisp, faceNormalVector ) );
 
             SIFNode_All[nodeIndex].emplace_back( tipNodeSIF );
 
@@ -3369,16 +3369,9 @@ void SurfaceGenerator::calculateNodeAndFaceSif( DomainPartition const & domain,
 
 //              if( tipForce[0] > 0.0 )
                 {
-                  // Signed mode I energy release rate, consistent with the node value.
-                  real64 const energyReleaseRateI = tipForce[0] * tipOpening[0] / 2.0 / tipArea;
-                  SIF_I = std::copysign( sqrt( fabs( energyReleaseRateI ) ), energyReleaseRateI );
+                  SIF_I = signedSIF( tipForce[0] * tipOpening[0] / 2.0 / tipArea, tipOpening[0] );
                   SIF_II = pow( fabs( tipForce[1] * tipOpening[1] / 2.0 / tipArea ), 0.5 );
 //              SIF_III = pow( fabs( tipForce[2] * tipOpening[2] / 2.0 / tipArea ), 0.5 );
-                }
-
-                if( tipOpening[0] < 0 )
-                {
-                  SIF_I = -fabs( SIF_I );
                 }
 
                 if( tipForce[1] < 0.0 )
