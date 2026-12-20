@@ -4,7 +4,8 @@ set( mesh_tests
      testComputationalGeometry.cpp
      testGeometricObjects.cpp
      testGraphColoring.cpp
-     testMeshEnums.cpp )
+     testMeshEnums.cpp
+     testWellChord.cpp )
      
 
 set( mesh_tests_mpi

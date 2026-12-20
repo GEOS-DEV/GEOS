@@ -62,7 +62,7 @@ The perforation terms are obtained with:
 
 where :math:`\Delta \Phi = p_i - p^{res} + \rho_{m,i} g \Delta d_{i,perf}` is the potential difference between the segment center and the reservoir center.
 In the expression of the potential difference, the mixture density is computed as :math:`\rho_{m,i} = \sum_{\ell} S_{\ell,i} \rho_{\ell,i}`.
-The well index, :math:`WI`, is currently an input of the simulator.
+The well index, :math:`WI`, is computed by GEOS from the element geometry, the permeability and the well direction, or given in the XML input, as described in :ref:`WellIndex`.
 The superscript :math:`res` means that the variable is evaluated at the center of the reservoir element.
 
 Volume Constraint Equation
