@@ -6171,6 +6171,11 @@ Information output from lower logLevels is added with the desired log level
 		<xsd:attribute name="nodeBasedSIF" type="integer" default="0" />
 		<!--targetRegions => Allowable regions that the solver may be applied to. Note that this does not indicate that the solver will be applied to these regions, only that allocation will occur such that the solver may be applied to these regions. The decision about what regions this solver will beapplied to rests in the EventManager.-->
 		<xsd:attribute name="targetRegions" type="groupNameRef_array" use="required" />
+		<!--tipFaceSplitCriterion => Rule for selecting the tip faces to split once a tip node is critical (SIF-to-toughness ratio > 1); node-based criterion only (nodeBasedSIF="1"). Options are:
+* maxNodeSIF: split the tip faces of a critical tip node based on the face SIF (maximum over the face's tip nodes)
+* minNodeSIF: split a tip face if the minimum SIF-to-toughness ratio of the two nodes of one of its tip edges is > 1
+* meanNodeSIF: split a tip face if the mean SIF-to-toughness ratio of the two nodes of one of its tip edges is > 1-->
+		<xsd:attribute name="tipFaceSplitCriterion" type="geos_SurfaceGenerator_TipFaceSplitCriterion" default="maxNodeSIF" />
 		<!--toughnessScalingFactor => Scaling factor for the rock toughness of the solid material-->
 		<xsd:attribute name="toughnessScalingFactor" type="real64" default="0" />
 		<!--usePhysicsScaling => Enable physics-based scaling of the linear system. Default: true.-->
@@ -6184,6 +6189,11 @@ When set to `all` output both convergence & iteration information to a csv.-->
 		<!--name => A name is required for any non-unique nodes-->
 		<xsd:attribute name="name" type="groupName" use="required" />
 	</xsd:complexType>
+	<xsd:simpleType name="geos_SurfaceGenerator_TipFaceSplitCriterion">
+		<xsd:restriction base="xsd:string">
+			<xsd:pattern value=".*[\[\]`$].*|maxNodeSIF|minNodeSIF|meanNodeSIF" />
+		</xsd:restriction>
+	</xsd:simpleType>
 	<xsd:complexType name="WellManagerType">
 		<xsd:choice minOccurs="0" maxOccurs="unbounded">
 			<xsd:element name="CompositionalMultiphaseWell" type="CompositionalMultiphaseWellType">
