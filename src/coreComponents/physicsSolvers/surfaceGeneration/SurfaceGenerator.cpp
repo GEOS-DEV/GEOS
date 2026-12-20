@@ -3314,13 +3314,14 @@ void SurfaceGenerator::calculateNodeAndFaceSif( DomainPartition const & domain,
               tipArea *= 2.0;
             }
 
-            tipNodeSIF = pow( (fabs( tipNodeForce[0] * trailingNodeDisp[0] / 2.0 / tipArea ) + fabs( tipNodeForce[1] * trailingNodeDisp[1] / 2.0 / tipArea )
-                               + fabs( tipNodeForce[2] * trailingNodeDisp[2] / 2.0 / tipArea )), 0.5 );
+            // Signed energy release rate, Wu et al. (2021), eq. 4; a negative value gives a negative SIF.
+            real64 const energyReleaseRate = LvArray::tensorOps::AiBi< 3 >( tipNodeForce, trailingNodeDisp ) / 2.0 / tipArea;
+            tipNodeSIF = std::copysign( sqrt( fabs( energyReleaseRate ) ), energyReleaseRate );
 
             // Invert SIF if aperture is negative (confining stress).
             if( LvArray::tensorOps::AiBi< 3 >( trailingNodeDisp, faceNormalVector ) < 0.0 )
             {
-              tipNodeSIF *= -1;
+              tipNodeSIF = -fabs( tipNodeSIF );
             }
 
             SIFNode_All[nodeIndex].emplace_back( tipNodeSIF );
@@ -3368,14 +3369,16 @@ void SurfaceGenerator::calculateNodeAndFaceSif( DomainPartition const & domain,
 
 //              if( tipForce[0] > 0.0 )
                 {
-                  SIF_I = pow( fabs( tipForce[0] * tipOpening[0] / 2.0 / tipArea ), 0.5 );
+                  // Signed mode I energy release rate, consistent with the node value.
+                  real64 const energyReleaseRateI = tipForce[0] * tipOpening[0] / 2.0 / tipArea;
+                  SIF_I = std::copysign( sqrt( fabs( energyReleaseRateI ) ), energyReleaseRateI );
                   SIF_II = pow( fabs( tipForce[1] * tipOpening[1] / 2.0 / tipArea ), 0.5 );
 //              SIF_III = pow( fabs( tipForce[2] * tipOpening[2] / 2.0 / tipArea ), 0.5 );
                 }
 
                 if( tipOpening[0] < 0 )
                 {
-                  SIF_I *= -1.0;
+                  SIF_I = -fabs( SIF_I );
                 }
 
                 if( tipForce[1] < 0.0 )
