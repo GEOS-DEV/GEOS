@@ -66,7 +66,8 @@
         name="wellControls2"
         type="injector"
         control="totalVolRate"
-        estimateWellSolution="1">
+        estimateWellSolution="1"
+        maxAbsoluteTemperatureChange="5">
         <MaximumBHPConstraint
           name="maxbhp"
           targetBHP="1e8"
@@ -212,7 +213,7 @@
       componentMolarWeight="{ 44e-3, 18e-3 }"
       pressureCoordinates="{1.0e6, 7.5e7}"
       pressureInterval="5e5"
-      temperatureCoordinates="{293.15, 369.15}"
+      temperatureCoordinates="{283.15, 379.15}"
       temperatureInterval="10.0" />
 
     <BrooksCoreyRelativePermeability
