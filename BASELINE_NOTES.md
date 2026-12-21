@@ -9,11 +9,15 @@ PR #4182 (2026-12-14) <https://storage.googleapis.com/geosx/integratedTests/base
 =====================
 Add thermal source flux for single and multiphase
 
+PR #4214 (2026-12-18) <https://storage.googleapis.com/geosx/integratedTests/baseline_integratedTests-pr4214-18222-81f235d.tar.gz>
+=====================
+Fix upwind the enthalpy in the thermal single-phase well energy flux.
+
 PR #4206 (2026-12-17) <https://storage.googleapis.com/geosx/integratedTests/baseline_integratedTests-pr4206-18214-794d63f.tar.gz>
 =====================
 Correct the Carter leak-off term in the hydrofracture solver and add an integrated test with Carter leak-off.
 
-PR #4080 (2026-12-17) <https://storage.googleapis.com/geosx/integratedTests/baseline_integratedTests-pr4212-18209-81b5832.tar.gz>
+PR #4212 (2026-12-17) <https://storage.googleapis.com/geosx/integratedTests/baseline_integratedTests-pr4212-18209-81b5832.tar.gz>
 =====================
 Default maxSubSteps raised from 10 to 100.
 
