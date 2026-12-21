@@ -19,6 +19,7 @@
 
 #include "Damage.hpp"
 #include "SolidFields.hpp"
+#include "common/MpiWrapper.hpp"
 
 namespace geos
 {
@@ -39,9 +40,9 @@ Damage< BASE >::Damage( string const & name, Group * const parent ):
     setInputFlag( InputFlags::REQUIRED ).
     setDescription( "Default critical fracture energy" );
 
-  this->registerWrapper( viewKeyStruct::criticalStrainEnergyString(), &m_criticalStrainEnergy ).
+  this->registerWrapper( viewKeyStruct::defaultCriticalStrainEnergyString(), &m_defaultCriticalStrainEnergy ).
     setInputFlag( InputFlags::REQUIRED ).
-    setDescription( "Critical stress in a 1d tension test" );
+    setDescription( "Default critical strain energy in a 1d tension test" );
 
   this->registerWrapper( viewKeyStruct::degradationLowerLimitString(), &m_degradationLowerLimit ).
     setApplyDefaultValue( 0.0 ).
@@ -92,6 +93,8 @@ Damage< BASE >::Damage( string const & name, Group * const parent ):
 
   this->template registerField< fields::solid::criticalFractureEnergy >( &m_criticalFractureEnergy );
 
+  this->template registerField< fields::solid::criticalStrainEnergy >( &m_criticalStrainEnergy );
+
   this->template registerField< fields::solid::tensileStrength >( &m_tensileStrength );
 
   this->template registerField< fields::solid::compressiveStrength >( &m_compressiveStrength );
@@ -111,9 +114,6 @@ void Damage< BASE >::postInputInitialization()
                  "the Cohesive and Nucleation crack models are only supported with the Linear "
                  "local dissipation option",
                  this->getDataContext() );
-  GEOS_ERROR_IF( m_fractureModelType == FractureModelType::Cohesive && m_criticalStrainEnergy <= 0.0,
-                 "criticalStrainEnergy must be positive when the Cohesive crack model is used",
-                 this->getDataContext() );
   GEOS_ERROR_IF( m_fractureModelType == FractureModelType::Nucleation && m_defaultTensileStrength <= 0.0,
                  "tensile strength must be input and positive when the"
                  " Nucleation crack model is used",
@@ -129,6 +129,33 @@ void Damage< BASE >::postInputInitialization()
 }
 
 template< typename BASE >
+void Damage< BASE >::initializePostInitialConditionsPreSubGroups()
+{
+  BASE::initializePostInitialConditionsPreSubGroups();
+
+  // per-cell values can come from initial conditions, so check them once those are applied
+  if( m_fractureModelType == FractureModelType::Cohesive )
+  {
+    arrayView1d< real64 const > const criticalStrainEnergy = m_criticalStrainEnergy;
+
+    localIndex numInvalid = 0;
+    for( localIndex k = 0; k < criticalStrainEnergy.size(); ++k )
+    {
+      if( criticalStrainEnergy[k] <= 0.0 )
+      {
+        ++numInvalid;
+      }
+    }
+
+    localIndex const globalNumInvalid = MpiWrapper::sum( numInvalid );
+    GEOS_ERROR_IF( globalNumInvalid > 0,
+                   GEOS_FMT( "criticalStrainEnergy must be positive in every cell when the Cohesive crack model "
+                             "is used, but {} cell(s) have a non-positive value", globalNumInvalid ),
+                   this->getDataContext() );
+  }
+}
+
+template< typename BASE >
 void Damage< BASE >::allocateConstitutiveData( Group & parent, localIndex const numPts )
 {
   m_newDamage.resize( 0, numPts );
@@ -140,6 +167,7 @@ void Damage< BASE >::allocateConstitutiveData( Group & parent, localIndex const 
   m_extDrivingForce.resize( 0, numPts );
   m_biotCoefficient.resize( parent.size() );
   m_criticalFractureEnergy.resize( parent.size() );
+  m_criticalStrainEnergy.resize( parent.size() );
   m_tensileStrength.resize( parent.size() );
   m_compressiveStrength.resize( parent.size() );
   m_deltaCoefficient.resize( parent.size() );
@@ -148,6 +176,9 @@ void Damage< BASE >::allocateConstitutiveData( Group & parent, localIndex const 
   // runs before the arrays exist, so it has nothing to fill in.
   this->template getField< fields::solid::criticalFractureEnergy >().
     setApplyDefaultValue( m_defaultCriticalFractureEnergy );
+
+  this->template getField< fields::solid::criticalStrainEnergy >().
+    setApplyDefaultValue( m_defaultCriticalStrainEnergy );
 
   this->template getField< fields::solid::tensileStrength >().
     setApplyDefaultValue( m_defaultTensileStrength );
