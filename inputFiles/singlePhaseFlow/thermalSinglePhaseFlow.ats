@@ -1,4 +1,4 @@
-from geos.ats.test_builder import TestDeck, RestartcheckParameters, generate_geos_tests
+from geos.ats.test_builder import TestDeck, RestartcheckParameters, CurveCheckParameters, generate_geos_tests
 
 restartcheck_params = {}
 restartcheck_params['atol'] = 1e-06
@@ -36,6 +36,32 @@ decks = [
         # Looser rtol than the suite default: a few small-magnitude deltaPressure
         # entries drift to ~4e-5 relative between the hypredrive and legacy paths.
         restartcheck_params=RestartcheckParameters(atol=1e-6, rtol=1e-3)),
+    TestDeck(
+        name="thermalInjectionCycle_wells_smoke",
+        description=
+        'Thermal single-phase reservoir (5x5x9), one location alternating depletion, shut-in and injection with two wells',
+        partitions=((1, 1, 1), (2, 2, 1)),
+        restart_step=25,
+        check_step=35,
+        restartcheck_params=RestartcheckParameters(**restartcheck_params)),
+    TestDeck(
+        name="thermalInjectionCycle_sourceFlux_smoke",
+        description=
+        'thermalInjectionCycle with a SourceFlux (injection temperature) instead of the wells, compared with the wells',
+        partitions=((1, 1, 1), (2, 2, 1)),
+        restart_step=25,
+        check_step=35,
+        restartcheck_params=RestartcheckParameters(**restartcheck_params),
+        # tolerances on ||SourceFlux - wells|| / N: temperature in K, pressure in Pa (the wells store some fluid)
+        curvecheck_params=CurveCheckParameters(
+            filename='flow_history.hdf5',
+            tolerance=[1.0e-4, 1.0e-4, 1.0e2, 1.0e2],
+            script_instructions=[['./scripts/thermalInjectionCycleCurveChecks.py', 'wellTemperatureInjectorCell', 'temperature', 'injectorCell'],
+                                 ['./scripts/thermalInjectionCycleCurveChecks.py', 'wellTemperatureNeighbourCell', 'temperature', 'neighbourCell'],
+                                 ['./scripts/thermalInjectionCycleCurveChecks.py', 'wellPressureInjectorCell', 'pressure', 'injectorCell'],
+                                 ['./scripts/thermalInjectionCycleCurveChecks.py', 'wellPressureNeighbourCell', 'pressure', 'neighbourCell']],
+            curves=[['temperature', 'injectorCell'], ['temperature', 'neighbourCell'], ['pressure', 'injectorCell'],
+                    ['pressure', 'neighbourCell']])),
     TestDeck(
         name="3D_10x10x10_thermalCompressible_smoke",
         description=

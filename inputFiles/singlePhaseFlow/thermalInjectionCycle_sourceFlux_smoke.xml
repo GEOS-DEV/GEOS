@@ -1,0 +1,112 @@
+<?xml version="1.0" ?>
+
+<Problem>
+  <!-- SourceFlux version of the 5x5x9 case described in thermalInjectionCycle_base.xml, without well solver: a
+       single SourceFlux in the cell (3, 3, 5) follows the three phases with a table of its rate (positive: production,
+       negative: injection, at injectionTemperature). The curve check compares the temperature and the pressure in this
+       cell and in its neighbour with the results of thermalInjectionCycle_wells_smoke (two wells at the same place). -->
+  <Included>
+    <File name="./thermalInjectionCycle_base.xml" />
+  </Included>
+
+  <Solvers>
+    <SinglePhaseFVM
+      name="singlePhaseFlow"
+      logLevel="1"
+      discretization="tpfaFlow"
+      temperature="353.0"
+      isThermal="1"
+      initialDt="1e3"
+      targetRegions="{ region }">
+      <NonlinearSolverParameters
+        newtonTol="1.0e-6"
+        maxTimeStepCuts="10"
+        lineSearchAction="None"
+        timeStepIncreaseIterLimit="0.3"
+        timeStepDecreaseIterLimit="0.6"
+        maxSubSteps="20"
+        newtonMaxIter="15"/>
+      <LinearSolverParameters
+        solverType="direct"
+        directParallel="0"/>
+    </SinglePhaseFVM>
+  </Solvers>
+
+  <Mesh>
+    <InternalMesh
+      name="mesh1"
+      elementTypes="{ C3D8 }"
+      xCoords="{ 0, 100 }"
+      yCoords="{ 0, 100 }"
+      zCoords="{ 0, 100 }"
+      nx="{ 5 }"
+      ny="{ 5 }"
+      nz="{ 9 }"
+      cellBlockNames="{ cb }"/>
+  </Mesh>
+
+  <!-- no well region: this block replaces the one of the included file -->
+  <ElementRegions>
+    <CellElementRegion
+      name="region"
+      cellBlocks="{ * }"
+      materialList="{ fluid, rock, thermalCond }"/>
+  </ElementRegions>
+
+  <FieldSpecifications>
+    <SourceFlux
+      name="alternatingSource"
+      setNames="{ injectorCell }"
+      objectPath="ElementRegions/region/cb"
+      scale="1.0"
+      functionName="sourceRate"
+      injectionTemperature="300"/>
+  </FieldSpecifications>
+
+  <!-- rate of the SourceFlux (kg/s) from each time on: depletion, shut-in, injection. A SourceFlux is evaluated at the end
+       of the time step, the status of a well at its beginning: the phase changes are placed 1 s after 0.5 and 1 year, so
+       that both change phase on the same time step. -->
+  <Functions>
+    <TableFunction
+      name="sourceRate"
+      inputVarNames="{ time }"
+      coordinates="{ 0.0, 15768001.0, 31536001.0 }"
+      values="{ 0.02, 0.0, -0.1 }"
+      interpolation="lower"/>
+  </Functions>
+
+  <!-- three phases over two years, outputs every tenth of a year (the phase changes fall on output times) -->
+  <Events
+    maxTime="6.3072e7">
+    <PeriodicEvent
+      name="outputs"
+      timeFrequency="3.1536e6"
+      target="/Outputs/vtkOutput"/>
+
+    <PeriodicEvent
+      name="solverApplications"
+      maxEventDt="3.1536e6"
+      target="/Solvers/singlePhaseFlow"/>
+
+    <PeriodicEvent
+      name="temperatureCollection"
+      timeFrequency="3.1536e6"
+      target="/Tasks/temperatureCollection"/>
+
+    <PeriodicEvent
+      name="pressureCollection"
+      timeFrequency="3.1536e6"
+      target="/Tasks/pressureCollection"/>
+
+    <PeriodicEvent
+      name="historyOutput"
+      timeFrequency="3.1536e6"
+      target="/Outputs/flowHistory"/>
+
+    <PeriodicEvent
+      name="restarts"
+      timeFrequency="3.1536e7"
+      target="/Outputs/restartOutput"/>
+  </Events>
+
+</Problem>
