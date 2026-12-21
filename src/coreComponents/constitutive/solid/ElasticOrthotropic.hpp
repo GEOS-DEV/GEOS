@@ -52,7 +52,6 @@ public:
    * @param[in] c55 The 55 component of the Voigt stiffness tensor.
    * @param[in] c66 The 66 component of the Voigt stiffness tensor.
    * @param[in] thermalExpansionCoefficient The ArrayView holding the thermal expansion coefficient data for each element.
-   * @param[in] anelasticStrainRate The ArrayView holding the anelastic strain rate data for each element.
    * @param[in] newStress The ArrayView holding the new stress data for each point.
    * @param[in] oldStress The ArrayView holding the old stress data for each point.
    * @param[in] disableInelasticity Flag to disable plastic response for inelastic models.
@@ -68,14 +67,13 @@ public:
                              arrayView1d< real64 const > const & c55,
                              arrayView1d< real64 const > const & c66,
                              arrayView1d< real64 const > const & thermalExpansionCoefficient,
-                             arrayView2d< real64 const > const & anelasticStrainRate,
                              arrayView2d< real64 > const & newAnelasticStrain,
                              arrayView2d< real64 > const & oldAnelasticStrain,
                              arrayView3d< real64, solid::STRESS_USD > const & newStress,
                              arrayView3d< real64, solid::STRESS_USD > const & oldStress,
                              bool const & disableInelasticity,
                              const integer & enableAnelasticStrain ):
-    SolidBaseUpdates( newStress, oldStress, thermalExpansionCoefficient, disableInelasticity, anelasticStrainRate, newAnelasticStrain, oldAnelasticStrain,
+    SolidBaseUpdates( newStress, oldStress, thermalExpansionCoefficient, disableInelasticity, newAnelasticStrain, oldAnelasticStrain,
                       enableAnelasticStrain ),
     m_c11( c11 ),
     m_c12( c12 ),
@@ -744,7 +742,6 @@ public:
                                       m_c55,
                                       m_c66,
                                       m_thermalExpansionCoefficient,
-                                      m_anelasticStrainRate,
                                       m_newAnelasticStrain,
                                       m_oldAnelasticStrain,
                                       m_newStress,
@@ -775,7 +772,6 @@ public:
                           m_c55,
                           m_c66,
                           m_thermalExpansionCoefficient,
-                          m_anelasticStrainRate,
                           m_newAnelasticStrain,
                           m_oldAnelasticStrain,
                           m_newStress,

@@ -55,14 +55,12 @@ protected:
    * @param[in] oldStress The old stress data from the constitutive model class.
    * @param[in] thermalExpansionCoefficient The ArrayView holding the thermal expansion coefficient data for each element.
    * @param[in] disableInelasticity Flag to disable inelastic response
-   * @param[in] anelasticStrainRate The ArrayView holding the anelastic strain rate data for each element.
    * @param[in] enableAnelasticStrain Flag to enable stress modification due to anelastic strain
    */
   SolidBaseUpdates( arrayView3d< real64, solid::STRESS_USD > const & newStress,
                     arrayView3d< real64, solid::STRESS_USD > const & oldStress,
                     arrayView1d< real64 const > const & thermalExpansionCoefficient,
                     const bool & disableInelasticity,
-                    arrayView2d< real64 const > const & anelasticStrainRate,
                     arrayView2d< real64 > const & newAnelasticStrain,
                     arrayView2d< real64 > const & oldAnelasticStrain,
                     const integer enableAnelasticStrain ):
@@ -70,7 +68,6 @@ protected:
     m_oldStress( oldStress ),
     m_thermalExpansionCoefficient( thermalExpansionCoefficient ),
     m_disableInelasticity ( disableInelasticity ),
-    m_anelasticStrainRate( anelasticStrainRate ),
     m_newAnelasticStrain( newAnelasticStrain ),
     m_oldAnelasticStrain( oldAnelasticStrain ),
     m_enableAnelasticStrain( enableAnelasticStrain )
@@ -111,9 +108,6 @@ public:
   /// Flag to disable inelasticity
   const bool m_disableInelasticity;
 
-  /// The anelastic strain rate (i.e. chemistry, electrochemistry, etc.)
-  arrayView2d< real64 const > const m_anelasticStrainRate;
-
   /// The current accumulated anelastic strain components.
   arrayView2d< real64 > const m_newAnelasticStrain;
 
@@ -146,17 +140,6 @@ public:
   real64 getThermalExpansionCoefficient( localIndex const k ) const
   {
     return m_thermalExpansionCoefficient[k];
-  }
-
-  /**
-   * @brief Get anelasticStrainRate
-   * @param[in] k Element index.
-   * @return the anelasticStrainRate of element k
-   */
-  GEOS_HOST_DEVICE
-  arraySlice1d< real64 const > getAnelasticStrainRate( localIndex const k ) const
-  {
-    return m_anelasticStrainRate[k];
   }
 
   /**
@@ -768,9 +751,6 @@ protected:
 
   /// Flag to disable inelasticity (plasticity, damage, etc.)
   bool m_disableInelasticity = false;
-
-  /// The anelastic strain rate (i.e. chemistry, electrochemistry, etc.)
-  array2d< real64 > m_anelasticStrainRate;
 
   /// The current accumulated anelastic strain components.
   array2d< real64 > m_newAnelasticStrain;

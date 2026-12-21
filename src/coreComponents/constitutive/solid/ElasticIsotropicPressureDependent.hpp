@@ -49,7 +49,6 @@ public:
    * @param[in] recompressionIndex  The ArrayView holding the recompression index data for each element.
    * @param[in] shearModulus        The ArrayView holding the shear modulus data for each element.
    * @param[in] thermalExpansionCoefficient The ArrayView holding the thermal expansion coefficient data for each element.
-   * @param[in] anelasticStrainRate The ArrayView holding the anelastic strain rate data for each element.
    * @param[in] newStress           The ArrayView holding the new stress data for each quadrature point.
    * @param[in] oldStress           The ArrayView holding the old stress data from the previous converged step for each quadrature point.
    * @param[in] disableInelasticity Flag to disable plastic response for inelastic models
@@ -60,14 +59,13 @@ public:
                                             arrayView1d< real64 const > const & recompressionIndex,
                                             arrayView1d< real64 const > const & shearModulus,
                                             arrayView1d< real64 const > const & thermalExpansionCoefficient,
-                                            arrayView2d< real64 const > const & anelasticStrainRate,
                                             arrayView2d< real64 > const & newAnelasticStrain,
                                             arrayView2d< real64 > const & oldAnelasticStrain,
                                             arrayView3d< real64, solid::STRESS_USD > const & newStress,
                                             arrayView3d< real64, solid::STRESS_USD > const & oldStress,
                                             bool const & disableInelasticity,
                                             const integer & enableAnelasticStrain ):
-    SolidBaseUpdates( newStress, oldStress, thermalExpansionCoefficient, disableInelasticity, anelasticStrainRate, newAnelasticStrain, oldAnelasticStrain,
+    SolidBaseUpdates( newStress, oldStress, thermalExpansionCoefficient, disableInelasticity, newAnelasticStrain, oldAnelasticStrain,
                       enableAnelasticStrain ),
     m_refPressure( refPressure ),
     m_refStrainVol( refStrainVol ),
@@ -590,7 +588,6 @@ public:
                                                        m_recompressionIndex,
                                                        m_shearModulus,
                                                        m_thermalExpansionCoefficient,
-                                                       m_anelasticStrainRate,
                                                        m_newAnelasticStrain,
                                                        m_oldAnelasticStrain,
                                                        m_newStress,
@@ -605,7 +602,6 @@ public:
                                                        m_recompressionIndex,
                                                        m_shearModulus,
                                                        m_thermalExpansionCoefficient,
-                                                       m_anelasticStrainRate,
                                                        m_newAnelasticStrain,
                                                        m_oldAnelasticStrain,
                                                        arrayView3d< real64, solid::STRESS_USD >(),
@@ -632,7 +628,6 @@ public:
                           m_recompressionIndex,
                           m_shearModulus,
                           m_thermalExpansionCoefficient,
-                          m_anelasticStrainRate,
                           m_newAnelasticStrain,
                           m_oldAnelasticStrain,
                           m_newStress,

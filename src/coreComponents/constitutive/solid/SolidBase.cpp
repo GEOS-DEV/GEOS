@@ -73,8 +73,6 @@ SolidBase::SolidBase( string const & name, Group * const parent ):
 
   registerField< fields::solid::thermalExpansionCoefficient >( &m_thermalExpansionCoefficient );
 
-  registerField< fields::solid::anelasticStrainRate >( &m_anelasticStrainRate ).
-    setDimLabels( 1, normalStrainLabels );
   registerField< fields::solid::newAnelasticStrain >( &m_newAnelasticStrain ).
     setDimLabels( 1, normalStrainLabels );
   registerField< fields::solid::oldAnelasticStrain >( &m_oldAnelasticStrain ).
@@ -89,9 +87,6 @@ void SolidBase::postInputInitialization()
 
   getField< fields::solid::thermalExpansionCoefficient >().
     setApplyDefaultValue( m_defaultThermalExpansionCoefficient );
-
-  getField< fields::solid::anelasticStrainRate >().
-    setApplyDefaultValue( 0.0 );
 
   if( m_anelasticStrainTableName.empty() )
   {
@@ -123,7 +118,6 @@ void SolidBase::allocateConstitutiveData( Group & parent, localIndex const numPt
   m_density.resize( 0, numPts );
   m_newStress.resize( 0, numPts, 6 );
   m_oldStress.resize( 0, numPts, 6 );
-  m_anelasticStrainRate.resize( 0, 3 );
   m_newAnelasticStrain.resize( 0, 3 );
   m_oldAnelasticStrain.resize( 0, 3 );
 
