@@ -143,7 +143,7 @@ NonlinearSolverParameters::NonlinearSolverParameters( string const & name,
     setDescription( "Max number of time-step cuts" );
 
   registerWrapper( viewKeysStruct::maxSubStepsString(), &m_maxSubSteps ).
-    setApplyDefaultValue( 10 ).
+    setApplyDefaultValue( 100 ).
     setInputFlag( InputFlags::OPTIONAL ).
     setDescription( "Maximum number of time sub-steps allowed for the solver" );
 

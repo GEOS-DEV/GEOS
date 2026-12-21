@@ -23,6 +23,7 @@
 #include "constitutive/fluid/singlefluid/SingleFluidBase.hpp"
 #include "constitutive/fluid/singlefluid/SingleFluidFields.hpp"
 #include "physicsSolvers/multiphysics/HydrofractureSolverKernels.hpp"
+#include "linearAlgebra/utilities/SparsityPatternUtilities.hpp"
 #include "physicsSolvers/solidMechanics/SolidMechanicsFields.hpp"
 #include "physicsSolvers/multiphysics/SinglePhasePoromechanics.hpp"
 #include "physicsSolvers/fluidFlow/SinglePhaseBase.hpp"
@@ -157,6 +158,8 @@ void HydrofractureSolver< POROMECHANICS_SOLVER >::registerDataOnMesh( dataReposi
     {
       subRegion.registerField< fields::flow::fractureCreationTime >( viewKeyStruct::fractureCreationTimeString() ).
         setApplyDefaultValue( 0.0 );
+      subRegion.registerField< fields::flow::deferredCarterLeakoff >( this->getName() ).
+        setApplyDefaultValue( 0.0 );
     } );
   } );
 
@@ -175,6 +178,18 @@ void HydrofractureSolver< POROMECHANICS_SOLVER >::implicitStepSetup( real64 cons
 {
   Base::implicitStepSetup( time_n, dt, domain );
   updateHydraulicApertureAndFracturePermeability( domain );
+
+  if( m_leakoffCoefficient > 0 )
+  {
+    // Carter leak-off acts only on the elements open at the start of the step (see assembleFluidLeakSource)
+    MeshLevel & mesh = domain.getMeshBody( 0 ).getBaseDiscretization();
+    mesh.getElemManager().forElementSubRegions< FaceElementSubRegion >( [&]( FaceElementSubRegion & subRegion )
+    {
+      arrayView1d< integer const > const fractureState = subRegion.getField< fields::contact::fractureState >();
+      arrayView1d< integer > const oldFractureState = subRegion.getField< fields::contact::oldFractureState >();
+      oldFractureState.setValues< parallelDevicePolicy<> >( fractureState );
+    } );
+  }
 
 #ifdef GEOS_USE_SEPARATION_COEFFICIENT
   MeshLevel & mesh = domain.getMeshBody( 0 ).getBaseDiscretization();
@@ -491,7 +506,7 @@ void HydrofractureSolver< POROMECHANICS_SOLVER >::setupCoupling( DomainPartition
 template< typename POROMECHANICS_SOLVER >
 void HydrofractureSolver< POROMECHANICS_SOLVER >::setSparsityPattern( DomainPartition & domain,
                                                                       DofManager & dofManager,
-                                                                      CRSMatrix< real64, globalIndex > & localMatrix,
+                                                                      CRSMatrix< real64, globalIndex > & GEOS_UNUSED_PARAM( localMatrix ),
                                                                       SparsityPattern< globalIndex > & pattern )
 {
   SparsityPattern< globalIndex > patternOriginal;
@@ -513,16 +528,12 @@ void HydrofractureSolver< POROMECHANICS_SOLVER >::setSparsityPattern( DomainPart
                                                          rowLengths.data());
 
   // Copy the original nonzeros
-  for( localIndex localRow = 0; localRow < patternOriginal.numRows(); ++localRow )
-  {
-    globalIndex const * cols = patternOriginal.getColumns( localRow ).dataIfContiguous();
-    pattern.insertNonZeros( localRow, cols, cols + patternOriginal.numNonZeros( localRow ));
-  }
+  appendSparsityPattern( pattern, patternOriginal );
 
   // Add the nonzeros from coupling
   addFluxApertureCouplingSparsityPattern( domain, dofManager, pattern.toView());
 
-  setUpDflux_dApertureMatrix( domain, dofManager, localMatrix );
+  setUpDflux_dApertureMatrix( domain );
 }
 
 template< typename POROMECHANICS_SOLVER >
@@ -706,13 +717,26 @@ void HydrofractureSolver< POROMECHANICS_SOLVER >::assembleSystem( real64 const t
                                              localRhs );
   }
 
+  if( !getRefDerivativeFluxResidual_dAperture() )
+  {
+    setUpDflux_dApertureMatrix( domain );
+  }
+  // Move without touching: zero() memsets the entries in this space, and
+  // touching here would mark the immutable sparsity structure dirty on device.
+  getRefDerivativeFluxResidual_dAperture()->move( parallelDeviceMemorySpace, false );
+  getRefDerivativeFluxResidual_dAperture()->zero();
   flowSolver()->assembleHydrofracFluxTerms( time,
                                             dt,
                                             domain,
                                             dofManager,
                                             localMatrix,
                                             localRhs,
-                                            getDerivativeFluxResidual_dNormalJump() );
+                                            getDerivativeFluxResidual_dNormalJump(),
+                                            nullptr );
+
+  // Read-only on the host from here on: do not touch, or the next iteration
+  // has to re-upload the whole matrix.
+  getRefDerivativeFluxResidual_dAperture()->move( hostMemorySpace, false );
 
   assembleForceResidualDerivativeWrtPressure( domain, localMatrix, localRhs );
 
@@ -720,7 +744,6 @@ void HydrofractureSolver< POROMECHANICS_SOLVER >::assembleSystem( real64 const t
 
   assembleFluidLeakSource( time, dt, domain, dofManager, localMatrix, localRhs );
 
-  this->getRefDerivativeFluxResidual_dAperture()->zero();
 }
 
 template< typename POROMECHANICS_SOLVER >
@@ -767,6 +790,11 @@ assembleFluidLeakSource( real64 const time,
       arrayView1d< integer const > const elemGhostRank = subRegion.ghostRank();
 
       arrayView1d< real64 const > const fractureCreationTime = subRegion.getField< fields::flow::fractureCreationTime >();
+      arrayView1d< integer const > const oldFractureState = subRegion.getField< fields::contact::oldFractureState >();
+      arrayView1d< real64 const > const mass_n = subRegion.getField< fields::flow::mass_n >();
+      arrayView1d< real64 const > const deferredLeakoff = subRegion.getField< fields::flow::deferredCarterLeakoff >();
+      real64 const residualAperture =
+        dynamicCast< SurfaceElementRegion const & >( subRegion.getParent().getParent() ).getDefaultAperture();
 
       constexpr integer numDof = 1;
       constexpr integer numEqn = 1;
@@ -775,22 +803,38 @@ assembleFluidLeakSource( real64 const time,
       forAll< serialPolicy >( regionSize,
                               [&] ( localIndex const kfe )
       {
-        if( elemGhostRank[kfe] >= 0 || LvArray::math::abs( time - fractureCreationTime[kfe] ) < 1e-12 )
+        // Carter leak-off applies within the open fracture only: no leak-off from elements closed (in contact)
+        // at the start of the step. t0 stays the creation time when an element reopens.
+        if( elemGhostRank[kfe] >= 0 || oldFractureState[kfe] != fields::contact::FractureState::Open )
           return;
         const globalIndex localRow = presDofNumber[kfe] - rankOffset;
         for( integer idof = 0; idof < numDof; ++idof )
           dofIndices[idof] = presDofNumber[kfe] + idof;
-        localJacobian[0][0] =
-          m_leakoffCoefficient * area[kfe] * dDens[kfe][0][DerivOffset::dP] /
-          LvArray::math::sqrt( time + dt / 2.0 - fractureCreationTime[kfe] );
+        // Leak-off over the step before the cap, as a volume per unit area: the exact integral of
+        // leakoffCoefficient / sqrt( t - t0 ) from time to time + dt, plus the leak-off deferred from earlier steps.
+        // Summed over steps it gives 2 * leakoffCoefficient * sqrt( t - t0 ) for any step sizes. An element created
+        // during a step does not leak in that step; its first increment is deferred to the next step
+        // (updateDeferredCarterLeakoff).
+        real64 const exposureTime = LvArray::math::max( time - fractureCreationTime[kfe], 0.0 );
+        real64 const uncappedLeakoffPerArea =
+          2.0 * m_leakoffCoefficient * ( LvArray::math::sqrt( exposureTime + dt ) - LvArray::math::sqrt( exposureTime ) )
+          + deferredLeakoff[kfe];
+        real64 const uncappedLeakoffMass = area[kfe] * dens[kfe][0] * uncappedLeakoffPerArea;
+        // Cap the leak-off at the fluid held above the residual aperture at the start of the step: the aperture
+        // cannot drop below the residual one, so a larger leak has no solution and Newton diverges. The Carter
+        // leak-off above the cap is deferred to later steps (updateDeferredCarterLeakoff).
+        real64 const maxLeakableMass = LvArray::math::max( mass_n[kfe] - dens[kfe][0] * area[kfe] * residualAperture, 0.0 );
+        if( uncappedLeakoffMass > maxLeakableMass )
+        {
+          localRhs[localRow] += maxLeakableMass;
+          return;
+        }
+        localJacobian[0][0] = area[kfe] * dDens[kfe][0][DerivOffset::dP] * uncappedLeakoffPerArea;
         localMatrix.template addToRow< serialAtomic >( localRow,
                                                        dofIndices,
                                                        localJacobian[0],
                                                        numDof );
-        // mid-point rule in time
-        localRhs[localRow] +=
-          m_leakoffCoefficient * area[kfe] * dens[kfe][0] /
-          LvArray::math::sqrt( time + dt / 2.0 - fractureCreationTime[kfe] );
+        localRhs[localRow] += uncappedLeakoffMass;
       } );
     } );
   } );
@@ -1013,10 +1057,68 @@ void HydrofractureSolver< POROMECHANICS_SOLVER >::updateState( DomainPartition &
 }
 
 template< typename POROMECHANICS_SOLVER >
+void HydrofractureSolver< POROMECHANICS_SOLVER >::updateDeferredCarterLeakoff( real64 const time_n,
+                                                                               real64 const dt,
+                                                                               DomainPartition & domain )
+{
+  GEOS_MARK_FUNCTION;
+
+  forDiscretizationOnMeshTargets( domain.getMeshBodies(), [&] ( string const &,
+                                                                MeshLevel & mesh,
+                                                                string_array const & regionNames )
+  {
+    mesh.getElemManager().forElementSubRegions< FaceElementSubRegion >( regionNames,
+                                                                        [&]( localIndex const,
+                                                                             FaceElementSubRegion & subRegion )
+    {
+      string const & fluidName = subRegion.getReference< string >( FlowSolverBase::viewKeyStruct::fluidNamesString() );
+      SingleFluidBase const & fluid = this->template getConstitutiveModel< SingleFluidBase >( subRegion, fluidName );
+      arrayView2d< real64 const, constitutive::singlefluid::USD_FLUID > const dens = fluid.density();
+
+      arrayView1d< real64 const > const area = subRegion.getElementArea();
+      arrayView1d< integer const > const elemGhostRank = subRegion.ghostRank();
+      arrayView1d< real64 const > const fractureCreationTime = subRegion.getField< fields::flow::fractureCreationTime >();
+      arrayView1d< integer const > const oldFractureState = subRegion.getField< fields::contact::oldFractureState >();
+      arrayView1d< real64 const > const mass_n = subRegion.getField< fields::flow::mass_n >();
+      arrayView1d< real64 > const deferredLeakoff = subRegion.getField< fields::flow::deferredCarterLeakoff >();
+      real64 const residualAperture =
+        dynamicCast< SurfaceElementRegion const & >( subRegion.getParent().getParent() ).getDefaultAperture();
+
+      // Repeat the leak-off of assembleFluidLeakSource to compute deferredLeakoff for the next step.
+      forAll< serialPolicy >( subRegion.size(), [&] ( localIndex const kfe )
+      {
+        if( elemGhostRank[kfe] >= 0 )
+          return;
+        real64 const exposureTime = LvArray::math::max( time_n - fractureCreationTime[kfe], 0.0 );
+        real64 const uncappedLeakoffPerArea =
+          2.0 * m_leakoffCoefficient * ( LvArray::math::sqrt( exposureTime + dt ) - LvArray::math::sqrt( exposureTime ) )
+          + deferredLeakoff[kfe];
+        if( oldFractureState[kfe] != fields::contact::FractureState::Open )
+        {
+          // An element created in this step did not leak in it (it was not open at the start of the step): its first
+          // increment is carried over to the next step. Other elements not open keep their deferred leak-off.
+          if( fractureCreationTime[kfe] >= time_n )
+            deferredLeakoff[kfe] = uncappedLeakoffPerArea;
+          return;
+        }
+        real64 const areaDensity = area[kfe] * dens[kfe][0];
+        real64 const maxLeakableMass = LvArray::math::max( mass_n[kfe] - areaDensity * residualAperture, 0.0 );
+        real64 const leakedPerArea = LvArray::math::min( uncappedLeakoffPerArea, maxLeakableMass / areaDensity );
+        deferredLeakoff[kfe] = uncappedLeakoffPerArea - leakedPerArea;
+      } );
+    } );
+  } );
+}
+
+template< typename POROMECHANICS_SOLVER >
 void HydrofractureSolver< POROMECHANICS_SOLVER >::implicitStepComplete( real64 const & time_n,
                                                                         real64 const & dt,
                                                                         DomainPartition & domain )
 {
+  // mass_n is still the fluid mass at time_n, needed for the deferredCarterLeakoff update.
+  if( m_leakoffCoefficient > 0 )
+    updateDeferredCarterLeakoff( time_n, dt, domain );
+
   Base::implicitStepComplete( time_n, dt, domain );
 
   if( m_isLaggingFractureStencilWeightsUpdate )
@@ -1056,48 +1158,68 @@ real64 HydrofractureSolver< POROMECHANICS_SOLVER >::setNextDt( real64 const & cu
   return nextDt;
 }
 template< typename POROMECHANICS_SOLVER >
-void HydrofractureSolver< POROMECHANICS_SOLVER >::setUpDflux_dApertureMatrix( DomainPartition & domain,
-                                                                              DofManager const & dofManager,
-                                                                              CRSMatrix< real64, globalIndex > & localMatrix )
+void HydrofractureSolver< POROMECHANICS_SOLVER >::setUpDflux_dApertureMatrix( DomainPartition & domain )
 {
   std::unique_ptr< CRSMatrix< real64, localIndex > > &
   derivativeFluxResidual_dAperture = this->getRefDerivativeFluxResidual_dAperture();
 
-  {
-    localIndex numRows = 0;
-    forDiscretizationOnMeshTargets( domain.getMeshBodies(), [&] ( string const &,
-                                                                  MeshLevel & mesh,
-                                                                  string_array const & regionNames )
-    {
-      mesh.getElemManager().forElementSubRegions< FaceElementSubRegion >( regionNames, [&]( localIndex const,
-                                                                                            FaceElementSubRegion const & elementSubRegion )
-      {
-        numRows += elementSubRegion.size();
-      } );
-    } );
-
-    derivativeFluxResidual_dAperture = std::make_unique< CRSMatrix< real64, localIndex > >( numRows, numRows );
-    derivativeFluxResidual_dAperture->setName( this->getName() + "/derivativeFluxResidual_dAperture" );
-
-    derivativeFluxResidual_dAperture->reserveNonZeros( localMatrix.numNonZeros() );
-    localIndex maxRowSize = -1;
-    for( localIndex row = 0; row < localMatrix.numRows(); ++row )
-    {
-      localIndex const rowSize = localMatrix.numNonZeros( row );
-      maxRowSize = maxRowSize > rowSize ? maxRowSize : rowSize;
-    }
-    // TODO This is way too much. The With the full system rowSize is not a good estimate for this.
-    for( localIndex row = 0; row < numRows; ++row )
-    {
-      derivativeFluxResidual_dAperture->reserveNonZeros( row, maxRowSize );
-    }
-  }
-
-  string const presDofKey = dofManager.getKey( SinglePhaseBase::viewKeyStruct::elemDofFieldString() );
-
   NumericalMethodsManager const & numericalMethodManager = domain.getNumericalMethodManager();
   FiniteVolumeManager const & fvManager = numericalMethodManager.getFiniteVolumeManager();
   FluxApproximationBase const & fluxApprox = fvManager.getFluxApproximation( flowSolver()->getDiscretizationName() );
+
+  // Count the fracture rows and accumulate their capacities in one traversal.
+  stdVector< localIndex > rowCapacities;
+  localIndex numMeshTargets = 0;
+  forDiscretizationOnMeshTargets( domain.getMeshBodies(), [&] ( string const & meshName,
+                                                                MeshLevel const & mesh,
+                                                                string_array const & regionNames )
+  {
+    // The stencil sweeps here, the insertion sweep below and the flux kernel
+    // (called with a null offset map) all index dR/dAperture by the raw
+    // per-target surface element index. That is only unambiguous for a single
+    // target: a second one would alias into the first target's rows.
+    ++numMeshTargets;
+    GEOS_ERROR_IF_GT_MSG( numMeshTargets, 1,
+                          GEOS_FMT( "{}: the hydrofracture solver supports a single mesh target; '{}' is the second.",
+                                    this->getName(), meshName ) );
+
+    localIndex numMeshRows = 0;
+    mesh.getElemManager().forElementSubRegions< FaceElementSubRegion >( regionNames, [&]( localIndex const,
+                                                                                          FaceElementSubRegion const & elementSubRegion )
+    {
+      numMeshRows += elementSubRegion.size();
+    } );
+    rowCapacities.resize( rowCapacities.size() + numMeshRows, 0 );
+
+    fluxApprox.forStencils< SurfaceElementStencil >( mesh, [&]( SurfaceElementStencil const & stencil )
+    {
+      for( localIndex iconn = 0; iconn < stencil.size(); ++iconn )
+      {
+        localIndex const numFluxElems = stencil.stencilSize( iconn );
+        typename SurfaceElementStencil::IndexContainerViewConstType const & sei = stencil.getElementIndices();
+
+        for( localIndex k0 = 0; k0 < numFluxElems; ++k0 )
+        {
+          GEOS_ERROR_IF_GE_MSG( sei[iconn][k0],
+                                LvArray::integerConversion< localIndex >( rowCapacities.size() ),
+                                "Surface stencil index exceeds the fracture derivative matrix size." );
+          rowCapacities[sei[iconn][k0]] += numFluxElems;
+        }
+      }
+    } );
+  } );
+
+  localIndex const numRows = LvArray::integerConversion< localIndex >( rowCapacities.size() );
+  derivativeFluxResidual_dAperture = std::make_unique< CRSMatrix< real64, localIndex > >( numRows, numRows );
+  derivativeFluxResidual_dAperture->setName( this->getName() + "/derivativeFluxResidual_dAperture" );
+
+  if( numRows > 0 )
+  {
+    derivativeFluxResidual_dAperture->resizeFromRowCapacities< parallelHostPolicy >( numRows,
+                                                                                     numRows,
+                                                                                     rowCapacities.data() );
+  }
+
   forDiscretizationOnMeshTargets( domain.getMeshBodies(), [&] ( string const &,
                                                                 MeshLevel const & mesh,
                                                                 string_array const & )
@@ -1108,9 +1230,10 @@ void HydrofractureSolver< POROMECHANICS_SOLVER >::setUpDflux_dApertureMatrix( Do
       {
         localIndex const numFluxElems = stencil.stencilSize( iconn );
         typename SurfaceElementStencil::IndexContainerViewConstType const & sei = stencil.getElementIndices();
-
         for( localIndex k0 = 0; k0 < numFluxElems; ++k0 )
         {
+          GEOS_ERROR_IF_GE_MSG( sei[iconn][k0], numRows,
+                                "Surface stencil index exceeds the fracture derivative matrix size." );
           for( localIndex k1 = 0; k1 < numFluxElems; ++k1 )
           {
             derivativeFluxResidual_dAperture->insertNonZero( sei[iconn][k0], sei[iconn][k1], 0.0 );
@@ -1141,11 +1264,11 @@ void HydrofractureSolver< POROMECHANICS_SOLVER >::initializeNewFractureFields( r
       nodeManager.getField< solidMechanics::totalDisplacement >();
 
     elemManager.forElementRegions< SurfaceElementRegion >( regionNames,
-                                                           [=] ( localIndex const,
-                                                                 SurfaceElementRegion & region )
+                                                           [=, this] ( localIndex const,
+                                                                       SurfaceElementRegion & region )
     {
       real64 const defaultAperture = region.getDefaultAperture();
-      region.forElementSubRegions< FaceElementSubRegion >( [=]( FaceElementSubRegion & subRegion )
+      region.forElementSubRegions< FaceElementSubRegion >( [=, this]( FaceElementSubRegion & subRegion )
       {
         ArrayOfArraysView< localIndex const > const facesToEdges = subRegion.edgeList().toViewConst();
         ArrayOfArraysView< localIndex const > const & fractureConnectorsToFaceElements = subRegion.m_2dFaceTo2dElems.toViewConst();
