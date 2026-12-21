@@ -130,6 +130,7 @@ void ImplicitSmallStrainQuasiStatic< SUBREGION_TYPE, CONSTITUTIVE_TYPE, FE_TYPE 
   typename CONSTITUTIVE_TYPE::KernelWrapper::DiscretizationOps stiffness{};
 
   finiteElement::feOps::symmetricGradient( dNdX, stack.uhat_local, strainInc );
+  m_constitutiveUpdate.removeAnelasticStrainIncrement( k, strainInc );
 
   m_constitutiveUpdate.smallStrainUpdate( k, q, m_dt, strainInc, stress, stiffness );
 

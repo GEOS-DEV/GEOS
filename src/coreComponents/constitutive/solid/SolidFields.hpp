@@ -444,6 +444,22 @@ DECLARE_FIELD( dInternalEnergy_dTemperature,
                WRITE_AND_READ,
                "Derivative of the solid internal energy w.r.t. temperature [J/(m^3.K)]" );
 
+DECLARE_FIELD( newAnelasticStrain,
+               "newAnelasticStrain",
+               array2d< real64 >,
+               0,
+               LEVEL_0,
+               WRITE_AND_READ,
+               "New anelastic strain components" );
+
+DECLARE_FIELD( oldAnelasticStrain,
+               "oldAnelasticStrain",
+               array2d< real64 >,
+               0,
+               NOPLOT,
+               WRITE_AND_READ,
+               "Old anelastic strain components" );
+
 }
 
 }

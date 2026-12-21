@@ -49,14 +49,19 @@ public:
    * @param[in] newStress    The ArrayView holding the new stress data for each quadrature point.
    * @param[in] oldStress    The ArrayView holding the old stress data for each quadrature point.
    * @param[in] disableInelasticity Flag to disable plasticity for inelastic models
+   * @param[in] enableAnelasticStrain Flag to enable stress modification due to anelastic strain
    */
   ElasticIsotropicUpdates( arrayView1d< real64 const > const & bulkModulus,
                            arrayView1d< real64 const > const & shearModulus,
                            arrayView1d< real64 const > const & thermalExpansionCoefficient,
+                           arrayView2d< real64 > const & newAnelasticStrain,
+                           arrayView2d< real64 > const & oldAnelasticStrain,
                            arrayView3d< real64, solid::STRESS_USD > const & newStress,
                            arrayView3d< real64, solid::STRESS_USD > const & oldStress,
-                           const bool & disableInelasticity ):
-    SolidBaseUpdates( newStress, oldStress, thermalExpansionCoefficient, disableInelasticity ),
+                           const bool & disableInelasticity,
+                           const integer & enableAnelasticStrain ):
+    SolidBaseUpdates( newStress, oldStress, thermalExpansionCoefficient, disableInelasticity, newAnelasticStrain, oldAnelasticStrain,
+                      enableAnelasticStrain ),
     m_bulkModulus( bulkModulus ),
     m_shearModulus( shearModulus )
   {}
@@ -573,18 +578,24 @@ public:
       return ElasticIsotropicKernelUpdates( m_bulkModulus,
                                             m_shearModulus,
                                             m_thermalExpansionCoefficient,
+                                            m_newAnelasticStrain,
+                                            m_oldAnelasticStrain,
                                             m_newStress,
                                             m_oldStress,
-                                            m_disableInelasticity );
+                                            m_disableInelasticity,
+                                            m_enableAnelasticStrain );
     }
     else // for "no state" updates, pass empty views to avoid transfer of stress data to device
     {
       return ElasticIsotropicKernelUpdates( m_bulkModulus,
                                             m_shearModulus,
                                             m_thermalExpansionCoefficient,
+                                            m_newAnelasticStrain,
+                                            m_oldAnelasticStrain,
                                             arrayView3d< real64, solid::STRESS_USD >(),
                                             arrayView3d< real64, solid::STRESS_USD >(),
-                                            m_disableInelasticity );
+                                            m_disableInelasticity,
+                                            m_enableAnelasticStrain );
     }
   }
 
@@ -603,9 +614,12 @@ public:
                           m_bulkModulus,
                           m_shearModulus,
                           m_thermalExpansionCoefficient,
+                          m_newAnelasticStrain,
+                          m_oldAnelasticStrain,
                           m_newStress,
                           m_oldStress,
-                          m_disableInelasticity );
+                          m_disableInelasticity,
+                          m_enableAnelasticStrain );
   }
 
 protected:

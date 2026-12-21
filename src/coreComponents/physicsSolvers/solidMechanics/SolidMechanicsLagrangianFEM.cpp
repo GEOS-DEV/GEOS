@@ -1151,7 +1151,7 @@ SolidMechanicsLagrangianFEM::createPreconditioner( DomainPartition & domain ) co
   }
 }
 
-void SolidMechanicsLagrangianFEM::assembleSystem( real64 const GEOS_UNUSED_PARAM( time_n ),
+void SolidMechanicsLagrangianFEM::assembleSystem( real64 const time_n,
                                                   real64 const dt,
                                                   DomainPartition & domain,
                                                   DofManager const & dofManager,
@@ -1167,6 +1167,15 @@ void SolidMechanicsLagrangianFEM::assembleSystem( real64 const GEOS_UNUSED_PARAM
                                                                 MeshLevel & mesh,
                                                                 string_array const & regionNames )
   {
+    mesh.getElemManager().forElementSubRegions< CellElementSubRegion >( regionNames,
+                                                                        [&]( localIndex const,
+                                                                             CellElementSubRegion & subRegion )
+    {
+      string const & solidMaterialName = subRegion.template getReference< string >( viewKeyStruct::solidMaterialNamesString() );
+      SolidBase const & solid = getConstitutiveModel< SolidBase >( subRegion, solidMaterialName );
+      solid.updateAnelasticStrainFromTable( time_n, dt );
+    } );
+
     if( m_isFixedStressPoromechanicsUpdate || m_performStressInitialization )
     {
       set< string > poromechanicsRegions;
