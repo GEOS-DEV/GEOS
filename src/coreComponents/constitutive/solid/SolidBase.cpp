@@ -20,6 +20,8 @@
 
 #include "SolidBase.hpp"
 #include "SolidFields.hpp"
+#include "functions/FunctionManager.hpp"
+#include "functions/TableFunction.hpp"
 
 namespace geos
 {
@@ -40,10 +42,16 @@ SolidBase::SolidBase( string const & name, Group * const parent ):
     setInputFlag( InputFlags::OPTIONAL ).
     setDescription( "Default Linear Thermal Expansion Coefficient of the Solid Rock Frame" );
 
-  registerWrapper( viewKeyStruct::defaultAnelasticStrainRateString(), &m_defaultAnelasticStrainRate ).
+  registerWrapper( viewKeyStruct::anelasticStrainDirectionString(), &m_anelasticStrainDirection ).
     setApplyDefaultValue( R1Tensor{} ).
     setInputFlag( InputFlags::OPTIONAL ).
-    setDescription( "Default anelastic strain rate components" );
+    setDescription( "Normal (xx, yy, zz) components of the anelastic strain per unit table magnitude. "
+                    "The anelastic strain is anelasticStrainDirection * f(time), not normalized" );
+
+  registerWrapper( viewKeyStruct::anelasticStrainTableNameString(), &m_anelasticStrainTableName ).
+    setRTTypeName( rtTypes::CustomTypes::groupNameRef ).
+    setInputFlag( InputFlags::OPTIONAL ).
+    setDescription( "Name of the table giving the anelastic strain magnitude f as a function of time" );
 
   registerWrapper( viewKeyStruct::enableAnelasticStrainString(), &m_enableAnelasticStrain ).
     setApplyDefaultValue( 0 ).
@@ -85,10 +93,27 @@ void SolidBase::postInputInitialization()
   getField< fields::solid::anelasticStrainRate >().
     setApplyDefaultValue( 0.0 );
 
-  GEOS_ERROR_IF( m_enableAnelasticStrain == 0 &&
-                 LvArray::tensorOps::l2NormSquared< 3 >( m_defaultAnelasticStrainRate ) > 0.0,
-                 getDataContext() << ": enableAnelasticStrain flag must be 1 if a nonzero"
-                                     " AnelasticStrainRate is used" );
+  if( m_anelasticStrainTableName.empty() )
+  {
+    return;
+  }
+
+  GEOS_THROW_IF( m_enableAnelasticStrain == 0,
+                 GEOS_FMT( "{} must be 1 when {} is set",
+                           viewKeyStruct::enableAnelasticStrainString(),
+                           viewKeyStruct::anelasticStrainTableNameString() ),
+                 InputError, getDataContext() );
+
+  GEOS_THROW_IF( LvArray::tensorOps::l2NormSquared< 3 >( m_anelasticStrainDirection ) <= 0.0,
+                 GEOS_FMT( "{} must be nonzero when {} is set",
+                           viewKeyStruct::anelasticStrainDirectionString(),
+                           viewKeyStruct::anelasticStrainTableNameString() ),
+                 InputError, getDataContext() );
+
+  FunctionManager const & functionManager = FunctionManager::getInstance();
+  GEOS_THROW_IF( !functionManager.hasGroup< TableFunction >( m_anelasticStrainTableName ),
+                 GEOS_FMT( "the anelastic strain table named {} could not be found", m_anelasticStrainTableName ),
+                 InputError, getDataContext() );
 }
 
 
@@ -104,12 +129,12 @@ void SolidBase::allocateConstitutiveData( Group & parent, localIndex const numPt
 
   ConstitutiveBase::allocateConstitutiveData( parent, numPts );
 
-  for( localIndex ei = 0; ei < parent.size(); ++ei )
+  if( !m_anelasticStrainTableName.empty() )
   {
-    for( integer dim = 0; dim < 3; ++dim )
-    {
-      m_anelasticStrainRate[ei][dim] = m_defaultAnelasticStrainRate[dim];
-    }
+    TableFunction const & table = FunctionManager::getInstance().getGroup< TableFunction >( m_anelasticStrainTableName );
+    GEOS_THROW_IF( table.numDimensions() != 1,
+                   GEOS_FMT( "the anelastic strain table {} must be a 1D function of time", m_anelasticStrainTableName ),
+                   InputError, getDataContext() );
   }
 }
 
@@ -132,6 +157,32 @@ void SolidBase::saveConvergedState() const
     for( localIndex q = 0; q < numQ; ++q )
     {
       LvArray::tensorOps::copy< 6 >( oldStress[k][q], newStress[k][q] );
+    }
+  } );
+}
+
+
+void SolidBase::updateAnelasticStrainFromTable( real64 const time_n, real64 const dt ) const
+{
+  if( m_anelasticStrainTableName.empty() )
+  {
+    return;
+  }
+
+  TableFunction const & table = FunctionManager::getInstance().getGroup< TableFunction >( m_anelasticStrainTableName );
+  real64 const time = time_n + dt;
+  real64 const magnitude = table.evaluate( &time );
+  real64 const strain[3] = { magnitude * m_anelasticStrainDirection[0],
+                             magnitude * m_anelasticStrainDirection[1],
+                             magnitude * m_anelasticStrainDirection[2] };
+
+  arrayView2d< real64 > const newAnelasticStrain = m_newAnelasticStrain;
+
+  forAll< parallelDevicePolicy<> >( numElem(), [=] GEOS_HOST_DEVICE ( localIndex const k )
+  {
+    for( integer i = 0; i < 3; ++i )
+    {
+      newAnelasticStrain[k][i] = strain[i];
     }
   } );
 }

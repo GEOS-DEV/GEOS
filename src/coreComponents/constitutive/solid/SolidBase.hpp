@@ -405,22 +405,26 @@ public:
   }
 
   /**
-   * @brief Calculate the stress modifier due to anelastic strain
+   * @brief Remove the anelastic strain increment of the step from a strain increment
    *
-   * @param[in] timeIncrement time increment used to integrate the anelastic strain rate
-   * @param[out] stress New stress value (Cauchy stress)
+   * The constitutive update then sees only the elastic (and inelastic) part, so damage
+   * degradation, energy splits and plasticity all act on strain minus anelastic strain.
+   *
+   * @param[in] k Element index.
+   * @param[inout] strainIncrement Strain increment (Voigt), modified in place
    */
   GEOS_HOST_DEVICE
-  virtual void stressModificationByAnelasticStain( localIndex const k,
-                                                   localIndex const q,
-                                                   real64 const & timeIncrement,
-                                                   real64 ( & stressModifier )[6] ) const
+  inline void removeAnelasticStrainIncrement( localIndex const k,
+                                              real64 ( & strainIncrement )[6] ) const
   {
-    GEOS_UNUSED_VAR( k );
-    GEOS_UNUSED_VAR( q );
-    GEOS_UNUSED_VAR( timeIncrement );
-    GEOS_UNUSED_VAR( stressModifier );
-    GEOS_ERROR( "stressModificationByAnelasticStain() not implemented for this model" );
+    if( m_enableAnelasticStrain == 0 )
+    {
+      return;
+    }
+    for( integer i = 0; i < 3; ++i )
+    {
+      strainIncrement[i] -= m_newAnelasticStrain[k][i] - m_oldAnelasticStrain[k][i];
+    }
   }
 
   /**
@@ -623,14 +627,24 @@ public:
     static constexpr char const * defaultDensityString() { return "defaultDensity"; }
     // Default drained linear thermal expansion coefficient key
     static constexpr char const * defaultThermalExpansionCoefficientString() { return "defaultDrainedLinearTEC"; }
-    // Default anelastic strain rate key
-    static constexpr char const * defaultAnelasticStrainRateString() { return "defaultAnelasticStrainRate"; }
+    // Anelastic strain direction key
+    static constexpr char const * anelasticStrainDirectionString() { return "anelasticStrainDirection"; }
+    // Anelastic strain magnitude table key
+    static constexpr char const * anelasticStrainTableNameString() { return "anelasticStrainTableName"; }
     // Enable stress modification due to anelastic strain key
     static constexpr char const * enableAnelasticStrainString() { return "enableAnelasticStrain"; }
   };
 
   /// Save state data in preparation for next timestep
   virtual void saveConvergedState() const override;
+
+  /**
+   * @brief Set the anelastic strain to direction * f(time_n + dt) for the coming step
+   * @param time_n time at the beginning of the step
+   * @param dt time step size
+   * @note No-op without an anelastic strain table. Call after saveConvergedState.
+   */
+  void updateAnelasticStrainFromTable( real64 const time_n, real64 const dt ) const;
 
   /**
    * @brief Enable/disable inelasticity
@@ -764,8 +778,11 @@ protected:
   /// The previous accumulated anelastic strain components.
   array2d< real64 > m_oldAnelasticStrain;
 
-  /// The default value of the anelastic strain rate
-  R1Tensor m_defaultAnelasticStrainRate = { 0.0, 0.0, 0.0 };
+  /// Normal components of the anelastic strain per unit table magnitude
+  R1Tensor m_anelasticStrainDirection = { 0.0, 0.0, 0.0 };
+
+  /// Name of the table giving the anelastic strain magnitude as a function of time
+  string m_anelasticStrainTableName;
 
   /// Flag to enable stress modification due to anelastic strain
   integer m_enableAnelasticStrain;

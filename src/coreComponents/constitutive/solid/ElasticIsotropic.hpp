@@ -164,12 +164,6 @@ public:
                                    localIndex const q,
                                    real64 beta ) const override;
 
-  GEOS_HOST_DEVICE
-  virtual void stressModificationByAnelasticStain( localIndex const k,
-                                                   localIndex const q,
-                                                   real64 const & timeIncrement,
-                                                   real64 ( &stressModifier )[6] ) const override;
-
   // TODO: confirm hyper stress/strain measures before activatiing
 
   /*
@@ -385,29 +379,6 @@ void ElasticIsotropicUpdates::viscousStateUpdate( localIndex const k,
   GEOS_UNUSED_VAR( k );
   GEOS_UNUSED_VAR( q );
   GEOS_UNUSED_VAR( beta );
-}
-
-GEOS_HOST_DEVICE
-GEOS_FORCE_INLINE
-void ElasticIsotropicUpdates::stressModificationByAnelasticStain( localIndex const k,
-                                                                  localIndex const q,
-                                                                  real64 const & timeIncrement,
-                                                                  real64 ( & stressModifier )[6] ) const
-{
-  if( m_enableAnelasticStrain == 0 )
-  {
-    return;
-  }
-
-  arraySlice1d< real64 const > const anelasticStrainRate = getAnelasticStrainRate( k );
-  real64 anelasticStrain[6] = {};
-  for( integer i = 0; i < 3; ++i )
-  {
-    m_newAnelasticStrain[k][i] = m_oldAnelasticStrain[k][i] + anelasticStrainRate[i] * timeIncrement;
-    anelasticStrain[i] = m_newAnelasticStrain[k][i];
-  }
-
-  smallStrainNoStateUpdate_StressOnly( k, q, anelasticStrain, stressModifier );
 }
 
 

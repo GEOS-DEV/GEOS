@@ -122,7 +122,6 @@ void ImplicitSmallStrainQuasiStatic< SUBREGION_TYPE, CONSTITUTIVE_TYPE, FE_TYPE 
 
   real64 strainInc[6] = {0};
   real64 stress[6] = {0};
-  real64 stressModifierAnelasticStrain[6] = {0};
 
   // The constitutive update fills the tangent, but it is passed through a
   // virtual interface that GCC cannot prove initializes every member. Value
@@ -131,11 +130,11 @@ void ImplicitSmallStrainQuasiStatic< SUBREGION_TYPE, CONSTITUTIVE_TYPE, FE_TYPE 
   typename CONSTITUTIVE_TYPE::KernelWrapper::DiscretizationOps stiffness{};
 
   finiteElement::feOps::symmetricGradient( dNdX, stack.uhat_local, strainInc );
+  m_constitutiveUpdate.removeAnelasticStrainIncrement( k, strainInc );
 
   m_constitutiveUpdate.smallStrainUpdate( k, q, m_dt, strainInc, stress, stiffness );
-  m_constitutiveUpdate.stressModificationByAnelasticStain( k, q, m_dt, stressModifierAnelasticStrain );
 
-  stressModifier( stress, stressModifierAnelasticStrain );
+  stressModifier( stress );
   // #pragma unroll
   for( localIndex i=0; i<6; ++i )
   {
