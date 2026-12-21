@@ -179,6 +179,15 @@ kgd_toughness_storage_dominated = {
     "check_step": 16
 }
 
+penny_shaped_viscosity_dominated_carter_leakoff = {
+    "name": "pennyShapedViscosityDominated_Carterleakoff_smoke",
+    "description":
+    "Penny Shaped fracture in Viscosity-dominated regime with Carter leak-off",
+    "partitions": ((1, 1, 1), (2, 1, 2)),
+    "restart_step": 5,
+    "check_step": 10
+}
+
 decks = (kgd_viscosity_dominated, kgd_viscosity_dominated_poroelastic,
          kgd_toughness_dominated, kgd_toughness_dominated_poroelastic,
          kgd_validation, kgd_edge_based_C3D6, kgd_node_based_C3D6,
@@ -188,7 +197,8 @@ decks = (kgd_viscosity_dominated, kgd_viscosity_dominated_poroelastic,
          penny_shaped_viscosity_dominated_poroelastic, pkn_viscosity_dominated,
          pkn_viscosity_dominated_poroelastic, sneddon, walsh_quarter_no_chombo,
          walsh_quarter_no_chombo_iterative, kgd_toughness_leakoff_dominated,
-         kgd_toughness_storage_dominated)
+         kgd_toughness_storage_dominated,
+         penny_shaped_viscosity_dominated_carter_leakoff)
 
 # Check parameters
 restartcheck_params = RestartcheckParameters(atol=2.0E-4, rtol=1.0E-7)
