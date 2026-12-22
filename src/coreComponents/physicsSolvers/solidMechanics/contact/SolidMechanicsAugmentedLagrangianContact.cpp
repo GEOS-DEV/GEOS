@@ -365,6 +365,22 @@ void SolidMechanicsAugmentedLagrangianContact::updateFractureGeometry( DomainPar
     {
       subRegion.calculateElementGeometricQuantities( nodeManager, faceManager );
 
+      // The geometry sets the volume to elementAperture * area. With a coupled flow solver the elementAperture is the
+      // normal displacement jump (about zero on a closed fault), while the fluid volume of the fracture is
+      // hydraulicAperture * area. At the start of a run both apertures are the default aperture, but after a restart
+      // the fracture would get a zero volume, and the flow solver would reinitialize its fluid mass with it.
+      if( subRegion.hasField< fields::flow::hydraulicAperture >() )
+      {
+        arrayView1d< real64 const > const hydraulicAperture = subRegion.getField< fields::flow::hydraulicAperture >();
+        arrayView1d< real64 const > const area = subRegion.getElementArea();
+        arrayView1d< real64 > const volume =
+          subRegion.getReference< array1d< real64 > >( CellElementSubRegion::viewKeyStruct::elementVolumeString() );
+        forAll< parallelDevicePolicy<> >( subRegion.size(), [=] GEOS_HOST_DEVICE ( localIndex const k )
+        {
+          volume[k] = hydraulicAperture[k] * area[k];
+        } );
+      }
+
       // Reorder kf1 nodes to match kf0 for conforming contact kernels.
       // flipFaceMap and fixNeighboringFacesNormals are already called by
       // ProblemManager::applyNumericalMethods after ghosting is complete.
