@@ -117,6 +117,9 @@ void HydraulicApertureTable::allocateConstitutiveData( dataRepository::Group & p
     for( localIndex i = 0; i < apertureValues.size(); i++ )
       s_mod << "[ " << apertureValues[i] << ", " << hydraulicApertureValues[i] << " ] ";
     GEOS_LOG_RANK_0( GEOS_FMT ( "    Modified table = {}", s_mod.str()));
+    GEOS_LOG_RANK_0( GEOS_FMT( "WARNING: {}: aperture table {} was extended. For a normal jump above {} m, "
+                               "the hydraulic aperture now follows the jump, even if the input table looks constant.",
+                               getDataContext().toString(), m_apertureTableName, apertureTransition ) );
   }
 
   m_apertureTable = &apertureTable;
