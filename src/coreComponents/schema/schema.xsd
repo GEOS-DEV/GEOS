@@ -6333,8 +6333,8 @@ When set to `all` output both convergence & iteration information to a csv.-->
 		<xsd:attribute name="enableCrossflow" type="integer" default="1" />
 		<!--enableIsoThermalEstimator => Flag to enable isothermal estimator prior to coupled reservoir and well solve.-->
 		<xsd:attribute name="enableIsoThermalEstimator" type="integer" default="0" />
-		<!--estimateWellSolution => Flag to esitmate well solution prior to coupled reservoir and well solve.-->
-		<xsd:attribute name="estimateWellSolution" type="integer" default="0" />
+		<!--estimateWellSolution => Number of coupled iterations, from the start of each time step, in which the well solution is estimated before the coupled reservoir and well solve. Set to 0 to turn the estimator off.-->
+		<xsd:attribute name="estimateWellSolution" type="integer" default="1" />
 		<!--initialPressureCoefficient => Tuning coefficient for the initial well pressure of rate-controlled wells: 
  - Injector pressure at reference depth initialized as: (1+initialPressureCoefficient)*reservoirPressureAtClosestPerforation + density*g*( zRef - zPerf ) 
  - Producer pressure at reference depth initialized as: (1-initialPressureCoefficient)*reservoirPressureAtClosestPerforation + density*g*( zRef - zPerf ) -->
@@ -6587,8 +6587,8 @@ When set to `all` output both convergence & iteration information to a csv.-->
 		<xsd:attribute name="enableCrossflow" type="integer" default="1" />
 		<!--enableIsoThermalEstimator => Flag to enable isothermal estimator prior to coupled reservoir and well solve.-->
 		<xsd:attribute name="enableIsoThermalEstimator" type="integer" default="0" />
-		<!--estimateWellSolution => Flag to esitmate well solution prior to coupled reservoir and well solve.-->
-		<xsd:attribute name="estimateWellSolution" type="integer" default="0" />
+		<!--estimateWellSolution => Number of coupled iterations, from the start of each time step, in which the well solution is estimated before the coupled reservoir and well solve. Set to 0 to turn the estimator off.-->
+		<xsd:attribute name="estimateWellSolution" type="integer" default="1" />
 		<!--initialPressureCoefficient => Tuning coefficient for the initial well pressure of rate-controlled wells: 
  - Injector pressure at reference depth initialized as: (1+initialPressureCoefficient)*reservoirPressureAtClosestPerforation + density*g*( zRef - zPerf ) 
  - Producer pressure at reference depth initialized as: (1-initialPressureCoefficient)*reservoirPressureAtClosestPerforation + density*g*( zRef - zPerf ) -->

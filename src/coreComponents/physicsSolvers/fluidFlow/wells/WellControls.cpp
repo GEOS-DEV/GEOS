@@ -70,7 +70,7 @@ WellControls::WellControls( string const & name, Group * const parent )
   m_wellOpen( false ),
   m_statusTable( nullptr ),
   m_regionAveragePressure( -1 ),
-  m_estimateSolution( 0 ),
+  m_estimateSolution( 1 ),
   m_enableIsoThermalEstimator( 0 ),
   m_thermalEffectsEnabled( false ),
   m_maxAbsolutePresChange( -1.0 ), // disabled by default
@@ -147,9 +147,10 @@ WellControls::WellControls( string const & name, Group * const parent )
                     " - Producer pressure at reference depth initialized as: (1-initialPressureCoefficient)*reservoirPressureAtClosestPerforation + density*g*( zRef - zPerf ) " );
 
   this->registerWrapper( viewKeyStruct::estimateWellSolutionString(), &m_estimateSolution ).
-    setApplyDefaultValue( 0 ).
+    setApplyDefaultValue( 1 ).
     setInputFlag( InputFlags::OPTIONAL ).
-    setDescription( "Flag to esitmate well solution prior to coupled reservoir and well solve." );
+    setDescription( "Number of coupled iterations, from the start of each time step, in which the well solution is "
+                    "estimated before the coupled reservoir and well solve. Set to 0 to turn the estimator off." );
 
   this->registerWrapper( viewKeyStruct::enableIsoThermalEstimatorString(), &m_enableIsoThermalEstimator ).
     setApplyDefaultValue( 0 ).
@@ -252,14 +253,11 @@ void WellControls::registerWellDataOnMesh( WellElementSubRegion & subRegion )
     registerWrapper< real64 >( viewKeyStruct::currentMassRateString() );
   }
 
-  // If estimator is used including thermal effects set during constraint evaluation
-  // otherwise they are always included
+  // Thermal wells always include the thermal effects. The isothermal estimator, when enabled,
+  // turns them off only while it solves the well on its own and turns them back on after.
   if( isThermal() )
   {
-    if( m_estimateSolution == 0 )
-    {
-      enableThermalEffects( true );
-    }
+    enableThermalEffects( true );
   }
 }
 
@@ -1108,7 +1106,12 @@ bool WellControls::evaluateConstraints( real64 const & time_n,
     GEOS_LOG_RANK_IF ( getLogLevel() > 4 && subRegion.isLocallyOwned(),
                        " Well " << subRegion.getName() << " Constraint " << constraint->getName() << " active " << constraint->isConstraintActive() <<
                        " value " << constraint->getConstraintValue( time_n ) );
-    if( constraint->isConstraintActive() && constraint->checkViolation( *limitingConstraint, time_n ))
+    // The estimate keeps the reservoir fixed, so under a BHP constraint it overestimates the rate: the reservoir
+    // pressure does not respond to the injection or the production. A switch from BHP to a rate constraint is
+    // therefore left to the coupled solve, which sees that response (evaluateConstraints( time_n, subRegion )).
+    bool const switchFromBHPToRate = limitingConstraint->getControl() == ConstraintTypeId::BHP &&
+                                     constraint->getControl() != ConstraintTypeId::BHP;
+    if( !switchFromBHPToRate && constraint->isConstraintActive() && constraint->checkViolation( *limitingConstraint, time_n ))
     {
       GEOS_LOG_RANK_IF( subRegion.isLocallyOwned() && constraint != limitingConstraint,
                         GEOS_FMT( " Well {} Control switch in the well estimate from {} to {}: current value {:.6g} beyond the limit {:.6g}",

@@ -80,6 +80,7 @@ char const *  XmlInput =
       targetRegions="{ wellRegion2 }">
     <SinglePhaseWell
       name="wellControls2"
+      estimateWellSolution="0"
       type="injector"
       enableCrossflow="0"
       control="totalVolRate"

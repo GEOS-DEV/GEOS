@@ -66,6 +66,7 @@ char const * PreXmlInput =
                        targetRegions="{wellRegion1,wellRegion2}">
     <SinglePhaseWell
       name="wellControls1"
+      estimateWellSolution="0"
       control="BHP"
       type="producer">
       <MinimumBHPConstraint
@@ -79,6 +80,7 @@ char const * PreXmlInput =
 
     <SinglePhaseWell
       name="wellControls2"
+      estimateWellSolution="0"
       type="injector"
       control="totalVolRate"
       surfacePressure="1.45e7"

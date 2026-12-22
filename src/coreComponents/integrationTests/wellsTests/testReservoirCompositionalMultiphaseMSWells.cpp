@@ -63,6 +63,7 @@ char const * xmlInput =
                                    useMass="0">
       <CompositionalMultiphaseWell
         name="wellControls1"
+        estimateWellSolution="0"
         control="BHP"
         type="producer">
         <ProductionPhaseVolumeRateConstraint
@@ -76,6 +77,7 @@ char const * xmlInput =
       </CompositionalMultiphaseWell>
       <CompositionalMultiphaseWell
         name="wellControls2"
+        estimateWellSolution="0"
         control="totalVolRate"
         type="injector"
         referenceReservoirRegion="Region1">
