@@ -24,6 +24,7 @@
 #include "common/DataTypes.hpp"
 #include "common/GEOS_RAJA_Interface.hpp"
 #include "constitutive/fluid/multifluid/Layouts.hpp"
+#include "mesh/PerforationFields.hpp"
 #include "physicsSolvers/fluidFlow/wells/kernels/CompositionalMultiphaseWellKernels.hpp"
 #include "physicsSolvers/fluidFlow/wells/CompositionalMultiphaseWellFields.hpp"
 #include "physicsSolvers/fluidFlow/wells/WellTags.hpp"
@@ -35,6 +36,49 @@ namespace coupledReservoirAndWellKernels
 {
 
 using namespace constitutive;
+
+/**
+ * @struct CrossflowDetectionKernel
+ * @brief Count the open perforations where the fluid flows against the well type
+ */
+struct CrossflowDetectionKernel
+{
+  /**
+   * @brief Launch the kernel
+   * @tparam POLICY the policy used in the RAJA kernel
+   * @param[in] numComps the number of fluid components
+   * @param[in] isProducer flag indicating whether the well is a producer
+   * @param[in] perforationData the perforation data of the well
+   * @return the number of perforations with crossflow on this rank
+   */
+  template< typename POLICY >
+  static integer
+  launch( integer const numComps,
+          bool const isProducer,
+          PerforationData const & perforationData )
+  {
+    arrayView2d< real64 const > const compPerfRate = perforationData.getField< fields::well::compPerforationRate >();
+    arrayView1d< integer const > const perfStatus = perforationData.getField< fields::perforation::perforationStatus >();
+
+    // a positive rate is from the reservoir into the well: crossflow for an injector, normal flow for a producer
+    real64 const sign = isProducer ? -1.0 : 1.0;
+
+    RAJA::ReduceSum< ReducePolicy< POLICY >, integer > numCrossflowPerforations( 0 );
+    forAll< POLICY >( perforationData.size(), [=] GEOS_HOST_DEVICE ( localIndex const iperf )
+    {
+      bool isCrossflow = false;
+      for( integer ic = 0; ic < numComps; ++ic )
+      {
+        isCrossflow = isCrossflow || ( sign * compPerfRate[iperf][ic] > LvArray::NumericLimits< real64 >::epsilon );
+      }
+      if( perfStatus[iperf] && isCrossflow )
+      {
+        numCrossflowPerforations += 1;
+      }
+    } );
+    return numCrossflowPerforations.get();
+  }
+};
 
 /**
  * @class FaceBasedAssemblyKernel
@@ -93,8 +137,6 @@ public:
 
                                                arrayView1d< real64 > const & localRhs,
                                                CRSMatrixView< real64, globalIndex const > const & localMatrix,
-                                               bool const & detectCrossflow,
-                                               integer & numCrossFlowPerforations,
                                                BitFlags< isothermalCompositionalMultiphaseBaseKernels::KernelFlags > kernelFlags )
     :
     m_dt( dt ),
@@ -111,8 +153,6 @@ public:
     m_resElementIndex( perforationData->getField< fields::perforation::reservoirElementIndex >() ),
     m_localRhs( localRhs ),
     m_localMatrix( localMatrix ),
-    m_detectCrossflow( detectCrossflow ),
-    m_numCrossFlowPerforations( numCrossFlowPerforations ),
     m_useTotalMassEquation ( kernelFlags.isSet( isothermalCompositionalMultiphaseBaseKernels::KernelFlags::TotalMassEquation ) )
   { }
 
@@ -175,13 +215,6 @@ public:
         localPerf[TAG::RES * numComp + ic] = m_dt * m_compPerfRate[iperf][ic];
         localPerf[TAG::WELL * numComp + ic] = -m_dt * m_compPerfRate[iperf][ic];
 
-        if( m_detectCrossflow )
-        {
-          if( m_compPerfRate[iperf][ic] > LvArray::NumericLimits< real64 >::epsilon )
-          {
-            m_numCrossFlowPerforations += 1;
-          }
-        }
         for( integer ke = 0; ke < 2; ++ke )
         {
           localIndex localDofIndexPres = ke * resNumDOF;
@@ -274,8 +307,6 @@ protected:
   arrayView1d< real64 > const m_localRhs;
   CRSMatrixView< real64, globalIndex const >  m_localMatrix;
 
-  bool const m_detectCrossflow;
-  integer & m_numCrossFlowPerforations;
   integer const m_useTotalMassEquation;
 };
 
@@ -310,8 +341,6 @@ public:
                    PerforationData const * const perforationData,
                    MultiFluidBase const & fluid,
                    BitFlags< isothermalCompositionalMultiphaseBaseKernels::KernelFlags > kernelFlags,
-                   bool const & detectCrossflow,
-                   integer & numCrossFlowPerforations,
                    arrayView1d< real64 > const & localRhs,
                    CRSMatrixView< real64, globalIndex const > const & localMatrix
                    )
@@ -322,7 +351,7 @@ public:
 
       using kernelType = IsothermalCompositionalMultiPhaseFluxKernel< NUM_COMP, 0 >;
       kernelType kernel( dt, rankOffset, wellDofKey, subRegion, resDofNumber, perforationData,
-                         fluid, localRhs, localMatrix, detectCrossflow, numCrossFlowPerforations, kernelFlags );
+                         fluid, localRhs, localMatrix, kernelFlags );
       kernelType::template launch< POLICY >( perforationData->size(), kernel );
     } );
 
@@ -649,8 +678,6 @@ public:
                                             MultiFluidBase const & fluid,
                                             arrayView1d< real64 > const & localRhs,
                                             CRSMatrixView< real64, globalIndex const > const & localMatrix,
-                                            bool const & detectCrossflow,
-                                            integer & numCrossFlowPerforations,
                                             BitFlags< isothermalCompositionalMultiphaseBaseKernels::KernelFlags > kernelFlags )
     : Base( dt,
             rankOffset,
@@ -661,8 +688,6 @@ public:
             fluid,
             localRhs,
             localMatrix,
-            detectCrossflow,
-            numCrossFlowPerforations,
             kernelFlags ),
     m_thermalEffectsEnabled( thermalEffectsEnabled ),
     m_isProducer( isProducer ),
@@ -692,14 +717,10 @@ public:
     {
       if( !m_thermalEffectsEnabled )
         return;
-      // No energy equation if top element and Injector
-      // Top element defined by global index == 0
-      // Assumption is global index == 0 is top segment with fixed temp BC
-      if( !m_isProducer )
-      {
-        if( m_globalWellElementIndex[iwelem] == 0 )
-          return;
-      }
+      // The top injector segment uses a fixed temperature BC on the well side,
+      // so skip only the well energy row while still assembling the reservoir
+      // energy flux from the injected mass.
+      bool const isTopInjectorElement = !m_isProducer && m_globalWellElementIndex[iwelem] == 0;
       // local working variables and arrays
       stackArray1d< localIndex, 2* numComp > eqnRowIndices( 2* numComp );
 
@@ -713,23 +734,27 @@ public:
 
       // populate local flux vector and derivatives
       localPerf[TAG::RES  ]   = m_dt * m_energyPerfFlux[iperf];
-      localPerf[TAG::WELL ]   = -m_dt * m_energyPerfFlux[iperf];
+      localPerf[TAG::WELL ]   = isTopInjectorElement ? 0.0 : -m_dt * m_energyPerfFlux[iperf];
 
       for( integer ke = 0; ke < 2; ++ke )
       {
         localIndex localDofIndexPres = ke * resNumDOF;
         localPerfJacobian[TAG::RES  ][localDofIndexPres] = m_dt *  m_dEnergyPerfFlux[iperf][ke][CP_Deriv::dP];
-        localPerfJacobian[TAG::WELL ][localDofIndexPres] = -m_dt *  m_dEnergyPerfFlux[iperf][ke][CP_Deriv::dP];
+        localPerfJacobian[TAG::RES ][localDofIndexPres+NC+1] = m_dt * m_dEnergyPerfFlux[iperf][ke][CP_Deriv::dT];
 
         // populate local flux vector and derivatives
         for( integer ic = 0; ic < numComp; ++ic )
         {
           localIndex const localDofIndexComp = localDofIndexPres + ic + 1;
           localPerfJacobian[TAG::RES ][localDofIndexComp] = m_dt * m_dEnergyPerfFlux[iperf][ke][CP_Deriv::dC+ic];
-          localPerfJacobian[TAG::WELL][localDofIndexComp] = -m_dt * m_dEnergyPerfFlux[iperf][ke][CP_Deriv::dC+ic];
+          localPerfJacobian[TAG::WELL][localDofIndexComp] = isTopInjectorElement ? 0.0 : -m_dt * m_dEnergyPerfFlux[iperf][ke][CP_Deriv::dC+ic];
         }
-        localPerfJacobian[TAG::RES ][localDofIndexPres+NC+1] = m_dt * m_dEnergyPerfFlux[iperf][ke][CP_Deriv::dT];
-        localPerfJacobian[TAG::WELL][localDofIndexPres+NC+1] = -m_dt * m_dEnergyPerfFlux[iperf][ke][CP_Deriv::dT];
+
+        if( !isTopInjectorElement )
+        {
+          localPerfJacobian[TAG::WELL ][localDofIndexPres] =  -m_dt *  m_dEnergyPerfFlux[iperf][ke][CP_Deriv::dP];
+          localPerfJacobian[TAG::WELL][localDofIndexPres+NC+1] =   -m_dt * m_dEnergyPerfFlux[iperf][ke][CP_Deriv::dT];
+        }
       }
 
 
@@ -817,8 +842,6 @@ public:
                    PerforationData const * const perforationData,
                    MultiFluidBase const & fluid,
                    BitFlags< isothermalCompositionalMultiphaseBaseKernels::KernelFlags > kernelFlags,
-                   bool const & detectCrossflow,
-                   integer & numCrossFlowPerforations,
                    arrayView1d< real64 > const & localRhs,
                    CRSMatrixView< real64, globalIndex const > const & localMatrix
                    )
@@ -829,7 +852,7 @@ public:
 
       using kernelType = ThermalCompositionalMultiPhaseFluxKernel< NUM_COMP, 1 >;
       kernelType kernel( dt, thermalEffectsEnabled, isProducer, rankOffset, wellDofKey, subRegion, resDofNumber, perforationData,
-                         fluid, localRhs, localMatrix, detectCrossflow, numCrossFlowPerforations, kernelFlags );
+                         fluid, localRhs, localMatrix, kernelFlags );
       kernelType::template launch< POLICY >( perforationData->size(), kernel );
     } );
 

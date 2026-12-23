@@ -48,7 +48,10 @@ void constitutiveUpdatePassThru( constitutive::MultiFluidBase const & fluid,
                                CompositionalTwoPhasePhillipsBrine,
                                CompositionalKValuePhillipsBrine,
                                CompositionalKValueLohrenzBrayClarkViscosity,
-                               CompositionalTwoPhaseConstantViscosity
+                               CompositionalTwoPhaseConstantViscosity,
+                               CompositionalThermalTwoPhaseLohrenzBrayClarkViscosity,
+                               CompositionalThermalTwoPhasePhillipsBrine,
+                               CompositionalThermalKValuePhillipsBrine
                                >::execute( fluid, std::forward< LAMBDA >( lambda ) );
 }
 
@@ -68,7 +71,10 @@ void constitutiveUpdatePassThru( constitutive::MultiFluidBase & fluid,
                                CompositionalTwoPhasePhillipsBrine,
                                CompositionalKValuePhillipsBrine,
                                CompositionalKValueLohrenzBrayClarkViscosity,
-                               CompositionalTwoPhaseConstantViscosity
+                               CompositionalTwoPhaseConstantViscosity,
+                               CompositionalThermalTwoPhaseLohrenzBrayClarkViscosity,
+                               CompositionalThermalTwoPhasePhillipsBrine,
+                               CompositionalThermalKValuePhillipsBrine
                                >::execute( fluid, std::forward< LAMBDA >( lambda ) );
 }
 
@@ -117,9 +123,12 @@ void constitutiveComponentUpdatePassThru( constitutive::MultiFluidBase & fluidBa
   {
     using FluidType = TYPEOFREF( fluid );
     static_assert( FluidType::min_n_components <= FluidType::max_n_components );
-    using Components = typename types::IntegerSequence< FluidType::min_n_components, FluidType::max_n_components >::type;
+    integer constexpr maxComponents = std::min( FluidType::max_n_components, GEOS_MAX_FLUID_COMPONENTS );
+    static_assert( FluidType::min_n_components <= maxComponents,
+                   "GEOS_MAX_FLUID_COMPONENTS must cover the minimum component count of every supported fluid type" );
     if constexpr (!THERMAL || FluidType::isThermalType())
     {
+      using Components = typename types::IntegerSequence< FluidType::min_n_components, maxComponents >::type;
       detail::ComponentSelector< Components >::execute( numComps, fluid, std::forward< LAMBDA >( lambda ));
     }
     else

@@ -636,14 +636,30 @@ WellManager::scalingForSystemSolution( DomainPartition & domain,
 
   real64 scalingFactor = 1.0;
   real64 localScalingFactor = 1.0;
+
+  // Largest change and the well where it occurs. The well is identified by its index among the subgroups of this
+  // manager, which is the same on every rank, so a max-pair reduction gives the value and the well together.
+  using ValueAndWell = MpiWrapper::PairType< real64, int >;
+  auto const keepLargest = []( ValueAndWell & largest, real64 const value, WellControls const & well )
+  {
+    if( value > largest.first )
+    {
+      largest = { value, LvArray::integerConversion< int >( well.getIndexInParent() ) };
+    }
+  };
+  auto const wellName = [this]( ValueAndWell const & largest ) -> string
+  {
+    return largest.second >= 0 ? getSubGroups()[ largest.second ]->getName() : string( "none" );
+  };
+
   if( isCompositional() )
   {
 
 
-    real64 maxDeltaPres = 0.0, maxDeltaCompDens = 0.0, maxDeltaTemp = 0.0;
     real64 minPresScalingFactor = 1.0, minCompDensScalingFactor = 1.0, minTempScalingFactor = 1.0;
     real64 localMaxDeltaPres = 0.0, localMaxDeltaCompDens = 0.0, localMaxDeltaTemp = 0.0;
     real64 localMinPresScalingFactor = 1.0, localMinCompDensScalingFactor = 1.0, localMinTempScalingFactor = 1.0;
+    ValueAndWell maxDeltaPresWell{ 0.0, -1 }, maxDeltaCompDensWell{ 0.0, -1 }, maxDeltaTempWell{ 0.0, -1 };
 
     forDiscretizationOnMeshTargets( domain.getMeshBodies(), [&]( string const &,
                                                                  MeshLevel & mesh,
@@ -656,19 +672,19 @@ WellManager::scalingForSystemSolution( DomainPartition & domain,
                                                                      WellElementSubRegion & subRegion )
 
       {
-        CompositionalMultiphaseWell * wellControls = dynamic_cast< CompositionalMultiphaseWell * >(&getWellControls ( subRegion ));
-        localScalingFactor = wellControls->scalingForLocalSystemSolution( subRegion,
-                                                                          dofManager,
-                                                                          localMaxDeltaPres,
-                                                                          localMaxDeltaCompDens,
-                                                                          localMaxDeltaTemp,
-                                                                          localMinPresScalingFactor,
-                                                                          localMinCompDensScalingFactor,
-                                                                          localMinTempScalingFactor,
-                                                                          localSolution );
-        maxDeltaPres = LvArray::math::max( localMaxDeltaPres, maxDeltaPres );
-        maxDeltaCompDens = LvArray::math::max( localMaxDeltaCompDens, maxDeltaCompDens );
-        maxDeltaTemp = LvArray::math::max( localMaxDeltaTemp, maxDeltaTemp );
+        CompositionalMultiphaseWell & wellControls = dynamicCast< CompositionalMultiphaseWell & >( getWellControls( subRegion ) );
+        localScalingFactor = wellControls.scalingForLocalSystemSolution( subRegion,
+                                                                         dofManager,
+                                                                         localMaxDeltaPres,
+                                                                         localMaxDeltaCompDens,
+                                                                         localMaxDeltaTemp,
+                                                                         localMinPresScalingFactor,
+                                                                         localMinCompDensScalingFactor,
+                                                                         localMinTempScalingFactor,
+                                                                         localSolution );
+        keepLargest( maxDeltaPresWell, localMaxDeltaPres, wellControls );
+        keepLargest( maxDeltaCompDensWell, localMaxDeltaCompDens, wellControls );
+        keepLargest( maxDeltaTempWell, localMaxDeltaTemp, wellControls );
         minPresScalingFactor = LvArray::math::min( localMinPresScalingFactor, minPresScalingFactor );
         minCompDensScalingFactor = LvArray::math::min( localMinCompDensScalingFactor, minCompDensScalingFactor );
         minTempScalingFactor = LvArray::math::min( localMinTempScalingFactor, minTempScalingFactor );
@@ -678,26 +694,27 @@ WellManager::scalingForSystemSolution( DomainPartition & domain,
     } );
 
     scalingFactor = MpiWrapper::min( scalingFactor );
-    maxDeltaPres  = MpiWrapper::max( maxDeltaPres );
-    maxDeltaCompDens = MpiWrapper::max( maxDeltaCompDens );
+    maxDeltaPresWell = MpiWrapper::max( maxDeltaPresWell );
+    maxDeltaCompDensWell = MpiWrapper::max( maxDeltaCompDensWell );
     minPresScalingFactor = MpiWrapper::min( minPresScalingFactor );
     minCompDensScalingFactor = MpiWrapper::min( minCompDensScalingFactor );
 
     string const massUnit = m_useMass ? "kg/m3" : "mol/m3";
     GEOS_LOG_LEVEL_RANK_0( logInfo::Solution,
-                           GEOS_FMT( "        {}: Max well pressure change: {} Pa (before scaling)",
-                                     getName(), GEOS_FMT( "{:.{}f}", maxDeltaPres, 3 ) ) );
+                           GEOS_FMT( "        {}: Max well pressure change: {} Pa (before scaling), in {}",
+                                     getName(), GEOS_FMT( "{:.{}f}", maxDeltaPresWell.first, 3 ), wellName( maxDeltaPresWell ) ) );
     GEOS_LOG_LEVEL_RANK_0( logInfo::Solution,
-                           GEOS_FMT( "        {}: Max well component density change: {} {} (before scaling)",
-                                     getName(), GEOS_FMT( "{:.{}f}", maxDeltaCompDens, 3 ), massUnit ) );
+                           GEOS_FMT( "        {}: Max well component density change: {} {} (before scaling), in {}",
+                                     getName(), GEOS_FMT( "{:.{}f}", maxDeltaCompDensWell.first, 3 ), massUnit,
+                                     wellName( maxDeltaCompDensWell ) ) );
 
     if( m_isThermal )
     {
-      maxDeltaTemp = MpiWrapper::max( maxDeltaTemp );
+      maxDeltaTempWell = MpiWrapper::max( maxDeltaTempWell );
       minTempScalingFactor = MpiWrapper::min( minTempScalingFactor );
       GEOS_LOG_LEVEL_RANK_0( logInfo::Solution,
-                             GEOS_FMT( "        {}: Max well temperature change: {} K (before scaling)",
-                                       getName(), GEOS_FMT( "{:.{}f}", maxDeltaTemp, 3 ) ) );
+                             GEOS_FMT( "        {}: Max well temperature change: {} K (before scaling), in {}",
+                                       getName(), GEOS_FMT( "{:.{}f}", maxDeltaTempWell.first, 3 ), wellName( maxDeltaTempWell ) ) );
     }
 
 
@@ -717,8 +734,61 @@ WellManager::scalingForSystemSolution( DomainPartition & domain,
   }
   else
   {
-    // Single phase well scaling- not implemented yet
-    scalingFactor=1.0;
+    real64 minPresScalingFactor = 1.0, minTempScalingFactor = 1.0;
+    real64 localMaxDeltaPres = 0.0, localMaxDeltaTemp = 0.0;
+    real64 localMinPresScalingFactor = 1.0, localMinTempScalingFactor = 1.0;
+    ValueAndWell maxDeltaPresWell{ 0.0, -1 }, maxDeltaTempWell{ 0.0, -1 };
+
+    forDiscretizationOnMeshTargets( domain.getMeshBodies(), [&]( string const &,
+                                                                 MeshLevel & mesh,
+                                                                 string_array const & regionNames )
+    {
+
+      ElementRegionManager & elemManager = mesh.getElemManager();
+      elemManager.forElementSubRegions< WellElementSubRegion >( regionNames,
+                                                                [&]( localIndex const,
+                                                                     WellElementSubRegion & subRegion )
+
+      {
+        SinglePhaseWell & wellControls = dynamicCast< SinglePhaseWell & >( getWellControls( subRegion ) );
+        localScalingFactor = wellControls.scalingForLocalSystemSolution( subRegion,
+                                                                         dofManager,
+                                                                         localMaxDeltaPres,
+                                                                         localMaxDeltaTemp,
+                                                                         localMinPresScalingFactor,
+                                                                         localMinTempScalingFactor,
+                                                                         localSolution );
+        keepLargest( maxDeltaPresWell, localMaxDeltaPres, wellControls );
+        keepLargest( maxDeltaTempWell, localMaxDeltaTemp, wellControls );
+        minPresScalingFactor = LvArray::math::min( localMinPresScalingFactor, minPresScalingFactor );
+        minTempScalingFactor = LvArray::math::min( localMinTempScalingFactor, minTempScalingFactor );
+        scalingFactor = LvArray::math::min( localScalingFactor, scalingFactor );
+
+      } );
+    } );
+
+    scalingFactor = MpiWrapper::min( scalingFactor );
+    maxDeltaPresWell = MpiWrapper::max( maxDeltaPresWell );
+    minPresScalingFactor = MpiWrapper::min( minPresScalingFactor );
+
+    GEOS_LOG_LEVEL_RANK_0( logInfo::Solution,
+                           GEOS_FMT( "        {}: Max well pressure change: {} Pa (before scaling), in {}",
+                                     getName(), GEOS_FMT( "{:.{}f}", maxDeltaPresWell.first, 3 ), wellName( maxDeltaPresWell ) ) );
+    GEOS_LOG_LEVEL_RANK_0( logInfo::Solution,
+                           GEOS_FMT( "        {}: Min well pressure scaling factor: {}",
+                                     getName(), minPresScalingFactor ) );
+
+    if( m_isThermal )
+    {
+      maxDeltaTempWell = MpiWrapper::max( maxDeltaTempWell );
+      minTempScalingFactor = MpiWrapper::min( minTempScalingFactor );
+      GEOS_LOG_LEVEL_RANK_0( logInfo::Solution,
+                             GEOS_FMT( "        {}: Max well temperature change: {} K (before scaling), in {}",
+                                       getName(), GEOS_FMT( "{:.{}f}", maxDeltaTempWell.first, 3 ), wellName( maxDeltaTempWell ) ) );
+      GEOS_LOG_LEVEL_RANK_0( logInfo::Solution,
+                             GEOS_FMT( "        {}: Min well temperature scaling factor: {}",
+                                       getName(), minTempScalingFactor ) );
+    }
   }
   return LvArray::math::max( scalingFactor, m_minScalingFactor );
 

@@ -660,6 +660,18 @@ public:
   void setRegionAverageTemperature( real64 regionAverageTemperature ) { m_regionAverageTemperature = regionAverageTemperature; }
 
   /**
+   * @brief Whether the separator flash for the rate constraints uses the pressure and temperature of the
+   *        reference well element, so that the volumetric rates depend on them.
+   * @note Surface conditions and a valid reference-region average are fixed during the Newton loop, so their
+   *       pressure and temperature derivatives are zero. The test matches getReferenceConditions().
+   * @return true when the constraint equations need the pressure and temperature derivatives of the flash
+   */
+  bool flashUsesSegmentConditions() const
+  {
+    return m_useSurfaceConditions == 0 && !( m_regionAveragePressure > 0.0 && m_regionAverageTemperature > 0.0 );
+  }
+
+  /**
    * @brief Set well status from time and internal action, eg. all perfs closed
    * @param[in] currentTime the current time
    * @param[in] status
@@ -738,6 +750,11 @@ public:
     static constexpr char const * estimateWellSolutionString() { return "estimateWellSolution"; }
     /// string key for the enable iso thermal estimator flag
     static constexpr char const * enableIsoThermalEstimatorString() { return "enableIsoThermalEstimator"; }
+
+    /// string key for the maximum absolute pressure change in a Newton iteration
+    static constexpr char const * maxAbsolutePresChangeString() { return "maxAbsolutePressureChange"; }
+    /// string key for the maximum absolute temperature change in a Newton iteration
+    static constexpr char const * maxAbsoluteTempChangeString() { return "maxAbsoluteTemperatureChange"; }
 
     // control data (not registered on the mesh)
     static constexpr char const * massDensityString() { return "massDensity";}
@@ -949,10 +966,10 @@ protected:
   integer m_timeStepFromTables;
 
   /// Reference elevation
-  real64 m_refElevation;
+  real64 m_refElevation = 0.0;
 
   /// Gravity coefficient of the reference elevation
-  real64 m_refGravCoef;
+  real64 m_refGravCoef = 0.0;
 
   /// Input well controls as a Control enum
   ConstraintTypeId m_inputControl;
@@ -1006,11 +1023,17 @@ protected:
   real64 m_regionAveragePressure;
 
   /// Region average temperature used in volume rate constraint calculations
-  real64 m_regionAverageTemperature;
+  real64 m_regionAverageTemperature = -1.0;
 
   integer m_estimateSolution;
   integer m_enableIsoThermalEstimator;
   bool m_thermalEffectsEnabled;
+
+  /// maximum (absolute) change in pressure between two Newton iterations
+  real64 m_maxAbsolutePresChange;
+
+  /// maximum (absolute) change in temperature between two Newton iterations
+  real64 m_maxAbsoluteTempChange;
 
   WellNewtonSolver m_wellNewtonSolver;
 

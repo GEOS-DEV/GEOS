@@ -2200,6 +2200,8 @@ bool SolidMechanicsLagrangeContact::resetConfigurationToDefault( DomainPartition
 
   using namespace contact;
 
+  localIndex numChanged = 0;
+
   forDiscretizationOnMeshTargets( domain.getMeshBodies(), [&] ( string const &,
                                                                 MeshLevel & mesh,
                                                                 string_array const & regionNames )
@@ -2211,18 +2213,29 @@ bool SolidMechanicsLagrangeContact::resetConfigurationToDefault( DomainPartition
     {
       if( subRegion.hasField< contact::traction >() )
       {
+        arrayView1d< integer const > const ghostRank = subRegion.ghostRank();
         arrayView1d< integer > const fractureState = subRegion.getField< contact::fractureState >();
+        RAJA::ReduceSum< parallelHostReduce, localIndex > changed( 0 );
         forAll< parallelHostPolicy >( subRegion.size(), [=] ( localIndex const kfe )
         {
-          if( fractureState[kfe] != FractureState::Open )
+          if( fractureState[kfe] != FractureState::Open && fractureState[kfe] != FractureState::Stick )
           {
             fractureState[kfe] = FractureState::Stick;
+            if( ghostRank[kfe] < 0 )
+            {
+              changed += 1;
+            }
           }
         } );
+        numChanged += changed.get();
       }
     } );
   } );
-  return false;
+
+  // If no element changed state, the default configuration is the one Newton just failed with:
+  // retrying it would repeat the same iterations, so tell the caller to stop and cut the time step.
+  numChanged = MpiWrapper::sum( numChanged );
+  return numChanged == 0;
 }
 
 bool SolidMechanicsLagrangeContact::updateConfiguration( DomainPartition & domain,

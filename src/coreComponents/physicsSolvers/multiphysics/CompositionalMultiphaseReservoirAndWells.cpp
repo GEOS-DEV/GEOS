@@ -337,8 +337,6 @@ assembleCouplingTerms( real64 const time_n,
                                                                                  MeshLevel const & mesh,
                                                                                  string_array const & regionNames )
   {
-    integer areWellsShut = 1;
-
     ElementRegionManager const & elemManager = mesh.getElemManager();
 
     integer const numComps = Base::wellSolver()->numFluidComponents();
@@ -360,8 +358,15 @@ assembleCouplingTerms( real64 const time_n,
       // therefore, we do not want to compute perforation rates and we simply assume they are zero
       WellControls const & wellControls = Base::wellSolver()->getWellControls( subRegion );
       bool const detectCrossflow =
-        ( wellControls.isInjector() ) && wellControls.isCrossflowEnabled() &&
+        wellControls.isCrossflowEnabled() &&
         getLogLevel() >= 1; // since detect crossflow requires communication, we detect it only if the logLevel is sufficiently high
+
+      // Only update the shut-well flag for a well this callback actually
+      // assembles. An all-shut system returns before this point; forcing Jacobi
+      // F-relaxation in that case changes the Krylov update enough to miss the
+      // integrated-test baselines and, for the dome models, drives a well
+      // element total density through zero.
+      integer areWellsShut = 1;
 
       if( !wellControls.isWellOpen() )
       {
@@ -374,7 +379,6 @@ assembleCouplingTerms( real64 const time_n,
       string const wellDofKey = dofManager.getKey( Base::wellSolver()->wellElementDofName() );
       areWellsShut = 0;
 
-      integer numCrossflowPerforations=0;
       if( isThermal ( )  )
       {
         coupledReservoirAndWellKernels::
@@ -390,8 +394,6 @@ assembleCouplingTerms( real64 const time_n,
                                                      perforationData,
                                                      fluid,
                                                      kernelFlags,
-                                                     detectCrossflow,
-                                                     numCrossflowPerforations,
                                                      localRhs,
                                                      localMatrix );
       }
@@ -408,26 +410,28 @@ assembleCouplingTerms( real64 const time_n,
                                                      perforationData,
                                                      fluid,
                                                      kernelFlags,
-                                                     detectCrossflow,
-                                                     numCrossflowPerforations,
                                                      localRhs,
                                                      localMatrix );
       }
 
       if( detectCrossflow )                                                         // check to avoid communications if not needed
       {
+        integer const numCrossflowPerforations =
+          coupledReservoirAndWellKernels::CrossflowDetectionKernel::
+            launch< parallelDevicePolicy<> >( numComps, wellControls.isProducer(), *perforationData );
         globalIndex const totalNumCrossflowPerforations = MpiWrapper::sum( numCrossflowPerforations );
         if( totalNumCrossflowPerforations > 0 )
         {
-          GEOS_LOG_LEVEL_RANK_0( logInfo::Crossflow, GEOS_FMT( "CompositionalMultiphaseReservoir '{}': Warning! Crossflow detected at {} perforations in well {}"
-                                                               "To disable crossflow for injectors, you can use the field '{}' in the WellControls '{}' section",
+          GEOS_LOG_LEVEL_RANK_0( logInfo::Crossflow, GEOS_FMT( "CompositionalMultiphaseReservoir '{}': Warning! Crossflow detected at {} perforations in well {}. "
+                                                               "To disable crossflow, set the field '{}' to 0 in the well block '{}'",
                                                                this->getName(), totalNumCrossflowPerforations, subRegion.getName(),
                                                                WellControls::viewKeyStruct::enableCrossflowString(), wellControls.getName() ));
         }
       }
 
-
-      // update dynamically the MGR recipe to optimize the linear solve if all wells are shut
+      // Update the MGR recipe from wells that contribute coupling terms.
+      // Shut wells return above, so this reduction does not switch an all-shut
+      // system onto Jacobi F-relaxation.
       areWellsShut = MpiWrapper::min( areWellsShut );
       m_linearSolverParameters.get().mgr.areWellsShut = areWellsShut;
     } );

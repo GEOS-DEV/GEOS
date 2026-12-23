@@ -5,6 +5,72 @@ This file is designed to track changes to the integrated test baselines.
 Any developer who updates the baseline ID in the .integrated_tests.yaml file is expected to create an entry in this file with the pull request number, date, and their justification for rebaselining.
 These notes should be in reverse-chronological order, and use the following time format: (YYYY-MM-DD).
 
+PR #4214 (2026-12-18) <https://storage.googleapis.com/geosx/integratedTests/baseline_integratedTests-pr4214-18222-81f235d.tar.gz>
+=====================
+Fix upwind the enthalpy in the thermal single-phase well energy flux.
+
+PR #4206 (2026-12-17) <https://storage.googleapis.com/geosx/integratedTests/baseline_integratedTests-pr4206-18214-794d63f.tar.gz>
+=====================
+Correct the Carter leak-off term in the hydrofracture solver and add an integrated test with Carter leak-off.
+
+PR #4212 (2026-12-17) <https://storage.googleapis.com/geosx/integratedTests/baseline_integratedTests-pr4212-18209-81b5832.tar.gz>
+=====================
+Default maxSubSteps raised from 10 to 100.
+
+PR #4080 (2026-12-15) <https://storage.googleapis.com/geosx/integratedTests/baseline_integratedTests-pr4080-18184-d3f030e.tar.gz>
+=====================
+Add thermal compositional models.
+
+PR #4146 (2026-12-03) <https://storage.googleapis.com/geosx/integratedTests/baseline_integratedTests-pr4146-18104-f093e3f.tar.gz>
+=====================
+Add integrated test for single-phase thermal wells, and allow a perforation in the top well element of thermal wells
+
+PR #4082 (2026-11-13) <https://storage.googleapis.com/geosx/integratedTests/baseline_integratedTests-pr4082-17987-544a26a.tar.gz>
+=====================
+Tutorial examples of a vertical fault using the ALM solver
+
+PR #3979 (2026-11-12) <https://storage.googleapis.com/geosx/integratedTests/baseline_integratedTests-pr3979-17960-b7217fe.tar.gz>
+=====================
+Solution scaling for thermal single phase
+
+PR #4172 (2026-11-06) <https://storage.googleapis.com/geosx/integratedTests/baseline_integratedTests-pr4172-17930-ffdaf0c.tar.gz>
+=====================
+Correct CO2-brine thermodynamic properties: CO2 enthalpy tables (Span–Wagner non-analytic terms, molar conversion), CO2 solubility on a brine basis, compositional phase-model mapping and flash restart.
+
+PR #4139 (2026-10-31) <https://storage.googleapis.com/geosx/integratedTests/baseline_integratedTests-pr4139-17884-0f6d03e.tar.gz>
+=====================
+Add the mixed mimetic discretization: new `NumericalMethods/MixedMimetic` group in every restart file and new mixed MFD tests.
+
+PR #4169 (2026-10-30) <https://storage.googleapis.com/geosx/integratedTests/baseline_integratedTests-pr4169-17867-5d0c7de.tar.gz>
+=====================
+Fix surface generator splitting for contact mechanics case with wells
+
+PR #4165 (2026-10-29) <https://storage.googleapis.com/geosx/integratedTests/baseline_integratedTests-pr4165-17850-4a6ed2e.tar.gz>
+=====================
+Add zero salinity, non-default compressibility pvt driver test
+
+PR #4164 (2026-10-26) <https://storage.googleapis.com/geosx/integratedTests/baseline_integratedTests-pr4164-17838-91151f5.tar.gz>
+=====================
+Add a `Group` statistics layer for fracture surfaces.
+
+PR #4005 (2026-10-23) <https://storage.googleapis.com/geosx/integratedTests/baseline_integratedTests-pr4005-17824-bac337a.tar.gz>
+=====================
+Added a `Group` statistics layer for sets statistics
+
+PR #4155 (2026-10-22) <https://storage.googleapis.com/geosx/integratedTests/baseline_integratedTests-pr4155-17777-be35229.tar.gz>
+=====================
+Add the missing restart baselines for the injection, production, and combined
+thermal compositional-well tests on one and four MPI ranks. In CI run 17777,
+all six simulations completed successfully, but their baseline checks failed
+because the reference files did not exist. The other 650 test groups passed.
+The archive preserves all existing baseline payloads and adds only these six
+test datasets.
+
+PR #3996 (2026-09-20) <https://storage.googleapis.com/geosx/integratedTests/baseline_integratedTests-pr3996-17639-718fc69.tar.gz>
+=====================
+Switch the single-phase reactive transport solver to a molality-based primary
+species concentration by introducing solventMassFraction.
+
 PR #3994 (2026-09-03) <https://storage.googleapis.com/geosx/integratedTests/baseline_integratedTests-pr3994-17525-4ae3593.tar.gz>
 =====================
 Introduce mimetic inner products for saddle-point operators and align face-centroid computation with exact volume integration on planar polyhedra.
