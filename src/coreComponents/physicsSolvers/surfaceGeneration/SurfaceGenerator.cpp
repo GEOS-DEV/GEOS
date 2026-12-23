@@ -3152,7 +3152,7 @@ void SurfaceGenerator::calculateNodeAndFaceSif( DomainPartition const & domain,
           {
             real64 nodeDisconnectForce[3] = { 0 };
             real64 const nodePosition[3] = LVARRAY_TENSOROPS_INIT_LOCAL_3( X[nodeIndex] );
-            localIndex tralingNodeID = std::numeric_limits< localIndex >::max();
+            localIndex trailingNodeID = std::numeric_limits< localIndex >::max();
             localIndex nElemEachSide[2];
             nElemEachSide[0] = 0;
             nElemEachSide[1] = 0;
@@ -3215,14 +3215,14 @@ void SurfaceGenerator::calculateNodeAndFaceSif( DomainPartition const & domain,
                     {
                       if( !m_tipNodes.contains( iNode ))
                       {
-                        tralingNodeID = iNode;
+                        trailingNodeID = iNode;
                       }
                     }
                   }
                 }
               }
 
-              if( tralingNodeID == std::numeric_limits< localIndex >::max())
+              if( trailingNodeID == std::numeric_limits< localIndex >::max())
               {
                 GEOS_ERROR( "The triangular trailing face has three tip nodes but cannot find the other trailing face containing the trailing node.",
                             getDataContext() );
@@ -3230,7 +3230,7 @@ void SurfaceGenerator::calculateNodeAndFaceSif( DomainPartition const & domain,
             }
             else if( unpinchedNodeID.size() == 1 )
             {
-              tralingNodeID = unpinchedNodeID[0];
+              trailingNodeID = unpinchedNodeID[0];
             }
             else if( unpinchedNodeID.size() == 2 )
             {
@@ -3240,7 +3240,7 @@ void SurfaceGenerator::calculateNodeAndFaceSif( DomainPartition const & domain,
                 if( std::find( faceToEdgeMapIterator.begin(), faceToEdgeMapIterator.end(), edgeIndex ) != faceToEdgeMapIterator.end() &&
                     !m_tipEdges.contains( edgeIndex ) )
                 {
-                  tralingNodeID = edgeToNodeMap[edgeIndex][0] == nodeIndex ? edgeToNodeMap[edgeIndex][1] : edgeToNodeMap[edgeIndex][0];
+                  trailingNodeID = edgeToNodeMap[edgeIndex][0] == nodeIndex ? edgeToNodeMap[edgeIndex][1] : edgeToNodeMap[edgeIndex][0];
                 }
               }
             }
@@ -3251,30 +3251,30 @@ void SurfaceGenerator::calculateNodeAndFaceSif( DomainPartition const & domain,
             real64 trailingNodeDisp[3];
             localIndex theOtherTrailingNodeID;
 
-            if( childNodeIndices[tralingNodeID] == -1 )
+            if( childNodeIndices[trailingNodeID] == -1 )
             {
-              theOtherTrailingNodeID = parentNodeIndices[tralingNodeID];
+              theOtherTrailingNodeID = parentNodeIndices[trailingNodeID];
             }
             else
             {
-              theOtherTrailingNodeID = childNodeIndices[tralingNodeID];
+              theOtherTrailingNodeID = childNodeIndices[trailingNodeID];
             }
 
             LvArray::tensorOps::copy< 3 >( trailingNodeDisp, displacement[theOtherTrailingNodeID] );
-            LvArray::tensorOps::subtract< 3 >( trailingNodeDisp, displacement[tralingNodeID] );
+            LvArray::tensorOps::subtract< 3 >( trailingNodeDisp, displacement[trailingNodeID] );
 
             //Calculate average young's modulus and poisson ratio for fext.
             real64 fExternal[2][3];
             for( localIndex i=0; i<2; ++i )
             {
               real64 averageYoungModulus( 0 ), averagePoissonRatio( 0 );
-              localIndex nodeID = i == 0 ? tralingNodeID : theOtherTrailingNodeID;
+              localIndex const trailingSideNodeID = i == 0 ? trailingNodeID : theOtherTrailingNodeID;
               localIndex numCellElements = 0;
-              for( localIndex k=0; k<nodeToRegionMap.sizeOfArray( nodeID ); ++k )
+              for( localIndex k=0; k<nodeToRegionMap.sizeOfArray( trailingSideNodeID ); ++k )
               {
-                localIndex const er  = nodeToRegionMap[nodeID][k];
-                localIndex const esr = nodeToSubRegionMap[nodeID][k];
-                localIndex const ei  = nodeToElementMap[nodeID][k];
+                localIndex const er  = nodeToRegionMap[trailingSideNodeID][k];
+                localIndex const esr = nodeToSubRegionMap[trailingSideNodeID][k];
+                localIndex const ei  = nodeToElementMap[trailingSideNodeID][k];
 
                 if( getCellSubRegion( elementManager, er, esr ) == nullptr )
                 {
@@ -3289,13 +3289,14 @@ void SurfaceGenerator::calculateNodeAndFaceSif( DomainPartition const & domain,
               }
 
               GEOS_ERROR_IF( numCellElements == 0,
-                             GEOS_FMT( "node {} is not connected to any cell element, cannot compute the average elastic moduli", nodeID ),
+                             GEOS_FMT( "node {} is not connected to any cell element, cannot compute the average elastic moduli",
+                                       trailingSideNodeID ),
                              getDataContext() );
 
               averageYoungModulus /= numCellElements;
               averagePoissonRatio /= numCellElements;
 
-              LvArray::tensorOps::copy< 3 >( fExternal[i], fext[nodeID] );
+              LvArray::tensorOps::copy< 3 >( fExternal[i], fext[trailingSideNodeID] );
               LvArray::tensorOps::scale< 3 >( fExternal[i], averageYoungModulus / (1 - averagePoissonRatio * averagePoissonRatio) );
             }
 
