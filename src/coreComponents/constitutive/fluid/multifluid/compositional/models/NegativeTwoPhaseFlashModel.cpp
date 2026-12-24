@@ -74,7 +74,46 @@ NegativeTwoPhaseFlashModel::createKernelWrapper() const
                         salinity,
                         criticalVolume->m_componentCriticalVolume,
                         flashParameters->m_continuousParameters,
-                        flashParameters->m_discreteParameters );
+                        flashParameters->m_discreteParameters,
+                        isTangentPlaneStabilityApplicable( m_componentProperties, liquidEos, vapourEos ) );
+}
+
+bool NegativeTwoPhaseFlashModel::isTangentPlaneStabilityApplicable( ComponentProperties const & componentProperties,
+                                                                    EquationOfStateType const liquidEos,
+                                                                    EquationOfStateType const vapourEos )
+{
+  // Molar weight [kg/mol] and critical temperature [K] of water, with the tolerances used to recognise a water
+  // component that is not named as such
+  real64 constexpr waterMolarWeight = 18.015e-3;
+  real64 constexpr waterMolarWeightTolerance = 0.2e-3;
+  real64 constexpr waterCriticalTemperature = 647.1;
+  real64 constexpr waterCriticalTemperatureTolerance = 3.0;
+
+  // Both phases must use the same cubic equation of state: they then share all their parameters
+  if( liquidEos != vapourEos )
+  {
+    return false;
+  }
+  if( liquidEos != EquationOfStateType::PengRobinson && liquidEos != EquationOfStateType::SoaveRedlichKwong )
+  {
+    return false;
+  }
+
+  arrayView1d< integer const > const componentType = componentProperties.getComponentType().toViewConst();
+  arrayView1d< real64 const > const molarWeight = componentProperties.getComponentMolarWeight().toViewConst();
+  arrayView1d< real64 const > const criticalTemperature = componentProperties.getComponentCriticalTemperature().toViewConst();
+  integer const numComps = componentProperties.getNumberOfComponents();
+  for( integer ic = 0; ic < numComps; ++ic )
+  {
+    bool const namedWater = isComponentType( componentType[ic], ComponentType::Water );
+    bool const waterProperties = LvArray::math::abs( molarWeight[ic] - waterMolarWeight ) <= waterMolarWeightTolerance &&
+                                 LvArray::math::abs( criticalTemperature[ic] - waterCriticalTemperature ) <= waterCriticalTemperatureTolerance;
+    if( namedWater || waterProperties )
+    {
+      return false;
+    }
+  }
+  return true;
 }
 
 NegativeTwoPhaseFlashModelUpdate::NegativeTwoPhaseFlashModelUpdate(
@@ -86,13 +125,15 @@ NegativeTwoPhaseFlashModelUpdate::NegativeTwoPhaseFlashModelUpdate(
   real64 const salinity,
   arrayView1d< real64 const > const componentCriticalVolume,
   arrayView1d< real64 const > const continuousFlashParameters,
-  arrayView1d< integer const > const discreteFlashParameters ):
+  arrayView1d< integer const > const discreteFlashParameters,
+  bool const useTangentPlaneStability ):
   m_numComponents( numComponents ),
   m_liquidIndex( liquidIndex ),
   m_vapourIndex( vapourIndex ),
   m_componentCriticalVolume( componentCriticalVolume ),
   m_continuousFlashParameters( continuousFlashParameters ),
-  m_discreteFlashParameters( discreteFlashParameters )
+  m_discreteFlashParameters( discreteFlashParameters ),
+  m_useTangentPlaneStability( useTangentPlaneStability )
 {
   m_flashData.liquidEos = liquidEos;
   m_flashData.vapourEos = vapourEos;

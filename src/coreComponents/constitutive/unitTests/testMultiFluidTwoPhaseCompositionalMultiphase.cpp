@@ -242,6 +242,53 @@ using TestTypes = ::testing::Types<
   TestType< EquationOfStateType::SoaveRedlichKwong, VISCOSITY_TYPE::LBC, 5 >
   >;
 
+using PhaseCompositionOutputTest = MultiFluidCompositionalMultiphaseTestFixture<
+  TestType< EquationOfStateType::PengRobinson, VISCOSITY_TYPE::CONSTANT, 5 > >;
+
+TEST_F( PhaseCompositionOutputTest, reportsMoleFractionsForPresentAndAbsentPhases )
+{
+  auto * fluid = getFluid( getFluidName() );
+  fluid->allocateConstitutiveData( m_parent, 1 );
+  Feed< numComp > const moleFeed{ 0.05, 0.15, 0.55, 0.15, 0.10 };
+  real64 mixtureMolarWeight = 0.0;
+  for( integer ic = 0; ic < numComp; ++ic )
+  {
+    mixtureMolarWeight += moleFeed[ic] * fluid->componentMolarWeights()[ic];
+  }
+  real64 expected[numPhase][numComp]{};
+  for( bool const useMass : { false, true } )
+  {
+    SCOPED_TRACE( useMass );
+    stackArray1d< real64, numComp > feed( numComp );
+    for( integer ic = 0; ic < numComp; ++ic )
+    {
+      feed[ic] = useMass ? moleFeed[ic] * fluid->componentMolarWeights()[ic] / mixtureMolarWeight : moleFeed[ic];
+    }
+    fluid->setMassFlag( useMass );
+    auto const kernel = fluid->createKernelWrapper();
+    // Gas with a heavy-component-rich incipient liquid.
+    kernel.update( 0, 0, 1.0e6, 350.0, feed.toSliceConst() );
+    ASSERT_DOUBLE_EQ( kernel.phaseFraction()( 0, 0, 0 ), 0.0 );
+    ASSERT_DOUBLE_EQ( kernel.phaseFraction()( 0, 0, 1 ), 1.0 );
+
+    for( integer ip = 0; ip < numPhase; ++ip )
+    {
+      SCOPED_TRACE( ip );
+      stackArray1d< real64, numComp > reported( numComp );
+      kernel.phaseCompMoleFraction( 0, 0, ip, reported );
+      for( integer ic = 0; ic < numComp; ++ic )
+      {
+        SCOPED_TRACE( ic );
+        if( !useMass )
+        {
+          expected[ip][ic] = kernel.phaseCompFraction()( 0, 0, ip, ic );
+        }
+        EXPECT_NEAR( reported[ic], expected[ip][ic], 1.0e-10 );
+      }
+    }
+  }
+}
+
 class NameGenerator
 {
 public:

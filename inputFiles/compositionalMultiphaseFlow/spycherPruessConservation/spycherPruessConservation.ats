@@ -1,0 +1,63 @@
+"""Closed CO2/brine conservation checks without saved solution baselines."""
+from pathlib import Path
+import sys
+
+from ats.tests import AtsTest
+from geos.ats.test_case import TestCase
+from geos.ats.test_steps import CheckTestStepBase, TestStepBase, geos
+
+
+class ConservationCheck(CheckTestStepBase):
+    params = (TestStepBase.defaultParams + CheckTestStepBase.checkParams
+              + tuple(TestStepBase.commonParams[key]
+                      for key in ['name', 'np', 'output_directory']))
+
+    def __init__(self, thermal, mass):
+        super().__init__()
+        self.script = str(Path('check_conservation.py').resolve())
+        self.thermal = thermal
+        self.mass = mass
+        self.p.np = 1
+
+    def update(self, dictionary):
+        self.setParams(dictionary, self.params)
+        self.handleCommonParams()
+        self.requireParam('output_directory')
+
+    def label(self):
+        return 'conservation'
+
+    def executable(self):
+        return sys.executable
+
+    def makeArgs(self):
+        args = [self.script, '--output', self.p.output_directory]
+        if self.thermal:
+            args.append('--thermal')
+        if self.mass:
+            args.append('--mass')
+        return args
+
+
+class ConservationFlow(geos):
+    def __init__(self, thermal, mass, **kwargs):
+        # Use the normal GEOS launch/update machinery with an invariant check
+        # instead of a restart-file or time-history reference comparison.
+        TestStepBase.__init__(self)
+        self.setParams(kwargs, self.params)
+        self.checksteps = [ConservationCheck(thermal, mass)]
+
+
+for thermal in [False, True]:
+    for mass in [False, True]:
+        name = ('thermal' if thermal else 'isothermal') + ('_mass' if mass else '_molar')
+        AtsTest.stick(checks='conservation')
+        AtsTest.stick(solvers='CompositionalMultiphaseFVM')
+        AtsTest.stick(outputs='VTK')
+        AtsTest.stick(constitutive_models='CO2BrinePhillipsThermalFluid' if thermal else 'CO2BrinePhillipsFluid')
+        TestCase(name='spycherPruess_' + name + '_01',
+                 desc='Closed Spycher-Pruess component/energy conservation: ' + name,
+                 label='auto', owner='GEOS team', independent=True,
+                 steps=[ConservationFlow(thermal, mass, deck=name+'.xml',
+                                         name='flow', np=1, ngpu=0,
+                                         x_partitions=1, y_partitions=1, z_partitions=1)])

@@ -129,8 +129,6 @@ void CO2EnthalpyUpdate::compute( real64 const & pressure,
                                  arraySlice1d< real64, USD3 > const & dValue,
                                  bool useMass ) const
 {
-  GEOS_UNUSED_VAR( phaseComposition, dPhaseComposition );
-
   using Deriv = constitutive::multifluid::DerivativeOffset;
 
   real64 const input[2] = { pressure, temperature };
@@ -144,10 +142,19 @@ void CO2EnthalpyUpdate::compute( real64 const & pressure,
 
   if( !useMass )
   {
-    real64 const CO2MW = m_componentMolarWeight[m_CO2Index];
-    value *= CO2MW;
-    dValue[Deriv::dP] *= CO2MW;
-    dValue[Deriv::dT] *= CO2MW;
+    // Keep the pure-CO2 mass-specific correlation, but express it per mole of
+    // the actual phase, which can contain water when using Spycher-Pruess.
+    real64 const phaseMW = computePhaseMolarWeight( phaseComposition );
+    for( integer idof = 0; idof < dValue.size(); ++idof )
+    {
+      real64 dPhaseMW = 0.0;
+      for( integer ic = 0; ic < phaseComposition.size(); ++ic )
+      {
+        dPhaseMW += dPhaseComposition[ic][idof] * m_componentMolarWeight[ic];
+      }
+      dValue[idof] = dValue[idof] * phaseMW + value * dPhaseMW;
+    }
+    value *= phaseMW;
   }
 }
 

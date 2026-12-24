@@ -736,12 +736,15 @@ TEST_F( SpanWagnerCO2DensityTest, spanWagnerCO2DensityMolarValuesAndDeriv )
   integer counter = 0;
   for( integer iComp = 0; iComp < 3; ++iComp )
   {
+    // The saved values used pure-CO2 MW even for a mixture. Convert the retained
+    // mass-specific reference to the actual phase molar basis analytically.
+    real64 const phaseMW = comp[0] * 44e-3 + comp[1] * 18e-3;
     for( integer iPres = 0; iPres < 3; ++iPres )
     {
       for( integer iTemp = 0; iTemp < 3; ++iTemp )
       {
         testValuesAgainstPreviousImplementation( pvtFunctionWrapper,
-                                                 P[iPres], TC[iTemp], comp, savedValues[counter], false, relTolPrevImpl );
+                                                 P[iPres], TC[iTemp], comp, savedValues[counter] * (44e-3 / phaseMW), false, relTolPrevImpl );
         testNumericalDerivatives( pvtFunctionWrapper, P[iPres], TC[iTemp], comp, false, eps, relTolDeriv );
         counter++;
       }
@@ -963,12 +966,15 @@ TEST_F( CO2EnthalpyTest, CO2EnthalpyMolarValuesAndDeriv )
   integer counter = 0;
   for( integer iComp = 0; iComp < 3; ++iComp )
   {
+    // The saved values used pure-CO2 MW even for a mixture. Convert the retained
+    // mass-specific reference to the actual phase molar basis analytically.
+    real64 const phaseMW = comp[0] * 44e-3 + comp[1] * 18e-3;
     for( integer iPres = 0; iPres < 3; ++iPres )
     {
       for( integer iTemp = 0; iTemp < 3; ++iTemp )
       {
         testValuesAgainstPreviousImplementation( pvtFunctionWrapper,
-                                                 P[iPres], TC[iTemp], comp, savedValues[counter], false, relTol );
+                                                 P[iPres], TC[iTemp], comp, savedValues[counter] * (phaseMW / 44e-3), false, relTol );
         testNumericalDerivatives( pvtFunctionWrapper, P[iPres], TC[iTemp], comp, false, eps, relTol );
         counter++;
       }

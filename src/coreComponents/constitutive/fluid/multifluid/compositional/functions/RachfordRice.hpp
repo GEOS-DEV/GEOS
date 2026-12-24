@@ -67,11 +67,13 @@ public:
 
     // check for trivial solutions.
     // this corresponds to bad Kvalues
-    if( maxK < 1.0 )
+    // All the k-values on the same side of one: no root between the poles. A k-value equal to one is
+    // included, otherwise its pole 1/(1-K) below is a division by zero.
+    if( maxK <= 1.0 )
     {
       return 0.0;
     }
-    if( minK > 1.0 )
+    if( minK >= 1.0 )
     {
       return 1.0;
     }
@@ -91,7 +93,6 @@ public:
     // Evaluate at the bounds
     real64 funcXMin = evaluate( kValues, feed, presentComponentIds, xMin );
     real64 funcXMax = evaluate( kValues, feed, presentComponentIds, xMax );
-    real64 funcXMid = 0.0;
 
     // If the bound values are the same sign then we have a trivial solution
     if( 0.0 < funcXMin * funcXMax )
@@ -101,10 +102,11 @@ public:
     }
 
     integer SSIIteration = 0;
-
-    while( ( currentError > SSITolerance ) && ( SSIIteration < maxSSIIterations ) )
+    real64 xMid;
+    real64 funcXMid;
+    do
     {
-      real64 const xMid = 0.5 * ( xMin + xMax );
+      xMid = 0.5 * ( xMin + xMax );
       funcXMid = evaluate( kValues, feed, presentComponentIds, xMid );
 
       if( 0.0 < funcXMax * funcXMid )
@@ -124,13 +126,14 @@ public:
 
       // TODO: add warning if max number of SSI iterations is reached
     }
-
-    gasPhaseMoleFraction = 0.5 * ( xMax + xMin );
+    while( ( currentError > SSITolerance ) && ( SSIIteration < maxSSIIterations ) );
 
     // step 3: start the Newton loop
+    // Use the point whose residual was checked by bisection. Updating the bracket can
+    // move its midpoint far from a root already found by the previous evaluation.
     integer newtonIteration = 0;
-    real64 newtonValue = gasPhaseMoleFraction;
-    real64 funcNewton = evaluate( kValues, feed, presentComponentIds, newtonValue );
+    real64 newtonValue = xMid;
+    real64 funcNewton = funcXMid;
 
     while( ( currentError > newtonTolerance ) && ( newtonIteration < maxNewtonIterations ) )
     {

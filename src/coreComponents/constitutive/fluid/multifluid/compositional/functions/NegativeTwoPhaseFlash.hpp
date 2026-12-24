@@ -63,6 +63,7 @@ public:
    * @param[out] liquidComposition Calculated composition of the liquid phase (x_i).
    * @param[out] vapourComposition Calculated composition of the vapor phase (y_i).
    *
+   * @param[in] includeTraceComponents Include positive trace species when polishing an established split.
    * @return True if the flash calculation was successful; false otherwise.
    */
   template< int USD1, int USD2 >
@@ -78,7 +79,8 @@ public:
                        arraySlice2d< real64, USD1 > const & kValues,
                        real64 & vapourPhaseMoleFraction,
                        arraySlice1d< real64, USD2 > const & liquidComposition,
-                       arraySlice1d< real64, USD2 > const & vapourComposition );
+                       arraySlice1d< real64, USD2 > const & vapourComposition,
+                       bool const includeTraceComponents = false );
 
   /**
    * @brief Calculate derivatives from the two-phase negative flash
@@ -93,6 +95,7 @@ public:
    * @param[in] vapourComposition the calculated vapour phase composition
    * @param[out] vapourFractionDerivs derivatives of the calculated vapour (gas) mole fraction
    * @param[out] liquidCompositionDerivs derivatives of the calculated liquid phase composition
+   * @param[in] distinctCubicRoots Different liquid and vapour roots were established by the value solve
    * @param[out] vapourCompositionDerivs derivatives of the calculated vapour phase composition
    */
   template< integer USD1, integer USD2, integer USD3 >
@@ -108,7 +111,8 @@ public:
                                   arraySlice1d< real64 const, USD1 > const & vapourComposition,
                                   arraySlice1d< real64, USD2 > const & vapourFractionDerivs,
                                   arraySlice2d< real64, USD3 > const & liquidCompositionDerivs,
-                                  arraySlice2d< real64, USD3 > const & vapourCompositionDerivs );
+                                  arraySlice2d< real64, USD3 > const & vapourCompositionDerivs,
+                                  bool const distinctCubicRoots = false );
 
 private:
   /**
@@ -135,6 +139,7 @@ private:
    * @param[out] phase1FractionDerivs Derivatives of phase1Fraction.
    * @param[out] phase1CompositionDerivs Derivatives of phase1Composition.
    * @param[out] phase2CompositionDerivs Derivatives of phase2Composition.
+   * @param[in] fractionScale Scaling for the phase-fraction column of the equilibrium Jacobian.
    */
   template< integer USD1, integer USD2, integer USD3 >
   GEOS_HOST_DEVICE
@@ -150,7 +155,8 @@ private:
     arraySlice2d< real64 const > const & phase2LogFugacityDerivs,
     arraySlice1d< real64, USD2 > const & phase1FractionDerivs,
     arraySlice2d< real64, USD3 > const & phase1CompositionDerivs,
-    arraySlice2d< real64, USD3 > const & phase2CompositionDerivs );
+    arraySlice2d< real64, USD3 > const & phase2CompositionDerivs,
+    real64 const fractionScale );
 
   /**
    * @brief A test for when the result of the negative flash should be truncated immediately

@@ -69,6 +69,7 @@ struct FugacityCalculator
    * @param[in] equationOfState The equation of state
    * @param[in] flashData The parameters required for the flash
    * @param[out] logFugacity the calculated log fugacity
+   * @param[in] selectedRoot Cubic EOS root used for both fugacities and derivatives
    * @param[out] logFugacityDerivs the calculated derivatives of the log fugacity
    */
   template< int USD1, int USD2 >
@@ -81,7 +82,8 @@ struct FugacityCalculator
                                              EquationOfStateType const equationOfState,
                                              FlashData const & flashData,
                                              arraySlice1d< real64 > const & logFugacity,
-                                             arraySlice2d< real64, USD2 > const & logFugacityDerivs );
+                                             arraySlice2d< real64, USD2 > const & logFugacityDerivs,
+                                             CubicEOSRoot const selectedRoot = CubicEOSRoot::AUTO );
 };
 
 template< int USD >
@@ -138,7 +140,8 @@ void FugacityCalculator::computeLogFugacityDerivatives( integer const numComps,
                                                         EquationOfStateType const equationOfState,
                                                         FlashData const & flashData,
                                                         arraySlice1d< real64 > const & logFugacity,
-                                                        arraySlice2d< real64, USD2 > const & logFugacityDerivs )
+                                                        arraySlice2d< real64, USD2 > const & logFugacityDerivs,
+                                                        CubicEOSRoot const selectedRoot )
 {
   if( equationOfState == EquationOfStateType::PengRobinson )
   {
@@ -149,7 +152,7 @@ void FugacityCalculator::computeLogFugacityDerivatives( integer const numComps,
                                              composition,
                                              componentProperties,
                                              logFugacity,
-                                             logFugacityDerivs );
+                                             logFugacityDerivs, selectedRoot );
   }
   else if( equationOfState == EquationOfStateType::SoaveRedlichKwong )
   {
@@ -160,7 +163,7 @@ void FugacityCalculator::computeLogFugacityDerivatives( integer const numComps,
                                              composition,
                                              componentProperties,
                                              logFugacity,
-                                             logFugacityDerivs );
+                                             logFugacityDerivs, selectedRoot );
   }
   else if( equationOfState == EquationOfStateType::SoreideWhitson )
   {

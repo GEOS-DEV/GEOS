@@ -28,6 +28,10 @@
 #include "math/interpolation/Interpolation.hpp"
 #include "common/Timer.hpp"
 #include "common/Units.hpp"
+
+#include <functional>
+#include <limits>
+
 #ifdef GEOS_USE_HYPREDRV
 #include "linearAlgebra/interfaces/hypre/hypredrive.hpp"
 #endif
@@ -645,9 +649,26 @@ bool PhysicsSolverBase::lineSearch( real64 const & time_n,
                                     real64 const scaleFactor,
                                     real64 & lastResidual )
 {
+  return linearBacktracking( time_n, dt, cycleNumber, newtonIter, domain, dofManager,
+                             localMatrix, rhs, solution, scaleFactor, lastResidual,
+                             m_nonlinearSolverParameters.lineSearchMaxCuts() );
+}
+
+bool PhysicsSolverBase::linearBacktracking( real64 const & time_n,
+                                            real64 const & dt,
+                                            integer const cycleNumber,
+                                            integer const newtonIter,
+                                            DomainPartition & domain,
+                                            DofManager const & dofManager,
+                                            CRSMatrixView< real64, globalIndex const > const & localMatrix,
+                                            ParallelVector & rhs,
+                                            ParallelVector & solution,
+                                            real64 const scaleFactor,
+                                            real64 & lastResidual,
+                                            integer const maxNumberLineSearchCuts )
+{
   Timer timer( m_timers.get_inserted( "line search" ) );
 
-  integer const maxNumberLineSearchCuts = m_nonlinearSolverParameters.m_lineSearchMaxCuts;
   real64 const lineSearchCutFactor = m_nonlinearSolverParameters.m_lineSearchCutFactor;
 
   // flag to determine if we should solve the system and apply the solution. If the line
@@ -730,7 +751,7 @@ bool PhysicsSolverBase::lineSearchWithParabolicInterpolation( real64 const & tim
 
   bool lineSearchSuccess = true;
 
-  integer const maxNumberLineSearchCuts = m_nonlinearSolverParameters.m_lineSearchMaxCuts;
+  integer const maxNumberLineSearchCuts = m_nonlinearSolverParameters.lineSearchMaxCuts();
 
   real64 const sigma1 = 0.5;
   real64 const alpha = 1.e-4;
@@ -887,10 +908,44 @@ real64 PhysicsSolverBase::nonlinearImplicitStep( real64 const & time_n,
         outputConfigurationStatistics( domain );
       }
 
-      bool const isNewtonConverged = solveNonlinearSystem( time_n,
-                                                           stepDt,
-                                                           cycleNumber,
-                                                           domain );
+      auto const lineSearchAction = m_nonlinearSolverParameters.m_lineSearchAction;
+      bool searched = false;
+      bool isNewtonConverged = solveNonlinearSystem( time_n, stepDt, cycleNumber, domain,
+                                                     lineSearchAction, searched );
+
+      bool const canRetryLinearSearch = dtAttempt > 0 && configurationLoopIter == 0
+                                        && lineSearchAction == NonlinearSolverParameters::LineSearchAction::Attempt
+                                        && m_nonlinearSolverParameters.m_lineSearchInterpType == NonlinearSolverParameters::LineSearchInterpolationType::Linear;
+      if( !isNewtonConverged && canRetryLinearSearch && searched
+          && m_nonlinearSolverParameters.m_numNewtonIterations == m_nonlinearSolverParameters.m_maxIterNewton )
+      {
+        auto const resetForNewtonRetry = [&]
+        {
+          Timer timer( m_timers.get_inserted( "reset state" ) );
+          resetStateToBeginningOfStep( domain );
+          resetConfigurationToBeginningOfStep( domain );
+        };
+        resetForNewtonRetry();
+        GEOS_LOG_LEVEL_RANK_0( logInfo::NonlinearSolver,
+                               "---------- Restarting Newton without optional linear backtracking. ----------" );
+        isNewtonConverged = solveNonlinearSystem( time_n, stepDt, cycleNumber, domain,
+                                                  NonlinearSolverParameters::LineSearchAction::None, searched );
+
+        real64 const cutFactor = m_nonlinearSolverParameters.m_lineSearchCutFactor;
+        if( !isNewtonConverged
+            && m_nonlinearSolverParameters.m_lineSearchMaxCuts == NonlinearSolverParameters::automaticLineSearchMaxCuts
+            && std::equal_to< real64 >{} ( cutFactor, 0.5 ) )
+        {
+          resetForNewtonRetry();
+          // Halve the update down to the square root of machine epsilon relative to its starting scale.
+          constexpr integer retryLineSearchMaxCuts = (std::numeric_limits< real64 >::digits - 1) / 2;
+          GEOS_LOG_LEVEL_RANK_0( logInfo::NonlinearSolver,
+                                 GEOS_FMT( "---------- Restarting Newton with up to {} linear backtracking cuts. ----------",
+                                           retryLineSearchMaxCuts ) );
+          isNewtonConverged = solveNonlinearSystem( time_n, stepDt, cycleNumber, domain,
+                                                    lineSearchAction, searched, retryLineSearchMaxCuts );
+        }
+      }
 
       if( isNewtonConverged )
       {
@@ -969,13 +1024,22 @@ real64 PhysicsSolverBase::nonlinearImplicitStep( real64 const & time_n,
 bool PhysicsSolverBase::solveNonlinearSystem( real64 const & time_n,
                                               real64 const & stepDt,
                                               integer const cycleNumber,
-                                              DomainPartition & domain )
+                                              DomainPartition & domain,
+                                              NonlinearSolverParameters::LineSearchAction const lineSearchAction,
+                                              bool & searched,
+                                              integer const retryLineSearchMaxCuts )
 {
+  searched = false;
   integer const maxNewtonIter = m_nonlinearSolverParameters.m_maxIterNewton;
   integer & dtAttempt = m_nonlinearSolverParameters.m_numTimeStepAttempts;
   integer & configurationLoopIter = m_nonlinearSolverParameters.m_numConfigurationAttempts;
   integer const minNewtonIter = m_nonlinearSolverParameters.m_minIterNewton;
   real64 const newtonTol = m_nonlinearSolverParameters.m_newtonTol;
+
+  // Repeated unsuccessful backtracking can stall Newton near phase appearance.
+  constexpr integer maxFailedLinearSearches = 2;
+  integer failedLinearSearches = 0;
+  real64 resumeSearchBelowResidual = 0.0;
 
   // keep residual from previous iteration in case we need to do a line search
   real64 lastResidual = 1e99;
@@ -1066,26 +1130,34 @@ bool PhysicsSolverBase::solveNonlinearSystem( real64 const & time_n,
       break;
     }
 
+    if( residualNorm < resumeSearchBelowResidual )
+    {
+      resumeSearchBelowResidual = 0.0;
+    }
     // do line search in case residual has increased
-    if( m_nonlinearSolverParameters.m_lineSearchAction != NonlinearSolverParameters::LineSearchAction::None
+    if( resumeSearchBelowResidual == 0.0
+        && lineSearchAction != NonlinearSolverParameters::LineSearchAction::None
         && residualNorm > lastResidual * m_nonlinearSolverParameters.m_lineSearchResidualFactor
         && newtonIter >= m_nonlinearSolverParameters.m_lineSearchStartingIteration )
     {
+      searched = true;
       bool lineSearchSuccess = false;
       if( m_nonlinearSolverParameters.m_lineSearchInterpType == NonlinearSolverParameters::LineSearchInterpolationType::Linear )
       {
         residualNorm = lastResidual;
-        lineSearchSuccess = lineSearch( time_n,
-                                        stepDt,
-                                        cycleNumber,
-                                        newtonIter,
-                                        domain,
-                                        m_dofManager,
-                                        m_localMatrix.toViewConstSizes(),
-                                        m_rhs,
-                                        m_solution,
-                                        scaleFactor,
-                                        residualNorm );
+        if( retryLineSearchMaxCuts > 0 )
+        {
+          lineSearchSuccess = linearBacktracking( time_n, stepDt, cycleNumber, newtonIter, domain,
+                                                  m_dofManager, m_localMatrix.toViewConstSizes(),
+                                                  m_rhs, m_solution, scaleFactor, residualNorm,
+                                                  retryLineSearchMaxCuts );
+        }
+        else
+        {
+          lineSearchSuccess = lineSearch( time_n, stepDt, cycleNumber, newtonIter, domain,
+                                          m_dofManager, m_localMatrix.toViewConstSizes(),
+                                          m_rhs, m_solution, scaleFactor, residualNorm );
+        }
       }
       else
       {
@@ -1103,14 +1175,28 @@ bool PhysicsSolverBase::solveNonlinearSystem( real64 const & time_n,
                                                                   residualNorm );
       }
 
-      if( !lineSearchSuccess )
+      if( lineSearchSuccess )
       {
-        if( m_nonlinearSolverParameters.m_lineSearchAction == NonlinearSolverParameters::LineSearchAction::Attempt )
+        failedLinearSearches = 0;
+      }
+      else
+      {
+        if( lineSearchAction == NonlinearSolverParameters::LineSearchAction::Attempt )
         {
+          if( m_nonlinearSolverParameters.m_lineSearchInterpType == NonlinearSolverParameters::LineSearchInterpolationType::Linear
+              && ++failedLinearSearches == maxFailedLinearSearches )
+          {
+            // Allow ordinary checked Newton updates until the pre-search residual is recovered.
+            resumeSearchBelowResidual = lastResidual;
+            failedLinearSearches = 0;
+            GEOS_LOG_LEVEL_RANK_0( logInfo::LineSearch,
+                                   GEOS_FMT( "        Suspending optional linear backtracking until the residual falls below {}.",
+                                             resumeSearchBelowResidual ) );
+          }
           GEOS_LOG_LEVEL_RANK_0( logInfo::LineSearch,
                                  "        Line search failed to produce reduced residual. Accepting iteration." );
         }
-        else if( m_nonlinearSolverParameters.m_lineSearchAction == NonlinearSolverParameters::LineSearchAction::Require )
+        else if( lineSearchAction == NonlinearSolverParameters::LineSearchAction::Require )
         {
           // if line search failed, then break out of the main Newton loop. Timestep will be cut.
           GEOS_LOG_LEVEL_RANK_0( logInfo::LineSearch,

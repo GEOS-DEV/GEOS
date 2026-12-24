@@ -91,6 +91,7 @@ static bool hasZero( integer const numComps,
  * @param[in] numComps number of components
  * @param[in] composition the composition of the fluid
  * @param[out] presentComponents the list of present components
+ * @param[in] cutoff exclusive lower bound on the feed mole fraction
  * @return the number of present components
  */
 template< integer USD, typename ARRAY >
@@ -98,13 +99,14 @@ GEOS_HOST_DEVICE
 GEOS_FORCE_INLINE
 static integer calculatePresentComponents( integer const numComps,
                                            arraySlice1d< real64 const, USD > const & composition,
-                                           ARRAY & presentComponents )
+                                           ARRAY & presentComponents,
+                                           real64 const cutoff = MultiFluidConstants::minForSpeciesPresence )
 {
   // Check for machine-zero feed values
   integer presentCount = 0;
   for( integer ic = 0; ic < numComps; ++ic )
   {
-    if( MultiFluidConstants::minForSpeciesPresence < composition[ic] )
+    if( cutoff < composition[ic] )
     {
       presentComponents[presentCount++] = ic;
     }

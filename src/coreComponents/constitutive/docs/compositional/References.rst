@@ -20,6 +20,8 @@ References
 - Michelsen, M. L. (1982b).
   The isothermal flash problem. Part II. Phase-split calculation. *Fluid Phase Equilibria*, **9** (1), 21-40.
   `<https://doi.org/10.1016/0378-3812(82)85002-4>`__
+- Michelsen, M. L., and Mollerup, J. M. (2007).
+  *Thermodynamic Models: Fundamentals and Computational Aspects*, 2nd edition. Tie-Line Publications, Holte, Denmark.
 - Péneloux, A., Rauzy, E., and Fréze, R. (1982).
   A consistent correction for Redlich-Kwong-Soave volumes. *Fluid Phase Equilibria*, **8** (1), 7-23.
   `<https://doi.org/10.1016/0378-3812(82)80002-2>`__

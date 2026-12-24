@@ -546,10 +546,14 @@ public:
       {
         moleFractions[ic] = m_phaseCompFraction.value( i, q, p, ic );
       }
-      detail::convertToMoleFractions( numComponents,
-                                      m_componentMolarWeight,
-                                      moleFractions,
-                                      moleFractions );
+      // convertToPhaseCompMassFractions converts only present phases in mass mode.
+      if( m_useMass && m_phaseFraction.value( i, q, p ) > 0.0 )
+      {
+        detail::convertToMoleFractions( numComponents,
+                                        m_componentMolarWeight,
+                                        moleFractions,
+                                        moleFractions );
+      }
     }
 
 private:

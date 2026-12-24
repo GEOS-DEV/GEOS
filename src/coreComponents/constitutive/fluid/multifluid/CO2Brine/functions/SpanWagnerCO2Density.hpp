@@ -133,8 +133,6 @@ void SpanWagnerCO2DensityUpdate::compute( real64 const & pressure,
                                           arraySlice1d< real64, USD3 > const & dValue,
                                           bool useMass ) const
 {
-  GEOS_UNUSED_VAR( phaseComposition, dPhaseComposition );
-
   using Deriv = constitutive::multifluid::DerivativeOffset;
 
   real64 const input[2] = { pressure, temperature };
@@ -147,9 +145,7 @@ void SpanWagnerCO2DensityUpdate::compute( real64 const & pressure,
 
   if( !useMass )
   {
-    value /= m_componentMolarWeight[m_CO2Index];
-    dValue[Deriv::dP] /= m_componentMolarWeight[m_CO2Index];
-    dValue[Deriv::dT] /= m_componentMolarWeight[m_CO2Index];
+    divideByPhaseMolarWeight( phaseComposition, dPhaseComposition, value, dValue );
   }
 
 }

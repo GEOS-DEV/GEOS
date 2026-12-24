@@ -38,12 +38,12 @@ Similarly,
 for isothermal cases and,
 
 .. math::
-   \mu(p,T) = \mu_0 e^{c_\mu(p - p_0)} e^{-\beta_\mu (T - T_0)}
+   \mu(p,T) = \mu_0 [1 + c_\mu(p-p_0)] [1 - \beta_\mu(T-T_0)]
 
 for thermal cases.
 
 where :math:`c_\mu` is viscosibility (viscosity compressibility), :math:`\mu_0` is reference viscosity,
-:math:`\beta_\rho` is the fluid viscosity thermal coefficient.
+:math:`\beta_\mu` is the fluid viscosity thermal coefficient. The thermal viscosity law is a local approximation. Check that it stays positive over the intended pressure and temperature range.
 
 Parameters
 =========================
@@ -88,7 +88,26 @@ Example
                                           compressibility="5e-10"
                                           thermalExpansionCoeff="3e-4"
                                           viscosibility="0.0"
-                                          viscosityExpansivity="6.21e-4"
+                                          temperatureViscosityCoefficient="6.21e-4"
                                           specificHeatCapacity="1"
                                           referenceInternalEnergy="0.99" />
   </Constitutive>
+
+
+Tabulated thermal viscosity
+============================
+
+Set ``viscosityTableName`` on ``ThermalCompressibleSinglePhaseFluid`` to use a
+two-dimensional, linearly interpolated ``TableFunction``. Supply pressure in Pa
+on the first axis, temperature in K on the second, and dynamic viscosity in
+Pa·s. In the voxel file, pressure varies fastest. The thermal update uses
+the interpolated value and its pressure and temperature derivatives.
+The pressure-only update evaluates the table at ``referenceTemperature``.
+Supply a table that covers all evaluated states, including initialization and
+Newton iterations. Out-of-range queries and nonpositive viscosities are errors.
+
+For liquid water, populate the table from liquid-state measurements or a
+validated water-property formulation. A rectangular table used close to boiling
+must stay on the liquid side of the saturation curve. Choosing a viscosity
+table only changes viscosity. Density, energy and phase behavior still follow
+the selected fluid model.

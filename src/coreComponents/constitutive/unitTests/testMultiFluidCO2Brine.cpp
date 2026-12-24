@@ -146,6 +146,96 @@ public:
     }
   }
 
+  // Conservation and unit identities are independent of tabulated reference values.
+  void testMassMoleConsistency()
+  {
+    CO2BrineFluid * fluid = this->getFluid( this->getFluidName() );
+    this->m_parent.resize( 1 );
+    fluid->allocateConstitutiveData( this->m_parent, 1 );
+    real64 const molecularWeight[2] = {44e-3, 18e-3};
+    array2d< real64, compflow::LAYOUT_PHASE > composition( 1, 2 );
+    for( real64 const z : {0.0, 0.0001, 0.2, 0.99, 1.0} )
+    {
+      for( real64 const pressure : {20.01e5, 120.1e5} )
+      {
+        for( real64 const temperature : {367.65, 368.75} )
+        {
+          SCOPED_TRACE( GEOS_FMT( "z={}, P={}, T={}", z, pressure, temperature ) );
+          real64 const feedMW = z * molecularWeight[0] + (1.0 - z) * molecularWeight[1];
+          real64 fractions[2]{};
+          real64 components[2][2]{};
+          real64 phaseMW[2]{};
+          real64 density[2]{}, enthalpy[2]{}, energy[2]{};
+          for( bool const useMass : {false, true} )
+          {
+            composition( 0, 0 ) = useMass ? z * molecularWeight[0] / feedMW : z;
+            composition( 0, 1 ) = 1.0 - composition( 0, 0 );
+            fluid->setMassFlag( useMass );
+            auto wrapper = fluid->createKernelWrapper();
+            auto const input = composition.toViewConst();
+            forAll< parallelHostPolicy >( 1, [wrapper, input, pressure, temperature] GEOS_HOST_DEVICE ( localIndex const k )
+            {
+              wrapper.update( k, 0, pressure, temperature, input[k] );
+            } );
+            forAll< serialPolicy >( 1, [wrapper] ( localIndex const ) {} );
+            real64 balance[2]{};
+            real64 phaseSum = 0.0;
+            for( integer ip = 0; ip < 2; ++ip )
+            {
+              real64 const fraction = fluid->phaseFraction()( 0, 0, ip );
+              phaseSum += fraction;
+              real64 componentSum = 0.0;
+              for( integer ic = 0; ic < 2; ++ic )
+              {
+                real64 const x = fluid->phaseCompFraction()( 0, 0, ip, ic );
+                balance[ic] += fraction * x;
+                componentSum += x;
+                if( !useMass )
+                {
+                  components[ip][ic] = x;
+                  phaseMW[ip] += x * molecularWeight[ic];
+                }
+                else if( fraction > 0.0 )
+                {
+                  EXPECT_NEAR( x, components[ip][ic] * molecularWeight[ic] / phaseMW[ip], 1.0e-12 );
+                }
+              }
+              if( fraction > 0.0 )
+              {
+                EXPECT_NEAR( componentSum, 1.0, 1.0e-12 );
+              }
+              if( !useMass )
+              {
+                fractions[ip] = fraction;
+                density[ip] = fluid->phaseDensity()( 0, 0, ip );
+                enthalpy[ip] = fluid->phaseEnthalpy()( 0, 0, ip );
+                energy[ip] = fluid->phaseInternalEnergy()( 0, 0, ip );
+              }
+              else
+              {
+                EXPECT_NEAR( fraction, fractions[ip] * phaseMW[ip] / feedMW, 1.0e-12 );
+                if( fraction > 0.0 )
+                {
+                  EXPECT_NEAR( fluid->phaseDensity()( 0, 0, ip ), density[ip] * phaseMW[ip], 1.0e-8 );
+                  if constexpr (THERMAL)
+                  {
+                    EXPECT_NEAR( fluid->phaseEnthalpy()( 0, 0, ip ) * phaseMW[ip], enthalpy[ip], 1.0e-8 );
+                    EXPECT_NEAR( fluid->phaseInternalEnergy()( 0, 0, ip ) * phaseMW[ip], energy[ip], 1.0e-8 );
+                  }
+                }
+              }
+            }
+            EXPECT_NEAR( phaseSum, 1.0, 1.0e-12 );
+            for( integer ic = 0; ic < 2; ++ic )
+            {
+              EXPECT_NEAR( balance[ic], composition( 0, ic ), 1.0e-12 );
+            }
+          }
+        }
+      }
+    }
+  }
+
   static string getFluidName();
 
 private:
@@ -221,6 +311,30 @@ using CO2BrineEzrokhiThermalTest = MultiFluidCO2BrineTestFixture< BrineModelType
 using CO2BrinePhillipsSpycherPruessTest = MultiFluidCO2BrineTestFixture< BrineModelType::Phillips,
                                                                          FlashType::SpycherPruess,
                                                                          false >;
+using CO2BrinePhillipsSpycherPruessThermalTest = MultiFluidCO2BrineTestFixture< BrineModelType::Phillips,
+                                                                                FlashType::SpycherPruess,
+                                                                                true >;
+
+TEST_F( CO2BrinePhillipsTest, massMoleConsistency )
+{
+  testMassMoleConsistency();
+}
+TEST_F( CO2BrinePhillipsSpycherPruessTest, massMoleConsistency )
+{
+  testMassMoleConsistency();
+}
+TEST_F( CO2BrinePhillipsSpycherPruessThermalTest, massMoleConsistency )
+{
+  testMassMoleConsistency();
+}
+TEST_F( CO2BrinePhillipsSpycherPruessThermalTest, numericalDerivativesMolar )
+{
+  testNumericalDerivatives( false );
+}
+TEST_F( CO2BrinePhillipsSpycherPruessThermalTest, numericalDerivativesMass )
+{
+  testNumericalDerivatives( true );
+}
 
 TEST_F( CO2BrinePhillipsTest, numericalDerivativesMolar )
 {
@@ -374,19 +488,23 @@ INSTANTIATE_TEST_SUITE_P(
 );
 #endif
 
+// Molar gas density uses the actual gas molecular weight, including vaporized water.
+// Corrected from the unchanged reference mass densities and phase fractions using
+// component balance: xCO2=(rhoMassL/rhoMolarL-MWwater)/(MWCO2-MWwater),
+// yCO2=(zCO2-L*xCO2)/V, rhoMolarG=rhoMassG/(yCO2*MWCO2+(1-yCO2)*MWwater).
 INSTANTIATE_TEST_SUITE_P(
   FluidValueTest, CO2BrinePhillipsSpycherPruessTest,
   ::testing::ValuesIn<CO2BrinePhillipsSpycherPruessTest::ParamType>({
      //| pressure  | temp       | composition    | phase fraction             |  phase density            |  phase mass density       | phase viscosity          | phase enthalpy             | phase internal energy    | density      |
-      {{5.00100e+06, 3.67650e+02, {0.300, 0.700}}, {{0.30055901953547864, 0.6994409804645213}, {1876.6771637012978, 53288.926502975992}, {82.573795202857099, 970.93528779977464}, {1.9042690398106135e-05, 0.00030689078075780307}, {0, 0}, {0, 0}, 5770.995331923642}},
-      {{5.00100e+06, 3.68000e+02, {0.300, 0.700}}, {{0.30065099332750278, 0.69934900667249711}, {1873.8349354054078, 53273.265089499575}, {82.44873715783794, 970.62645912075811}, {1.9056851253889581e-05, 0.00030573032322826445}, {0, 0}, {0, 0}, 5761.2158486916578}},
-      {{5.00100e+06, 3.68750e+02, {0.300, 0.700}}, {{0.30085124145379533, 0.69914875854620462}, {1867.8017150981846, 53239.531571829604}, {82.183275464320118, 969.96330012860449}, {1.908722569364096e-05, 0.00030324340751602518}, {0, 0}, {0, 0}, 5740.3797818912908}},
-      {{7.50100e+06, 3.67650e+02, {0.300, 0.700}}, {{0.29682857182081501, 0.70317142817918499}, {3053.6680175979145, 53235.944853242792}, {134.36139277430823, 974.37066442194998}, {2.0062244342169086e-05, 0.00030689078075780307}, {0, 0}, {0, 0}, 9056.9433658296184}},
-      {{7.50100e+06, 3.68000e+02, {0.300, 0.700}}, {{0.29690136340438578, 0.70309863659561422}, {3047.6603414195229, 53220.487452567322}, {134.09705502245899, 974.06107893123135}, {2.0072211093640384e-05, 0.00030573032322826445}, {0, 0}, {0, 0}, 9039.0992701421255}},
-      {{7.50100e+06, 3.68750e+02, {0.300, 0.700}}, {{0.29705903023548158, 0.70294096976451825}, {3034.9588125464843, 53187.17198747053}, {133.5381877520453, 973.39644199990892}, {2.0093772481044313e-05, 0.00030324340751602518}, {0, 0}, {0, 0}, 9001.2678623312495}},
-      {{1.20100e+07, 3.67650e+02, {0.300, 0.700}}, {{0.29318209547310786, 0.70681790452689197}, {5776.0682830082569, 53213.417559934132}, {254.14700445236329, 979.7053949450401}, {2.3902169768739735e-05, 0.00030689078075780307}, {0, 0}, {0, 0}, 15615.051798198872}},
-      {{1.20100e+07, 3.68000e+02, {0.300, 0.700}}, {{0.29323762048186658, 0.70676237951813337}, {5757.678026500017, 53197.977653174094}, {253.33783316600073, 979.39914170660757}, {2.3885372962202469e-05, 0.00030573032322826445}, {0, 0}, {0, 0}, 15572.600113462746}},
-      {{1.20100e+07, 3.68750e+02, {0.300, 0.700}}, {{0.29335735073442271, 0.70664264926557729}, {5719.1666421929785, 53164.689255500016}, {251.64333225649102, 978.74165946166147}, {2.3851411358173899e-05, 0.00030324340751602518}, {0, 0}, {0, 0}, 15483.399024623406}},
+      {{5.00100e+06, 3.67650e+02, {0.300, 0.700}}, {{0.30055901953547864, 0.6994409804645213}, {1900.9055026444139, 53288.926502975992}, {82.573795202857099, 970.93528779977464}, {1.9042690398106135e-05, 0.00030689078075780307}, {0, 0}, {0, 0}, 5839.7894361291064}},
+      {{5.00100e+06, 3.68000e+02, {0.300, 0.700}}, {{0.30065099332750278, 0.69934900667249711}, {1898.3189328132769, 53273.265089499575}, {82.44873715783794, 970.62645912075811}, {1.9056851253889581e-05, 0.00030573032322826445}, {0, 0}, {0, 0}, 5830.7313462249986}},
+      {{5.00100e+06, 3.68750e+02, {0.300, 0.700}}, {{0.30085124145379533, 0.69914875854620462}, {1892.8459078919595, 53239.531571829604}, {82.183275464320118, 969.96330012860449}, {1.908722569364096e-05, 0.00030324340751602518}, {0, 0}, {0, 0}, 5811.4749047181949}},
+      {{7.50100e+06, 3.67650e+02, {0.300, 0.700}}, {{0.29682857182081501, 0.70317142817918499}, {3084.4914328813152, 53235.944853242792}, {134.36139277430823, 974.37066442194998}, {2.0062244342169086e-05, 0.00030689078075780307}, {0, 0}, {0, 0}, 9137.3296616857679}},
+      {{7.50100e+06, 3.68000e+02, {0.300, 0.700}}, {{0.29690136340438578, 0.70309863659561422}, {3078.7769068660273, 53220.487452567322}, {134.09705502245899, 974.06107893123135}, {2.0072211093640384e-05, 0.00030573032322826445}, {0, 0}, {0, 0}, 9120.2685787189257}},
+      {{7.50100e+06, 3.68750e+02, {0.300, 0.700}}, {{0.29705903023548158, 0.70294096976451825}, {3066.7174819096517, 53187.17198747053}, {133.5381877520453, 973.39644199990892}, {2.0093772481044313e-05, 0.00030324340751602518}, {0, 0}, {0, 0}, 9084.151064147949}},
+      {{1.20100e+07, 3.67650e+02, {0.300, 0.700}}, {{0.29318209547310786, 0.70681790452689197}, {5827.1783909611349, 53213.417559934132}, {254.14700445236329, 979.7053949450401}, {2.3902169768739735e-05, 0.00030689078075780307}, {0, 0}, {0, 0}, 15724.364376720045}},
+      {{1.20100e+07, 3.68000e+02, {0.300, 0.700}}, {{0.29323762048186658, 0.70676237951813337}, {5809.1283374521427, 53197.977653174094}, {253.33783316600073, 979.39914170660757}, {2.3885372962202469e-05, 0.00030573032322826445}, {0, 0}, {0, 0}, 15682.762424771239}},
+      {{1.20100e+07, 3.68750e+02, {0.300, 0.700}}, {{0.29335735073442271, 0.70664264926557729}, {5771.3663391432701, 53164.689255500016}, {251.64333225649102, 978.74165946166147}, {2.3851411358173899e-05, 0.00030324340751602518}, {0, 0}, {0, 0}, 15595.424571369396}},
   })
 );
 

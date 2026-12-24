@@ -22,6 +22,9 @@
 // TPL includes
 #include <gtest/gtest.h>
 
+// System includes
+#include <cfenv>
+
 using namespace geos;
 using namespace geos::testing;
 using namespace geos::constitutive;
@@ -151,6 +154,29 @@ TEST( RachfordRiceTest, testRachfordRiceTwoComponents )
   checkRelativeError( vaporFraction6, expectedVaporFraction6, relTol );
 }
 
+TEST( RachfordRiceTest, testRachfordRiceBinaryMidpoint )
+{
+  array1d< real64 > kValues( 2 );
+  array1d< real64 > feed( 2 );
+  array1d< integer > presentComponentIds( 2 );
+  kValues[0] = 1.1335800479064777;
+  kValues[1] = 0.86642168257241126;
+  presentComponentIds[0] = 0;
+  presentComponentIds[1] = 1;
+
+  for( real64 const firstComponent : {0.5, 0.525} )
+  {
+    feed[0] = firstComponent;
+    feed[1] = 1.0 - firstComponent;
+    // The binary root is the feed-weighted sum of the opposite poles.
+    // For an equimolar feed it is the first bisection midpoint, to round-off.
+    real64 const expectedVapourFraction = feed[0] / ( 1.0 - kValues[1] ) + feed[1] / ( 1.0 - kValues[0] );
+    real64 const vapourFraction =
+      RachfordRice::solve( kValues.toSliceConst(), feed.toSliceConst(), presentComponentIds.toSliceConst() );
+    EXPECT_NEAR( vapourFraction, expectedVapourFraction, 1.0e-10 );
+  }
+}
+
 TEST( RachfordRiceTest, testRachfordRiceFourComponents )
 {
   constexpr integer numComps = 4;
@@ -234,4 +260,55 @@ TEST( RachfordRiceTest, testRachfordRiceFourComponents )
 
   checkRelativeError( vaporFraction3, expectedVaporFraction3, relTol );
 
+}
+
+// K-values exactly equal to one. The successive substitution of the flash passes through such values when
+// a K-value crosses one; the pole 1/(1-K) must not be evaluated: a simulation traps the division by zero.
+TEST( RachfordRiceTest, testRachfordRiceUnitKValue )
+{
+  constexpr integer numComps = 3;
+
+  array1d< real64 > kValues( numComps );
+  array1d< real64 > feed( numComps );
+  array1d< integer > presentComponentIds( numComps );
+
+  feed[0] = 0.3;
+  feed[1] = 0.4;
+  feed[2] = 0.3;
+
+  presentComponentIds[0] = 0;
+  presentComponentIds[1] = 1;
+  presentComponentIds[2] = 2;
+
+  std::feclearexcept( FE_ALL_EXCEPT );
+
+  // Smallest K-value equal to one, the others above: single-phase vapour
+  kValues[0] = 1.0;
+  kValues[1] = 1.0 + 1.2e-9;
+  kValues[2] = 7.574;
+  real64 const vaporFraction1 = RachfordRice::solve( kValues.toSliceConst(), feed.toSliceConst(), presentComponentIds.toSliceConst() );
+  EXPECT_DOUBLE_EQ( vaporFraction1, 1.0 );
+
+  // Largest K-value equal to one, the others below: single-phase liquid
+  kValues[0] = 0.25;
+  kValues[1] = 1.0 - 1.2e-9;
+  kValues[2] = 1.0;
+  real64 const vaporFraction2 = RachfordRice::solve( kValues.toSliceConst(), feed.toSliceConst(), presentComponentIds.toSliceConst() );
+  EXPECT_DOUBLE_EQ( vaporFraction2, 0.0 );
+
+  // All K-values equal to one: trivial solution, finite result within the bounds
+  kValues[0] = 1.0;
+  kValues[1] = 1.0;
+  kValues[2] = 1.0;
+  real64 const vaporFraction3 = RachfordRice::solve( kValues.toSliceConst(), feed.toSliceConst(), presentComponentIds.toSliceConst() );
+  EXPECT_TRUE( 0.0 <= vaporFraction3 && vaporFraction3 <= 1.0 );
+
+  // K-values on both sides of one with one of them equal to one: 0.3 (0.5 - 1) / (1 - V/2) + 0.3 / (1 + V) = 0
+  kValues[0] = 0.5;
+  kValues[1] = 1.0;
+  kValues[2] = 2.0;
+  real64 const vaporFraction4 = RachfordRice::solve( kValues.toSliceConst(), feed.toSliceConst(), presentComponentIds.toSliceConst() );
+  checkRelativeError( vaporFraction4, 0.5, relTol );
+
+  EXPECT_EQ( std::fetestexcept( FE_DIVBYZERO | FE_INVALID ), 0 );
 }

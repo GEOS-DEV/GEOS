@@ -47,7 +47,8 @@ bool NegativeTwoPhaseFlash::compute( integer const numComps,
                                      arraySlice2d< real64, USD1 > const & kValues,
                                      real64 & vapourPhaseMoleFraction,
                                      arraySlice1d< real64, USD2 > const & liquidComposition,
-                                     arraySlice1d< real64, USD2 > const & vapourComposition )
+                                     arraySlice1d< real64, USD2 > const & vapourComposition,
+                                     bool const includeTraceComponents )
 {
   constexpr integer maxNumComps = MultiFluidConstants::MAX_NUM_COMPONENTS;
   StackArray< real64, 2, 3*maxNumComps > workSpace( 3, maxNumComps );
@@ -57,7 +58,8 @@ bool NegativeTwoPhaseFlash::compute( integer const numComps,
   stackArray1d< integer, maxNumComps > componentIndices( numComps );
   auto const & kVapourLiquid = kValues[0];
 
-  calculatePresentComponents( numComps, composition, componentIndices );
+  calculatePresentComponents( numComps, composition, componentIndices,
+                              includeTraceComponents ? 0.0 : MultiFluidConstants::minForSpeciesPresence );
 
   auto const presentComponents = componentIndices.toSliceConst();
 
@@ -72,6 +74,9 @@ bool NegativeTwoPhaseFlash::compute( integer const numComps,
     vapourComposition[ic] = composition[ic];
   }
 
+  // Largest difference between the two phase compositions below which an iterate is the trivial solution
+  constexpr real64 trivialSolutionTolerance = 1.0e-12;
+
   bool converged = false;
   for( localIndex iterationCount = 0; iterationCount < maxIterations; ++iterationCount )
   {
@@ -83,12 +88,24 @@ bool NegativeTwoPhaseFlash::compute( integer const numComps,
     // so a negative vapour fraction can sit on their pole 1/(1-K): leave them at their initial feed value
     for( integer const ic : presentComponents )
     {
-      liquidComposition[ic] = composition[ic] / ( 1.0 + vapourPhaseMoleFraction * ( kVapourLiquid[ic] - 1.0 ) );
-      vapourComposition[ic] = kVapourLiquid[ic] * liquidComposition[ic];
+      real64 const K = kVapourLiquid[ic];
+      real64 const V = vapourPhaseMoleFraction;
+      if( includeTraceComponents && 1.0 < K )
+      {
+        // Recover the enriched phase first; the dilute phase can underflow.
+        vapourComposition[ic] = composition[ic] / ( V + ( 1.0 - V ) / K );
+        liquidComposition[ic] = vapourComposition[ic] / K;
+      }
+      else
+      {
+        real64 const denominator = includeTraceComponents ? ( 1.0 - V ) + V * K : 1.0 + V * ( K - 1.0 );
+        liquidComposition[ic] = composition[ic] / denominator;
+        vapourComposition[ic] = K * liquidComposition[ic];
+      }
     }
 
-    normalizeComposition( numComps, liquidComposition );
-    normalizeComposition( numComps, vapourComposition );
+    real64 const sumX = normalizeComposition( numComps, liquidComposition );
+    real64 const sumY = normalizeComposition( numComps, vapourComposition );
 
     FugacityCalculator::computeLogFugacity( numComps,
                                             pressure,
@@ -108,24 +125,55 @@ bool NegativeTwoPhaseFlash::compute( integer const numComps,
                                             logVapourFugacity );
 
     // Compute fugacity ratios and calculate the error
+    // During trace polishing use K directly: a subnormal phase concentration can
+    // round to zero even though the partition coefficient is finite.
+    real64 const logNormalization = includeTraceComponents ? log( (sumY + MultiFluidConstants::epsilon) /
+                                                                  (sumX + MultiFluidConstants::epsilon) ) : 0.0;
     real64 error = 0.0;
     for( integer const ic : presentComponents )
     {
-      fugacityRatios[ic] = ( logLiquidFugacity[ic] - logVapourFugacity[ic] ) + log( liquidComposition[ic] ) - log( vapourComposition[ic] );
+      real64 const logPhiRatio = logLiquidFugacity[ic] - logVapourFugacity[ic];
+      fugacityRatios[ic] = includeTraceComponents
+                         ? logPhiRatio + logNormalization - log( kVapourLiquid[ic] )
+                         : logPhiRatio + log( liquidComposition[ic] ) - log( vapourComposition[ic] );
       error += (fugacityRatios[ic]*fugacityRatios[ic]);
     }
     error = LvArray::math::sqrt( error );
 
-    // Compute fugacity ratios and check convergence
-    converged = (error < flashTolerance);
+    // Both phases have the same composition: the iterate is at the trivial solution. It can be reached with
+    // k-values that are not all equal (components whose k-value is one to round-off, the others removed from
+    // both phases by a vapour fraction of the order of 1/epsilon); the error then stalls above the tolerance
+    // because of that vapour fraction and further iterations do not leave this point. The iteration is
+    // stopped and the caller returns the feed as a single phase. As for the trivial solution with equal
+    // k-values, this does not establish that no two-phase solution exists.
+    real64 phaseDifference = 0.0;
+    for( integer const ic : presentComponents )
+    {
+      phaseDifference = LvArray::math::max( phaseDifference, LvArray::math::abs( liquidComposition[ic] - vapourComposition[ic] ) );
+    }
+    if( phaseDifference < trivialSolutionTolerance && 0 < iterationCount )
+    {
+      converged = true;
+      break;
+    }
 
-    if( converged )
+    // Compute fugacity ratios and check convergence
+    // The lever rule amplifies composition error as the tie line shrinks.
+    // Resolve short, physical tie lines more accurately before accepting a split.
+    real64 const target = ( 0 < vapourPhaseMoleFraction && vapourPhaseMoleFraction < 1 && phaseDifference < 0.05 )
+                          ? LvArray::math::min( flashTolerance, 1.0e-12 ) : flashTolerance;
+    converged = (error < target);
+
+    // The k-values are stored from one call to the next. If they pass the test at the first iteration the
+    // result does not depend on the pressure and temperature of this call, although its derivatives do:
+    // always apply at least one update so that the flash responds to every change of state.
+    if( converged && 0 < iterationCount )
     {
       break;
     }
 
-    // Update K-values
-    for( integer ic = 0; ic < numComps; ++ic )
+    // Update only the components for which fugacity residuals were evaluated.
+    for( integer const ic : presentComponents )
     {
       kVapourLiquid[ic] *= exp( fugacityRatios[ic] );
     }
@@ -164,7 +212,8 @@ void NegativeTwoPhaseFlash::computeDerivatives(
   arraySlice1d< real64 const, USD1 > const & vapourComposition,
   arraySlice1d< real64, USD2 > const & vapourFractionDerivs,
   arraySlice2d< real64, USD3 > const & liquidCompositionDerivs,
-  arraySlice2d< real64, USD3 > const & vapourCompositionDerivs )
+  arraySlice2d< real64, USD3 > const & vapourCompositionDerivs,
+  bool const distinctCubicRoots )
 {
   constexpr integer maxNumComps = MultiFluidConstants::MAX_NUM_COMPONENTS;
   constexpr integer maxNumDofs = MultiFluidConstants::MAX_NUM_COMPONENTS + 2;
@@ -184,7 +233,7 @@ void NegativeTwoPhaseFlash::computeDerivatives(
   }
   diffXY = LvArray::math::sqrt( diffXY );
 
-  if( diffXY <  MultiFluidConstants::minForSpeciesPresence )
+  if( !distinctCubicRoots && diffXY < MultiFluidConstants::minForSpeciesPresence )
   {
     for( integer ic = 0; ic < numComps; ++ic )
     {
@@ -210,7 +259,8 @@ void NegativeTwoPhaseFlash::computeDerivatives(
                                                        flashData.liquidEos,
                                                        flashData,
                                                        logLiquidFugacity,
-                                                       logLiquidFugacityDerivs );
+                                                       logLiquidFugacityDerivs,
+                                                       distinctCubicRoots ? CubicEOSRoot::MINIMUM : CubicEOSRoot::AUTO );
     FugacityCalculator::computeLogFugacityDerivatives( numComps,
                                                        pressure,
                                                        temperature,
@@ -219,7 +269,8 @@ void NegativeTwoPhaseFlash::computeDerivatives(
                                                        flashData.vapourEos,
                                                        flashData,
                                                        logVapourFugacity,
-                                                       logVapourFugacityDerivs );
+                                                       logVapourFugacityDerivs,
+                                                       distinctCubicRoots ? CubicEOSRoot::MAXIMUM : CubicEOSRoot::AUTO );
 
     arraySlice1d< real64 > const & liquidFugacity = logLiquidFugacity;
     arraySlice1d< real64 > const & vapourFugacity = logVapourFugacity;
@@ -242,7 +293,7 @@ void NegativeTwoPhaseFlash::computeDerivatives(
                           logLiquidFugacityDerivs,
                           vapourFractionDerivs,
                           vapourCompositionDerivs,
-                          liquidCompositionDerivs );
+                          liquidCompositionDerivs, distinctCubicRoots ? 1.0 / diffXY : 1.0 );
     }
     else
     {
@@ -257,7 +308,7 @@ void NegativeTwoPhaseFlash::computeDerivatives(
                           logVapourFugacityDerivs,
                           vapourFractionDerivs,
                           liquidCompositionDerivs,
-                          vapourCompositionDerivs );
+                          vapourCompositionDerivs, distinctCubicRoots ? 1.0 / diffXY : 1.0 );
       LvArray::forValuesInSlice( vapourFractionDerivs, []( real64 & v ){ v *= -1.0; } );
     }
   }
@@ -277,7 +328,8 @@ void NegativeTwoPhaseFlash::computeDerivatives(
   arraySlice2d< real64 const > const & phase2LogFugacityDerivs,
   arraySlice1d< real64, USD2 > const & phase1FractionDerivs,
   arraySlice2d< real64, USD3 > const & phase1CompositionDerivs,
-  arraySlice2d< real64, USD3 > const & phase2CompositionDerivs )
+  arraySlice2d< real64, USD3 > const & phase2CompositionDerivs,
+  real64 const fractionScale )
 {
   constexpr integer maxNumDofs = MultiFluidConstants::MAX_NUM_COMPONENTS + 2;
   constexpr integer maxNumVals = MultiFluidConstants::MAX_NUM_COMPONENTS+1;
@@ -316,7 +368,8 @@ void NegativeTwoPhaseFlash::computeDerivatives(
 
     col_N += phi_2_i * (yi - xi);
 
-    A( i, numComps ) = -factor2 * col_N;
+    // Scale the fraction column for a dilute split whose tie-line width approaches roundoff.
+    A( i, numComps ) = -factor2 * col_N * fractionScale;
     A( numComps, i ) = factor2;
   }
   A( numComps, numComps ) = 0.0;
@@ -371,7 +424,7 @@ void NegativeTwoPhaseFlash::computeDerivatives(
 
     for( integer const idof : {Deriv::dP, Deriv::dT} )
     {
-      real64 const dVL = X( numComps, idof );
+      real64 const dVL = X( numComps, idof ) * fractionScale;
       real64 const dy = X( i, idof );
       real64 const dx = factor2*((xi - yi)*dVL - VL*dy);
 
@@ -382,7 +435,7 @@ void NegativeTwoPhaseFlash::computeDerivatives(
     for( integer j = 0; j < numComps; ++j )
     {
       integer const idof = Deriv::dC+j;
-      real64 const dVL = X( numComps, idof );
+      real64 const dVL = X( numComps, idof ) * fractionScale;
       real64 const dy = X( i, idof );
       real64 const dx = factor2*(-zi + (xi - yi)*dVL - VL*dy);
 
