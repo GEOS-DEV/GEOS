@@ -231,6 +231,17 @@ private:
                                 DofManager const & dofManager,
                                 CRSMatrixView< real64, globalIndex const > const & localMatrix,
                                 arrayView1d< real64 > const & localRhs ) const;
+
+  /**
+   * @brief Carry the Carter leak-off that an element could not supply in the converged step over to the next steps.
+   * @param time_n time at the start of the step
+   * @param dt step size
+   * @param domain the physical domain object
+   */
+  void updateDeferredCarterLeakoff( real64 time_n,
+                                    real64 dt,
+                                    DomainPartition & domain );
+
   /**
    * @brief Initialize fields on the newly created elements of the fracture.
    * @param domain the physical domain object
