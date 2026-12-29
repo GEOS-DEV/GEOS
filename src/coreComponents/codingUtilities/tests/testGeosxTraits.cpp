@@ -21,6 +21,7 @@
 #include <gtest/gtest.h>
 
 // System includes
+#include <memory>
 #include <set>
 #include <sstream>
 
@@ -194,6 +195,23 @@ struct Bar
   int m_value;
 };
 
+struct LvalueAssignable
+{
+  LvalueAssignable & operator=( LvalueAssignable const & ) & = default;
+};
+
+struct RvalueAssignable
+{
+  RvalueAssignable & operator=( RvalueAssignable const & ) && = default;
+};
+
+struct ForwardingAssignable
+{
+  template< typename U >
+  ForwardingAssignable & operator=( U && )
+  { return *this; }
+};
+
 enum enumFoo
 {
   blah,
@@ -214,6 +232,24 @@ TEST( testGeosxTraits, hasCopyAssignment )
   static_assert( hasCopyAssignmentOp< real64 >, "Should be true." );
   static_assert( hasCopyAssignmentOp< Foo >, "Should be true." );
   static_assert( !hasCopyAssignmentOp< Bar >, "Should be false." );
+
+  static_assert( hasCopyAssignmentOp< string >, "Should be true." );
+  static_assert( hasCopyAssignmentOp< stdVector< int > >, "Should be true." );
+  static_assert( hasCopyAssignmentOp< array1d< real64 > >, "Should be true." );
+  static_assert( hasCopyAssignmentOp< R1Tensor >, "Should be true." );
+  static_assert( !hasCopyAssignmentOp< string const >, "Should be false." );
+
+  // Pointers are copied.
+  static_assert( hasCopyAssignmentOp< int * >, "Should be true." );
+  static_assert( hasCopyAssignmentOp< int const * >, "Should be true." );
+  static_assert( hasCopyAssignmentOp< void ( * )() >, "Should be true." );
+  static_assert( !hasCopyAssignmentOp< int * const >, "Should be false." );
+
+  // The destination is an lvalue and the source is a const lvalue, as in Wrapper::copyData().
+  static_assert( hasCopyAssignmentOp< LvalueAssignable >, "Should be true." );
+  static_assert( hasCopyAssignmentOp< ForwardingAssignable >, "Should be true." );
+  static_assert( !hasCopyAssignmentOp< RvalueAssignable >, "Should be false." );
+  static_assert( !hasCopyAssignmentOp< std::unique_ptr< int > >, "Should be false: move-only." );
 }
 
 struct A

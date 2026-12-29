@@ -221,20 +221,7 @@ constexpr bool is_sorted_array_type = traits::is_sorted_array_view< T > || trait
 template< typename T >
 constexpr bool is_tensorT = concepts::Tensor< T >;
 
-/// True of T has operator=() defined.
-template< typename T >
-struct hasCopyAssignmentOperatorImpl
-{
-private:
-  template< typename U > static constexpr auto test( int )->decltype( std::declval< U >()=std::declval< U >(), bool () )
-  { return true; }
-
-  template< typename U > static constexpr auto test( ... )->bool
-  { return false; }
-public:
-  static constexpr bool value = test< T >( 0 );
-};
-
+/// True if T can be copy-assigned (including pointers), or it is arithmetic or an enum.
 template< typename T >
 static constexpr bool hasCopyAssignmentOp = concepts::CopyAssignable< T >;
 

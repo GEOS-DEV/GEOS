@@ -123,9 +123,9 @@ concept StringLike = std::is_base_of_v< string, T >;
 template< typename T >
 concept ScalarLike = std::is_arithmetic_v< T > || Tensor< T > || StringLike< T >;
 
-/// @c T is artihmetic or enum, i.e. can be copied with operator=().
+/// A @c T lvalue can be assigned from a @c T @c const @c &. This includes pointers, and is always true for arithmetic types and enums.
 template< typename T >
-concept CopyAssignable = std::is_arithmetic_v< T > || std::is_enum_v< T > || requires { std::declval< T >() = std::declval< T >(); };
+concept CopyAssignable = std::is_arithmetic_v< T > || std::is_enum_v< T > || requires { std::declval< T & >() = std::declval< T const & >(); };
 
 } // namespace concepts
 
