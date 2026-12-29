@@ -209,6 +209,38 @@ void PhysicsSolverBase::generateMeshTargetsFromTargetRegions( Group const & mesh
       GEOS_ERROR( "Invalid specification of targetRegions", getDataContext()  );
     }
   }
+
+  // Check that every target region exists, so that a wrong name is reported with the input file location
+  for( auto const & meshTarget : m_meshTargets )
+  {
+    MeshBody const & meshBody = meshBodies.getGroup< MeshBody >( meshTarget.first.first );
+    MeshLevel const * meshLevel = meshBody.getMeshLevels().getGroupPointer< MeshLevel >( meshTarget.first.second );
+    if( meshLevel == nullptr )
+    {
+      meshLevel = &meshBody.getBaseDiscretization();
+    }
+    ElementRegionManager const & elemManager = meshLevel->getElemManager();
+    ParticleManager const & particleManager = meshLevel->getParticleManager();
+    for( string const & regionName : meshTarget.second )
+    {
+      if( elemManager.hasRegion( regionName ) || particleManager.hasRegion( regionName ) )
+      {
+        continue;
+      }
+      stdVector< string > availableRegions;
+      for( auto const & region : elemManager.getRegions() )
+      {
+        availableRegions.emplace_back( region.first );
+      }
+      for( auto const & region : particleManager.getRegions() )
+      {
+        availableRegions.emplace_back( region.first );
+      }
+      GEOS_ERROR( GEOS_FMT( "Region '{}' specified in targetRegions does not exist. Available regions are: {{ {} }}",
+                            regionName, stringutilities::join( availableRegions, ", " ) ),
+                  getWrapperDataContext( viewKeyStruct::targetRegionsString() ) );
+    }
+  }
 }
 
 
