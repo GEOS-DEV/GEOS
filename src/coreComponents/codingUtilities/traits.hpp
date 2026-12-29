@@ -234,11 +234,9 @@ private:
 public:
   static constexpr bool value = test< T >( 0 );
 };
-/// True if T has operator= defined, or it is arithmetic or an enum.
+
 template< typename T >
-static constexpr bool hasCopyAssignmentOp = hasCopyAssignmentOperatorImpl< T >::value ||
-                                            std::is_arithmetic< T >::value ||
-                                            std::is_enum< T >::value;
+static constexpr bool hasCopyAssignmentOp = concepts::CopyAssignable< T >;
 
 namespace internal
 {

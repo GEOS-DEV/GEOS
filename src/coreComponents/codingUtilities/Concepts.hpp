@@ -123,6 +123,10 @@ concept StringLike = std::is_base_of_v< string, T >;
 template< typename T >
 concept ScalarLike = std::is_arithmetic_v< T > || Tensor< T > || StringLike< T >;
 
+/// @c T is artihmetic or enum, i.e. can be copied with operator=().
+template< typename T >
+concept CopyAssignable = std::is_arithmetic_v< T > || std::is_enum_v< T > || requires { std::declval< T >() = std::declval< T >(); };
+
 } // namespace concepts
 
 } // namespace geos
