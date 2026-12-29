@@ -724,11 +724,10 @@ public:
    *   .setLimits( exclusive( 0.0 ), std::nullopt )  // sets an exclusive maximum value
    * @endcode
    */
-  template< typename U=T >
-  std::enable_if_t< is_limitable_v< U >, Wrapper< T > & >
+  Wrapper< T > &
   setLimits( std::optional< LimitArg< limit_value_type_t< T > > > min,
              std::optional< LimitArg< limit_value_type_t< T > > > max,
-             LimitsMode mode = LimitsMode::Error )
+             LimitsMode mode = LimitsMode::Error ) requires Limitable< T >
   {
     using LimitT = limit_value_type_t< T >;
     std::optional< Bound< LimitT > > const minBound = toBound< LimitT >( min );
@@ -744,25 +743,13 @@ public:
     return *this;
   }
 
-  template< typename U=T >
-  std::enable_if_t< !is_limitable_v< U > && !traits::is_array_type< U >, Wrapper< T > & >
-  setLimits( std::optional< LimitArg< limit_value_type_t< T > > >,
-             std::optional< LimitArg< limit_value_type_t< T > > >,
-             LimitsMode GEOS_UNUSED_PARAM( mode ) )
-  {
-    static_assert( is_limitable_v< U >,
-                   "setLimits is only supported on scalar arithmetic types." );
-    return *this;
-  }
-
   /**
    * @brief Accessor for the minimum bound of this attribute's value.
    * @return optional containing the typed minimum value, empty if not set
    * @note Only available when T is a limitable type
    */
-  template< typename U=T >
-  std::enable_if_t< is_limitable_v< U >, std::optional< Bound< limit_value_type_t< T > > > const & >
-  getMinBound() const
+  std::optional< Bound< limit_value_type_t< T > > > const &
+  getMinBound() const requires Limitable< T >
   {
     return m_limits.min;
   }
@@ -772,9 +759,8 @@ public:
    * @return optional containing the typed maximum value, empty if not set
    * @note Only available when T is a limitable type
    */
-  template< typename U=T >
-  std::enable_if_t< is_limitable_v< U >, std::optional< Bound< limit_value_type_t< T > > > const & >
-  getMaxBound() const
+  std::optional< Bound< limit_value_type_t< T > > > const &
+  getMaxBound() const requires Limitable< T >
   {
     return m_limits.max;
   }
@@ -784,56 +770,44 @@ public:
    */
   virtual string getLimitsString() const override
   {
-    return getLimitsStringImpl();
-  }
-
-  template< typename U=T >
-  std::enable_if_t< is_limitable_v< U >, string >
-  getLimitsStringImpl() const
-  {
-    return m_limits.getRangeStr();
-  }
-
-  template< typename U=T >
-  std::enable_if_t< !is_limitable_v< U >, string >
-  getLimitsStringImpl() const
-  {
-    return string();
-  }
-
-  template< typename U=T >
-  std::enable_if_t< is_limitable_v< U > && !traits::is_array_type< U >, void >
-  validateLimits()
-  {
-    if( (!m_limits.min.has_value() && !m_limits.max.has_value()) ||
-        m_limitsMode == LimitsMode::Indicative )
+    if constexpr ( Limitable< T > )
     {
-      return;
+      return m_limits.getRangeStr();
     }
-    validateLimitValue( reference() );
-  }
-
-  template< typename U=T >
-  std::enable_if_t< is_limitable_v< U > && traits::is_array_type< U >, void >
-  validateLimits()
-  {
-    if( (!m_limits.min.has_value() && !m_limits.max.has_value()) ||
-        m_limitsMode == LimitsMode::Indicative )
+    else
     {
-      return;
-    }
-    auto const values = m_data->toViewConst();
-    for( limit_value_type_t< T > value : values )
-    {
-      validateLimitValue( value );
+      return string();
     }
   }
 
-  template< typename U=T >
-  std::enable_if_t< !is_limitable_v< U >, void >
-  validateLimits()
+  /**
+   * @brief Check the wrapped value(s) against the limits, if any.
+   *
+   * No-op for types that are not Limitable, when no limit is set, or in LimitsMode::Indicative.
+   * For arrays, every value is checked.
+   */
+  void validateLimits()
   {
-    /* no-op */
+    if constexpr ( Limitable< T > )
+    {
+      if( (!m_limits.min.has_value() && !m_limits.max.has_value()) ||
+          m_limitsMode == LimitsMode::Indicative )
+      {
+        return;
+      }
+      if constexpr ( traits::is_array_type< T > )
+      {
+        auto const values = m_data->toViewConst();
+        for( limit_value_type_t< T > value : values )
+        {
+          validateLimitValue( value );
+        }
+      }
+      else
+      {
+        validateLimitValue( reference() );
+      }
+    }
   }
 
 

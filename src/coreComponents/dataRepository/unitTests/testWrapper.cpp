@@ -420,3 +420,43 @@ TEST_F( WrapperLimitsTest, copyDataAssignsWhenPossible )
   ASSERT_EQ( dst.reference().size(), 3 );
   EXPECT_EQ( dst.reference()[ 2 ], 4.0 );
 }
+
+template< typename W >
+constexpr bool canSetLimits = requires( W & w ) { w.setLimits( std::nullopt, std::nullopt ); };
+
+template< typename W >
+constexpr bool canGetBounds = requires( W const & w ) { w.getMinBound(); w.getMaxBound(); };
+
+TEST( WrapperConstraints, limitsApiAvailability )
+{
+  static_assert( canSetLimits< Wrapper< real64 > > && canGetBounds< Wrapper< real64 > > );
+  static_assert( canSetLimits< Wrapper< array2d< integer > > > && canGetBounds< Wrapper< array2d< integer > > > );
+
+  static_assert( !canSetLimits< Wrapper< string > > && !canGetBounds< Wrapper< string > > );
+  static_assert( !canSetLimits< Wrapper< array1d< string > > > && !canGetBounds< Wrapper< array1d< string > > > );
+  static_assert( !canSetLimits< Wrapper< void * > > && !canGetBounds< Wrapper< void * > > );
+
+  // Non-limitable types store no bounds at all.
+  static_assert( std::is_empty_v< wrapperLimits::Limits< string > > );
+  static_assert( !std::is_empty_v< wrapperLimits::Limits< real64 > > );
+  static_assert( wrapperLimits::Limitable< array1d< real32 > > && !wrapperLimits::Limitable< R1Tensor > );
+}
+
+TEST_F( WrapperLimitsTest, limitsStringAndValidation )
+{
+  Wrapper< real64 > & scalar = makeWrapper< real64 >( "limited" );
+  EXPECT_EQ( scalar.getLimitsString(), "" );
+  scalar.setLimits( 0.0, 1.0 );
+  EXPECT_EQ( scalar.getLimitsString(), "[0, 1]" );
+
+  // Not limitable: no limits string and validateLimits() is a no-op.
+  Wrapper< string > & str = makeWrapper< string >( "notLimited" );
+  str.reference() = "anything";
+  EXPECT_EQ( str.getLimitsString(), "" );
+  EXPECT_NO_THROW( str.validateLimits() );
+
+  // Indicative mode never throws.
+  scalar.setLimits( 0.0, 1.0, wrapperLimits::LimitsMode::Indicative );
+  scalar.reference() = 5.0;
+  EXPECT_NO_THROW( scalar.validateLimits() );
+}
