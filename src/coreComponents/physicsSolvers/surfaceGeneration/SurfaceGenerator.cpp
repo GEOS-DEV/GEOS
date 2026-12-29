@@ -66,6 +66,50 @@ static CellElementSubRegion const * getCellSubRegion( ElementRegionManager const
   return dynamic_cast< CellElementSubRegion const * >( &elemManager.getRegion( er ).getSubRegion( esr ) );
 }
 
+/// Return 2^k, k the number of symmetry planes (domain boundaries perpendicular to the fracture plane) through a node:
+/// 0 for an interior node, 1 for a node on one symmetry plane (half model, or either plane of a quarter model), 2 for
+/// the corner node of a quarter model, where both symmetry planes intersect. The node's force and tributary area are
+/// 1/2^k of those of the full model.
+static real64 boundaryMirrorFactor( localIndex const nodeIndex,
+                                    real64 const ( &fractureNormal )[3],
+                                    ArrayOfSetsView< localIndex const > const & nodeToFaceMap,
+                                    arrayView1d< integer const > const & faceIsExternal,
+                                    arrayView1d< localIndex const > const & parentFaceIndices,
+                                    arrayView1d< localIndex const > const & childFaceIndices,
+                                    arrayView2d< real64 const > const & faceNormal )
+{
+  real64 symmetryPlaneNormals[2][3];
+  integer numSymmetryPlanes = 0;
+  for( localIndex const faceIndex : nodeToFaceMap[ nodeIndex ] )
+  {
+    // Fracture faces (split faces and their children) are not domain boundaries.
+    if( faceIsExternal[faceIndex] < 1 || parentFaceIndices[faceIndex] != -1 || childFaceIndices[faceIndex] != -1 )
+    {
+      continue;
+    }
+    // A symmetry plane must be normal to the fracture plane: a symmetric (half or quarter) model is only valid for a
+    // fracture normal to its symmetry planes. Boundaries parallel or oblique to the fracture plane are skipped.
+    if( std::fabs( LvArray::tensorOps::AiBi< 3 >( faceNormal[faceIndex], fractureNormal ) ) > 0.01 )
+    {
+      continue;
+    }
+    bool isNewPlane = true;
+    for( integer p = 0; p < numSymmetryPlanes; ++p )
+    {
+      if( std::fabs( LvArray::tensorOps::AiBi< 3 >( faceNormal[faceIndex], symmetryPlaneNormals[p] ) ) > 0.99 )
+      {
+        isNewPlane = false;
+      }
+    }
+    if( isNewPlane && numSymmetryPlanes < 2 )
+    {
+      LvArray::tensorOps::copy< 3 >( symmetryPlaneNormals[numSymmetryPlanes], faceNormal[faceIndex] );
+      ++numSymmetryPlanes;
+    }
+  }
+  return numSymmetryPlanes == 0 ? 1.0 : ( numSymmetryPlanes == 1 ? 2.0 : 4.0 );
+}
+
 /// Return the other edge of a face given one edge.
 static localIndex GetOtherFaceEdge( const map< localIndex, std::pair< localIndex, localIndex > > & localFacesToEdges,
                                     const localIndex thisFace, const localIndex thisEdge )
@@ -3062,6 +3106,9 @@ void SurfaceGenerator::calculateNodeAndFaceSif( DomainPartition const & domain,
   arrayView2d< real64 const > const & faceCenter = faceManager.faceCenter();
 
   arrayView1d< localIndex const > const & childFaceIndices = faceManager.getField< fields::childIndex >();
+  arrayView1d< localIndex const > const & parentFaceIndices = faceManager.getField< fields::parentIndex >();
+  arrayView1d< integer const > const & faceIsExternal = faceManager.isExternal();
+  ArrayOfSetsView< localIndex const > const & nodeToFaceMap = nodeManager.faceList().toViewConst();
   arrayView1d< localIndex const > const & childNodeIndices = nodeManager.getField< fields::childIndex >();
   arrayView1d< localIndex const > const & parentNodeIndices = nodeManager.getField< fields::parentIndex >();
 
@@ -3152,7 +3199,7 @@ void SurfaceGenerator::calculateNodeAndFaceSif( DomainPartition const & domain,
           {
             real64 nodeDisconnectForce[3] = { 0 };
             real64 const nodePosition[3] = LVARRAY_TENSOROPS_INIT_LOCAL_3( X[nodeIndex] );
-            localIndex tralingNodeID = std::numeric_limits< localIndex >::max();
+            localIndex trailingNodeID = std::numeric_limits< localIndex >::max();
             localIndex nElemEachSide[2];
             nElemEachSide[0] = 0;
             nElemEachSide[1] = 0;
@@ -3215,14 +3262,14 @@ void SurfaceGenerator::calculateNodeAndFaceSif( DomainPartition const & domain,
                     {
                       if( !m_tipNodes.contains( iNode ))
                       {
-                        tralingNodeID = iNode;
+                        trailingNodeID = iNode;
                       }
                     }
                   }
                 }
               }
 
-              if( tralingNodeID == std::numeric_limits< localIndex >::max())
+              if( trailingNodeID == std::numeric_limits< localIndex >::max())
               {
                 GEOS_ERROR( "The triangular trailing face has three tip nodes but cannot find the other trailing face containing the trailing node.",
                             getDataContext() );
@@ -3230,7 +3277,7 @@ void SurfaceGenerator::calculateNodeAndFaceSif( DomainPartition const & domain,
             }
             else if( unpinchedNodeID.size() == 1 )
             {
-              tralingNodeID = unpinchedNodeID[0];
+              trailingNodeID = unpinchedNodeID[0];
             }
             else if( unpinchedNodeID.size() == 2 )
             {
@@ -3240,7 +3287,7 @@ void SurfaceGenerator::calculateNodeAndFaceSif( DomainPartition const & domain,
                 if( std::find( faceToEdgeMapIterator.begin(), faceToEdgeMapIterator.end(), edgeIndex ) != faceToEdgeMapIterator.end() &&
                     !m_tipEdges.contains( edgeIndex ) )
                 {
-                  tralingNodeID = edgeToNodeMap[edgeIndex][0] == nodeIndex ? edgeToNodeMap[edgeIndex][1] : edgeToNodeMap[edgeIndex][0];
+                  trailingNodeID = edgeToNodeMap[edgeIndex][0] == nodeIndex ? edgeToNodeMap[edgeIndex][1] : edgeToNodeMap[edgeIndex][0];
                 }
               }
             }
@@ -3251,30 +3298,30 @@ void SurfaceGenerator::calculateNodeAndFaceSif( DomainPartition const & domain,
             real64 trailingNodeDisp[3];
             localIndex theOtherTrailingNodeID;
 
-            if( childNodeIndices[tralingNodeID] == -1 )
+            if( childNodeIndices[trailingNodeID] == -1 )
             {
-              theOtherTrailingNodeID = parentNodeIndices[tralingNodeID];
+              theOtherTrailingNodeID = parentNodeIndices[trailingNodeID];
             }
             else
             {
-              theOtherTrailingNodeID = childNodeIndices[tralingNodeID];
+              theOtherTrailingNodeID = childNodeIndices[trailingNodeID];
             }
 
             LvArray::tensorOps::copy< 3 >( trailingNodeDisp, displacement[theOtherTrailingNodeID] );
-            LvArray::tensorOps::subtract< 3 >( trailingNodeDisp, displacement[tralingNodeID] );
+            LvArray::tensorOps::subtract< 3 >( trailingNodeDisp, displacement[trailingNodeID] );
 
             //Calculate average young's modulus and poisson ratio for fext.
             real64 fExternal[2][3];
             for( localIndex i=0; i<2; ++i )
             {
               real64 averageYoungModulus( 0 ), averagePoissonRatio( 0 );
-              localIndex nodeID = i == 0 ? tralingNodeID : theOtherTrailingNodeID;
+              localIndex const trailingSideNodeID = i == 0 ? trailingNodeID : theOtherTrailingNodeID;
               localIndex numCellElements = 0;
-              for( localIndex k=0; k<nodeToRegionMap.sizeOfArray( nodeID ); ++k )
+              for( localIndex k=0; k<nodeToRegionMap.sizeOfArray( trailingSideNodeID ); ++k )
               {
-                localIndex const er  = nodeToRegionMap[nodeID][k];
-                localIndex const esr = nodeToSubRegionMap[nodeID][k];
-                localIndex const ei  = nodeToElementMap[nodeID][k];
+                localIndex const er  = nodeToRegionMap[trailingSideNodeID][k];
+                localIndex const esr = nodeToSubRegionMap[trailingSideNodeID][k];
+                localIndex const ei  = nodeToElementMap[trailingSideNodeID][k];
 
                 if( getCellSubRegion( elementManager, er, esr ) == nullptr )
                 {
@@ -3289,14 +3336,24 @@ void SurfaceGenerator::calculateNodeAndFaceSif( DomainPartition const & domain,
               }
 
               GEOS_ERROR_IF( numCellElements == 0,
-                             GEOS_FMT( "node {} is not connected to any cell element, cannot compute the average elastic moduli", nodeID ),
+                             GEOS_FMT( "node {} is not connected to any cell element, cannot compute the average elastic moduli",
+                                       trailingSideNodeID ),
                              getDataContext() );
 
               averageYoungModulus /= numCellElements;
               averagePoissonRatio /= numCellElements;
 
-              LvArray::tensorOps::copy< 3 >( fExternal[i], fext[nodeID] );
+              LvArray::tensorOps::copy< 3 >( fExternal[i], fext[trailingSideNodeID] );
               LvArray::tensorOps::scale< 3 >( fExternal[i], averageYoungModulus / (1 - averagePoissonRatio * averagePoissonRatio) );
+
+              // The external force of the trailing node scales with its tributary area, which is halved on each symmetry
+              // plane through it. Rescale it to the tributary area of the tip node.
+              real64 const mirrorFactorTrailing = boundaryMirrorFactor( trailingSideNodeID, faceNormalVector, nodeToFaceMap,
+                                                                        faceIsExternal, parentFaceIndices, childFaceIndices,
+                                                                        faceNormal );
+              real64 const mirrorFactorTip = boundaryMirrorFactor( nodeIndex, faceNormalVector, nodeToFaceMap, faceIsExternal,
+                                                                   parentFaceIndices, childFaceIndices, faceNormal );
+              LvArray::tensorOps::scale< 3 >( fExternal[i], mirrorFactorTrailing / mirrorFactorTip );
             }
 
             //TODO: The sign of fext here is opposite to the sign of fFaceA in function "CalculateEdgeSIF".
@@ -3313,6 +3370,10 @@ void SurfaceGenerator::calculateNodeAndFaceSif( DomainPartition const & domain,
             {
               tipArea *= 2.0;
             }
+            // On a domain boundary that cuts the fracture plane (e.g. a symmetry plane), the node only carries the
+            // force of the elements on one side, and the crack area it releases is reduced by the same factor.
+            tipArea /= boundaryMirrorFactor( nodeIndex, faceNormalVector, nodeToFaceMap, faceIsExternal,
+                                             parentFaceIndices, childFaceIndices, faceNormal );
 
             tipNodeSIF = pow( (fabs( tipNodeForce[0] * trailingNodeDisp[0] / 2.0 / tipArea ) + fabs( tipNodeForce[1] * trailingNodeDisp[1] / 2.0 / tipArea )
                                + fabs( tipNodeForce[2] * trailingNodeDisp[2] / 2.0 / tipArea )), 0.5 );
