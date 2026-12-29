@@ -1023,10 +1023,12 @@ bool WellControls::evaluateConstraints( real64 const & time_n,
     {
       if( constraint->checkViolation( *limitingConstraint, time_n ) )
       {
+        GEOS_LOG_RANK_IF( subRegion.isLocallyOwned(),
+                          GEOS_FMT( " Well {} Control switch from {} to {}: current value {:.6g} beyond the limit {:.6g}",
+                                    subRegion.getName(), limitingConstraint->getName(), constraint->getName(),
+                                    constraint->currentValue( *limitingConstraint ), constraint->getConstraintValue( time_n ) ) );
         limitingConstraint = constraint;
         setCurrentConstraint( constraint );
-        GEOS_LOG_RANK_IF ( subRegion.isLocallyOwned(),
-                           " Well " << subRegion.getName() << " Control switch " << constraint->getName() << " "  << constraint->getConstraintValue( time_n )  );
       }
     }
   }
@@ -1108,6 +1110,10 @@ bool WellControls::evaluateConstraints( real64 const & time_n,
                        " value " << constraint->getConstraintValue( time_n ) );
     if( constraint->isConstraintActive() && constraint->checkViolation( *limitingConstraint, time_n ))
     {
+      GEOS_LOG_RANK_IF( subRegion.isLocallyOwned() && constraint != limitingConstraint,
+                        GEOS_FMT( " Well {} Control switch in the well estimate from {} to {}: current value {:.6g} beyond the limit {:.6g}",
+                                  subRegion.getName(), limitingConstraint->getName(), constraint->getName(),
+                                  constraint->currentValue( *limitingConstraint ), constraint->getConstraintValue( time_n ) ) );
       limitingConstraint=constraint;
       setCurrentConstraint( limitingConstraint );
       GEOS_LOG_RANK_IF ( getLogLevel() > 4 && subRegion.isLocallyOwned(),
@@ -1192,13 +1198,18 @@ void WellControls::solveConstraint( WellConstraintBase *constraint,
       MpiWrapper::broadcast( wellControl, owner );
       setControl( wellControl );
 
-      m_wellNewtonSolver.solveNonlinearSystem( *this, time_n,
-                                               dt,
-                                               cycleNumber,
-                                               domain,
-                                               mesh,
-                                               elemManager,
-                                               subRegion );
+      bool const estimateConverged = m_wellNewtonSolver.solveNonlinearSystem( *this, time_n,
+                                                                              dt,
+                                                                              cycleNumber,
+                                                                              domain,
+                                                                              mesh,
+                                                                              elemManager,
+                                                                              subRegion );
+      // The coupled solve starts from this estimate whether or not it converged, so report a failure.
+      GEOS_LOG_RANK_0_IF( !estimateConverged,
+                          GEOS_FMT( " Well {}: the well estimate under {} did not converge, residual {:.2e} after {} Newton iterations",
+                                    subRegion.getName(), constraint->getName(),
+                                    m_wellNewtonSolver.lastResidualNorm(), m_wellNewtonSolver.lastNumNewtonIterations() ) );
 
       if( getLogLevel() > 4 )
       {

@@ -132,7 +132,7 @@ struct PotGrad
       real64 const dP = pres[er][esr][ei] - capPressure;
       presGrad += trans[i] * dP;
       dPresGrad_dTrans += dP;
-      dPresGrad_dP[i] += trans[i] * (1 - dCapPressure_dP) + dTrans_dPres[i] * dP;
+      dPresGrad_dP[i] += trans[i] * (1 - dCapPressure_dP);
       for( integer jc = 0; jc < numComp; ++jc )
       {
         dPresGrad_dC[i][jc] += -trans[i] * dCapPressure_dC[jc];
@@ -141,7 +141,6 @@ struct PotGrad
       real64 const gC = gravCoef[er][esr][ei];
       real64 const gravD = trans[i] * gC;
       real64 const dGravD_dTrans = gC;
-      real64 const dGravD_dP = dTrans_dPres[i] * gC;
 
       // the density used in the potential difference is always a mass density
       // unlike the density used in the phase mobility, which is a mass density
@@ -151,11 +150,21 @@ struct PotGrad
       // need to add contributions from both cells the mean density depends on
       for( integer j = 0; j < numFluxSupportPoints; ++j )
       {
-        dGravHead_dP[j] += dDensMean_dP[j] * gravD + dGravD_dP * densMean;
+        dGravHead_dP[j] += dDensMean_dP[j] * gravD;
         for( integer jc = 0; jc < numComp; ++jc )
         {
           dGravHead_dC[j][jc] += dDensMean_dC[j][jc] * gravD;
         }
+      }
+    }
+
+    // transmissibility derivative: trans = { T, -T }, so presGrad = T (p0 - p1) and gravHead = T rho (g0 - g1)
+    if( numFluxSupportPoints == 2 && LvArray::math::abs( trans[0] ) > 0.0 )
+    {
+      for( integer i = 0; i < numFluxSupportPoints; ++i )
+      {
+        dPresGrad_dP[i] += dTrans_dPres[i] * presGrad / trans[0];
+        dGravHead_dP[i] += dTrans_dPres[i] * gravHead / trans[0];
       }
     }
 

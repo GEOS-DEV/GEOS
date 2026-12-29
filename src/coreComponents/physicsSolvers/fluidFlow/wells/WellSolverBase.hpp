@@ -404,7 +404,7 @@ protected:
   string m_referenceFluidModelName;
 
   /// flag to use the estimator
-  integer m_estimateSolution;
+  integer m_estimateSolution = 0;
 
 };
 

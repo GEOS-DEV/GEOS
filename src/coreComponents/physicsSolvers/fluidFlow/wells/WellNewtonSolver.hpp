@@ -537,6 +537,18 @@ public:
 
   bool getNumActiveCoupledIterations() const { return m_activeCoupledIterations; }
 
+  /**
+   * @brief Get the number of Newton iterations of the last call to solveNonlinearSystem
+   * @return the number of iterations
+   */
+  integer lastNumNewtonIterations() const { return m_lastNumNewtonIterations; }
+
+  /**
+   * @brief Get the last residual norm computed in the last call to solveNonlinearSystem
+   * @return the residual norm
+   */
+  real64 lastResidualNorm() const { return m_lastResidualNorm; }
+
 protected:
 
   virtual void postInputInitialization() override;
@@ -602,6 +614,12 @@ protected:
 
   /// History of the solution vector, used for oscillation detection
   ArrayOfArrays< real64 > m_solutionHistory;
+
+  /// Number of Newton iterations of the last call to solveNonlinearSystem
+  integer m_lastNumNewtonIterations = 0;
+
+  /// Last residual norm computed in the last call to solveNonlinearSystem
+  real64 m_lastResidualNorm = 0.0;
 
 private:
   /// List of names of regions the solver will be applied to
@@ -693,6 +711,8 @@ bool WellNewtonSolver::solveNonlinearSystem( T & well, real64 const & time_n,
   real64 scaleFactor = 1.0;
 
   bool isNewtonConverged = false;
+  m_lastNumNewtonIterations = 0;
+  m_lastResidualNorm = 0.0;
 
   for( newtonIter = 0; newtonIter < maxNewtonIter; ++newtonIter )
   {
@@ -752,6 +772,8 @@ bool WellNewtonSolver::solveNonlinearSystem( T & well, real64 const & time_n,
 
 // get residual norm
       residualNorm = well.calculateWellResidualNorm( time_n, stepDt, m_nonlinearSolverParameters, subRegion, m_dofManager, m_rhs.values() );
+      m_lastNumNewtonIterations = newtonIter;
+      m_lastResidualNorm = residualNorm;
       if( m_nonlinearSolverParameters.getLogLevel() > 4 )
         GEOS_LOG_LEVEL_RANK_0( logInfo::Convergence,
                                GEOS_FMT( "        ( R ) = ( {:4.2e} )", residualNorm ) );

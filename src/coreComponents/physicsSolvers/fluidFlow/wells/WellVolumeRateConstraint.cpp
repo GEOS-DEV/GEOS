@@ -63,11 +63,16 @@ void VolumeRateConstraint::postInputInitialization()
                   InputError );
 }
 
+real64 VolumeRateConstraint::currentValue( WellConstraintBase const & currentConstraint ) const
+{
+  return currentConstraint.totalVolumeRate();
+}
+
 bool VolumeRateConstraint::checkViolation( WellConstraintBase const & currentConstraint, real64 const & currentTime ) const
 {
-  real64 const currentValue = currentConstraint.totalVolumeRate();
+  real64 const value = this->currentValue( currentConstraint );
   real64 const constraintValue = this->getConstraintValue( currentTime );
-  return ( LvArray::math::abs( currentValue ) > LvArray::math::abs( constraintValue ) );
+  return ( LvArray::math::abs( value ) > LvArray::math::abs( constraintValue ) );
 }
 
 } //namespace geos

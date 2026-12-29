@@ -147,7 +147,7 @@ struct ConstraintHelper
     real64 const currentVolRate =
       wellControls.getReference< real64 >( WellControls::viewKeyStruct::currentVolRateString() );
 
-    integer const useSurfaceConditions = wellControls.useSurfaceConditions();
+    integer const useSegmentDerivatives = wellControls.flashUsesSegmentConditions();
 
     // The separator is updated on the host. Copy its small set of scalar
     // properties into the device closure and keep the matrix and RHS on device.
@@ -171,10 +171,10 @@ struct ConstraintHelper
 
       real64 const densInv = 1.0 / densityRef;
       real64 dControlEqn[2+IS_THERMAL]{};
-      dControlEqn[COFFSET_WJ::dP] = -( useSurfaceConditions == 0 ) * dDensity_dP * currentVolRate * densInv;
+      dControlEqn[COFFSET_WJ::dP] = -( useSegmentDerivatives == 1 ) * dDensity_dP * currentVolRate * densInv;
       dControlEqn[COFFSET_WJ::dQ] = densInv;
       setTemperatureDerivative( dControlEqn,
-                                -( useSurfaceConditions == 0 ) * dDensity_dT * currentVolRate * densInv );
+                                -( useSegmentDerivatives == 1 ) * dDensity_dT * currentVolRate * densInv );
 
       RAJA::atomicAdd( parallelDeviceAtomic{}, &localRhs[eqnRowIndex], currentVolRate - targetVolRate );
       localMatrix.addToRowBinarySearchUnsorted< parallelDeviceAtomic >( eqnRowIndex,

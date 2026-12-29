@@ -63,13 +63,18 @@ void MassRateConstraint::postInputInitialization()
 }
 
 
+real64 MassRateConstraint::currentValue( WellConstraintBase const & currentConstraint ) const
+{
+  return currentConstraint.massRate();
+}
+
 bool MassRateConstraint::checkViolation( WellConstraintBase const & currentConstraint, real64 const & currentTime )const
 {
   // isViolated is defined as a static method on the specific WellConstraintType (Injection/Production)
   // Evaluate violation according to the sign set for injectors/producers
-  real64 const currentValue = currentConstraint.massRate();
+  real64 const value = this->currentValue( currentConstraint );
   real64 const constraintValue = this->getConstraintValue( currentTime );
-  return ( LvArray::math::abs( currentValue ) > LvArray::math::abs( constraintValue ) );
+  return ( LvArray::math::abs( value ) > LvArray::math::abs( constraintValue ) );
 
 }
 } //namespace geos

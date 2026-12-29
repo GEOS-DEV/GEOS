@@ -373,7 +373,7 @@ protected:
 
   /// Controls
   ConstraintTypeId const m_currentControl;
-  real64 m_constraintValue;
+  real64 m_constraintValue = 0.0;
   real64 m_targetBHP;
 
 

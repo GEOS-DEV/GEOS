@@ -69,14 +69,14 @@ using namespace singlePhaseStatistics;
 
 SinglePhaseBase & getFlowSolver( SinglePhaseWell & wellSolver )
 {
-  // TODO: change the way we access the flowSolver here
-  return wellSolver.getParent().getGroup< SinglePhaseBase >( wellSolver.getFlowSolverName() );
+  // the well solver sits in the WellManager, whose parent holds the flow solver
+  return wellSolver.getParent().getParent().getGroup< SinglePhaseBase >( wellSolver.getFlowSolverName() );
 }
 
 SinglePhaseBase const & getFlowSolver( SinglePhaseWell const & wellSolver )
 {
-  // TODO: change the way we access the flowSolver here
-  return wellSolver.getParent().getGroup< SinglePhaseBase >( wellSolver.getFlowSolverName() );
+  // the well solver sits in the WellManager, whose parent holds the flow solver
+  return wellSolver.getParent().getParent().getGroup< SinglePhaseBase >( wellSolver.getFlowSolverName() );
 }
 
 real64 getBHPReferenceGravityCoef( SinglePhaseWell const & wellSolver,
@@ -432,7 +432,7 @@ void SinglePhaseWell::precomputeReferenceConditions( real64 const time_n,
     }
     else
     {
-      auto & flowSolver = getParent().getGroup< SinglePhaseBase >( getFlowSolverName() );
+      SinglePhaseBase & flowSolver = getFlowSolver( *this );
       MeshLevel & flowMeshLevel = meshBody.getMeshLevel( flowSolver.getDiscretizationName() );
 
       if( !m_reservoirStatsAggregator )

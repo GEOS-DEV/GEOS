@@ -159,6 +159,8 @@ public:
   ///@}
 
   virtual bool checkViolation( WellConstraintBase const & currentConstraint, real64 const & currentTime ) const override;
+
+  virtual real64 currentValue( WellConstraintBase const & currentConstraint ) const override;
 protected:
 
   virtual void postInputInitialization() override;
@@ -169,7 +171,7 @@ private:
   string m_phaseName;
 
   /// Index of the target phase, used to impose the phase rate constraint
-  localIndex m_phaseIndex;
+  localIndex m_phaseIndex = -1;
 
 };
 

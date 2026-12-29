@@ -231,6 +231,13 @@ public:
    */
   virtual bool checkViolation( WellConstraintBase const & currentConstraint, real64 const & currentTime ) const = 0;
 
+  /**
+   * @brief Get the value of the quantity limited by this constraint, in the current state of the well
+   * @param[in] currentConstraint the constraint that currently controls the well, which holds its computed BHP and rates
+   * @return the value that checkViolation compares with the limit of this constraint
+   */
+  virtual real64 currentValue( WellConstraintBase const & currentConstraint ) const = 0;
+
 protected:
 
   virtual void postInputInitialization() override;
@@ -268,19 +275,19 @@ protected:
   // Quantities computed from well constraint solve with this boundary condition
 
   // botton hole pressure
-  real64 m_BHP;
+  real64 m_BHP = 0.0;
 
   // phase rates
   array1d< real64 >  m_phaseVolumeRates;
 
   // liquid rate
-  real64 m_liquidRate;
+  real64 m_liquidRate = 0.0;
 
   // total volume rate
-  real64 m_totalVolumeRate;
+  real64 m_totalVolumeRate = 0.0;
 
   // mass rate
-  real64 m_massRate;
+  real64 m_massRate = 0.0;
 
   /// Rate sign. +1 for injector, -1 for producer
   real64 m_rateSign;

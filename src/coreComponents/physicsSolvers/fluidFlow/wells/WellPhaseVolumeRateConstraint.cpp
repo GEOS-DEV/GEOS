@@ -71,11 +71,16 @@ void PhaseVolumeRateConstraint::postInputInitialization()
                   InputError );
 }
 
+real64 PhaseVolumeRateConstraint::currentValue( WellConstraintBase const & currentConstraint ) const
+{
+  return currentConstraint.phaseVolumeRates()[m_phaseIndex];
+}
+
 bool PhaseVolumeRateConstraint::checkViolation( WellConstraintBase const & currentConstraint, real64 const & currentTime ) const
 {
-  real64 const currentValue = currentConstraint.phaseVolumeRates()[m_phaseIndex];
+  real64 const value = this->currentValue( currentConstraint );
   real64 const constraintValue =  getConstraintValue( currentTime );
-  return ( LvArray::math::abs( currentValue ) > LvArray::math::abs( constraintValue ) );
+  return ( LvArray::math::abs( value ) > LvArray::math::abs( constraintValue ) );
 }
 
 } //namespace geos
