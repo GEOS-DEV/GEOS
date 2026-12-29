@@ -32,29 +32,47 @@ namespace internal
 {
 
 /**
+ * @tparam T type to check
+ * @brief True if type @p T itself can hold a default value.
+ */
+template< typename T >
+concept Defaultable = std::is_arithmetic_v< T > ||
+                      std::same_as< T, string > ||
+                      std::same_as< T, Path > ||
+                      concepts::Tensor< T > ||
+                      std::is_enum_v< T >;
+
+/**
+ * @tparam T type to check
+ * @brief True if @p T is a container (stl or GEOS) whose @c value_type is Defaultable.
+ *
+ * Strings and tensors are excluded: they declare a @c value_type but are Defaultable themselves.
+ */
+template< typename T >
+concept DefaultableContainer = concepts::HasValueType< T > &&
+                               Defaultable< typename T::value_type > &&
+                               !concepts::StringLike< T > &&
+                               !concepts::Tensor< T >;
+
+/**
  * @struct is_defaultable
  * @tparam T type to check
- * @brief trait to determine if type @p T should have a default value
+ * @brief Trait form of Defaultable.
  */
 template< typename T >
 struct is_defaultable
 {
   /// attribute to set what type is able to contain a default value
-  static constexpr bool value = std::is_arithmetic< T > ::value ||
-                                std::is_same< T, string >::value ||
-                                std::is_same< T, Path >::value ||
-                                traits::is_tensorT< T > ||
-                                std::is_enum< T >::value;
+  static constexpr bool value = Defaultable< T >;
 };
 
 /**
  * @struct Helper
  * @tparam T type to check
- * @tparam ENABLE template parameter for use with SFINAE
  *
  * default implementation of struct to return if a type \p T has a default value.
  */
-template< typename T, typename ENABLE=void >
+template< typename T >
 struct Helper
 {
   /// attribute to indicate whether type \p T has a default value
@@ -68,12 +86,11 @@ struct Helper
  * @struct Helper
  * @tparam T type to check
  *
- * Specialization of Helper struct to return if a type @p T has a default
- * value. This specialization specifically tests the type itself. Contains
- * a member to hold a default value.
+ * Specialization of Helper struct for a type @p T that is Defaultable itself.
+ * Contains a member to hold a default value.
  */
-template< typename T >
-struct Helper< T, std::enable_if_t< is_defaultable< T >::value > >
+template< Defaultable T >
+struct Helper< T >
 {
   /// attribute to indicate whether type @p T has a default value
   static constexpr bool has_default_value = true;
@@ -89,16 +106,11 @@ struct Helper< T, std::enable_if_t< is_defaultable< T >::value > >
  * @struct Helper
  * @tparam T type to check
  *
- * Specialization of Helper struct to return if a type @p T has a default
- * value. This specialization specifically tests the type has an alias
- * named "value_type" as is the case for stl containers and GEOSX
- * containers.
+ * Specialization of Helper struct for a container type @p T (stl or GEOS containers)
+ * whose @c value_type is Defaultable. Contains a member to hold a default value.
  */
-template< typename T >
-struct Helper< T, std::enable_if_t< traits::HasAlias_value_type< T > &&
-                                    is_defaultable< typename T::value_type >::value &&
-                                    !traits::is_string< T > &&
-                                    !traits::is_tensorT< T > > >
+template< DefaultableContainer T >
+struct Helper< T >
 {
   /// attribute to indicate whether type @p T has a default value
   static constexpr bool has_default_value = true;
@@ -110,18 +122,25 @@ struct Helper< T, std::enable_if_t< traits::HasAlias_value_type< T > &&
   value_type value = value_type();
 };
 
+/**
+ * @brief Stream the default value held by @p value, if any.
+ * @tparam T the type the default value is for
+ * @param stream the output stream
+ * @param value the default value holder
+ * @return @p stream
+ */
 template< typename T >
-std::enable_if_t< !Helper< T >::has_default_value, std::ostream & >
-operator<<( std::ostream & stream, Helper< T > const & GEOS_UNUSED_PARAM( value ) )
+std::ostream & operator<<( std::ostream & stream, Helper< T > const & value )
 {
+  if constexpr ( Helper< T >::has_default_value )
+  {
+    stream << value.value;
+  }
+  else
+  {
+    GEOS_UNUSED_VAR( value );
+  }
   return stream;
-}
-
-template< typename T >
-std::enable_if_t< Helper< T >::has_default_value, std::ostream & >
-operator<<( std::ostream & stream, Helper< T > const & value )
-{
-  return stream << value.value;
 }
 
 } // namespace internal
@@ -132,6 +151,32 @@ operator<<( std::ostream & stream, Helper< T > const & value )
  */
 template< typename T >
 using DefaultValue = internal::Helper< T >;
+
+/**
+ * @brief Placeholder type standing for the default value of a type that has none.
+ *
+ * It keeps signatures such as @c Wrapper<T>::setDefaultValue( DefaultValueType<T> const & ) well-formed
+ * for every @p T (a @c void @c const @c & parameter would not be), while their @c requires clause
+ * makes them unusable.
+ */
+struct NoDefaultValue
+{};
+
+/**
+ * @tparam T the type to check
+ * @brief True if @p T has a default value (see DefaultValue).
+ */
+template< typename T >
+concept HasDefaultValue = DefaultValue< T >::has_default_value;
+
+/**
+ * @tparam T the type to check
+ * @brief Type of the default value of @p T, or NoDefaultValue if @p T has none.
+ */
+template< typename T >
+using DefaultValueType = std::conditional_t< HasDefaultValue< T >,
+                                             typename DefaultValue< T >::value_type,
+                                             NoDefaultValue >;
 
 } // namespace dataRepository
 } // namespace geos

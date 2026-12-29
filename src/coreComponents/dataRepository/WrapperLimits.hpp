@@ -84,17 +84,25 @@ template< typename T >
 using limit_value_type_t = typename LimitValueType< T >::type;
 
 /**
- * @struct is_limitable
  * @tparam T type to check
- * @brief Trait determining whether attribute limits can be applied to type @p T
+ * @brief True if attribute limits can be applied to type @p T.
  *
  * wrapperLimits::Limits apply to numeric types (integer, real32, real64, etc.) including arrays
  * of numeric types (array1d< integer >, array2d< real64 >, etc.)
  */
 template< typename T >
+concept Limitable = std::is_arithmetic_v< limit_value_type_t< T > >;
+
+/**
+ * @struct is_limitable
+ * @tparam T type to check
+ * @brief Trait form of Limitable.
+ */
+template< typename T >
 struct is_limitable
 {
-  static constexpr bool value = std::is_arithmetic< limit_value_type_t< T > >::value;
+  /// True if @p T is Limitable
+  static constexpr bool value = Limitable< T >;
 };
 
 /**
@@ -211,12 +219,16 @@ std::optional< Bound< T > > toBound( std::optional< LimitArg< T > > const & boun
  * for limitable types. Preventing instantiation of non-limitable types, especially
  * abstract types that can't be instantiated with std::optional< absT >.
  */
-template< typename T, bool = is_limitable_v< T > >
+template< typename T >
 struct Limits
 {};
 
-template< typename T >
-struct Limits< T, true >
+/**
+ * @brief Specialization holding the bounds of a Limitable type.
+ * @tparam T the wrapped type
+ */
+template< Limitable T >
+struct Limits< T >
 {
   std::optional< Bound< limit_value_type_t< T > > > min;
   std::optional< Bound< limit_value_type_t< T > > > max;

@@ -23,6 +23,7 @@
 set( codingUtilities_headers
      RTTypes.hpp
      Parsing.hpp
+     Concepts.hpp
      SFINAE_Macros.hpp
      UnitTestUtilities.hpp
      Utilities.hpp

@@ -338,3 +338,125 @@ TEST_F( WrapperLimitsTest, Array2dValidateEmpty )
 
   EXPECT_NO_THROW( w.validateLimits() );
 }
+
+// ---------------------------------------------------------------------------------------------------------
+// Constrained Wrapper members (C++20 concepts): availability and behaviour.
+// ---------------------------------------------------------------------------------------------------------
+
+template< typename W >
+constexpr bool canGetDefaultValue = requires( W const & w ) { w.getDefaultValue(); };
+
+template< typename W, typename V >
+constexpr bool canSetDefaultValue = requires( W & w, V const & v ) { w.setDefaultValue( v ); };
+
+template< typename W, typename V >
+constexpr bool canSetApplyDefaultValue = requires( W & w, V const & v ) { w.setApplyDefaultValue( v ); };
+
+TEST( WrapperConstraints, defaultValueApiAvailability )
+{
+  // Types with a default value.
+  static_assert( canGetDefaultValue< Wrapper< int > > );
+  static_assert( canSetDefaultValue< Wrapper< real64 >, real64 > );
+  static_assert( canSetApplyDefaultValue< Wrapper< string >, string > );
+  static_assert( canSetApplyDefaultValue< Wrapper< array1d< real64 > >, real64 > );
+  static_assert( std::is_same_v< DefaultValueType< array2d< integer > >, integer > );
+
+  // Types without a default value: Wrapper< T > still instantiates, the members are just unavailable.
+  static_assert( !canGetDefaultValue< Wrapper< void * > > );
+  static_assert( !canSetDefaultValue< Wrapper< void * >, NoDefaultValue > );
+  static_assert( !canSetApplyDefaultValue< Wrapper< std::function< void( void ) > >, NoDefaultValue > );
+  static_assert( std::is_same_v< DefaultValueType< void * >, NoDefaultValue > );
+}
+
+TEST( WrapperConstraints, referenceAsViewReturnTypes )
+{
+  // Viewable types return their view, other types a reference to the wrapped object.
+  static_assert( std::is_same_v< decltype( std::declval< Wrapper< array1d< real64 > > & >().referenceAsView() ),
+                                 arrayView1d< real64 > > );
+  static_assert( std::is_same_v< decltype( std::declval< Wrapper< array1d< real64 > > const & >().referenceAsView() ),
+                                 arrayView1d< real64 const > > );
+  static_assert( std::is_same_v< decltype( std::declval< Wrapper< int > & >().referenceAsView() ), int & > );
+  static_assert( std::is_same_v< decltype( std::declval< Wrapper< int > const & >().referenceAsView() ), int const & > );
+}
+
+TEST_F( WrapperLimitsTest, setApplyDefaultValueScalarAndArray )
+{
+  Wrapper< real64 > & scalar = makeWrapper< real64 >( "scalar" );
+  scalar.setApplyDefaultValue( 2.5 );
+  EXPECT_EQ( scalar.reference(), 2.5 );
+  EXPECT_EQ( scalar.getDefaultValue(), 2.5 );
+
+  Wrapper< array1d< integer > > & array = makeWrapper< array1d< integer > >( "array" );
+  array.reference().resize( 4 );
+  array.setApplyDefaultValue( 7 );
+  EXPECT_EQ( array.getDefaultValue(), 7 );
+  for( integer const v : array.reference() )
+  {
+    EXPECT_EQ( v, 7 );
+  }
+
+  // setDefaultValue does not touch the data.
+  scalar.setDefaultValue( 1.0 );
+  EXPECT_EQ( scalar.reference(), 2.5 );
+  EXPECT_EQ( scalar.getDefaultValue(), 1.0 );
+}
+
+TEST_F( WrapperLimitsTest, scalarLikeWrappersAreNotSizedFromParent )
+{
+  EXPECT_EQ( makeWrapper< real64 >( "r" ).sizedFromParent(), 0 );
+  EXPECT_EQ( makeWrapper< string >( "s" ).sizedFromParent(), 0 );
+  EXPECT_EQ( makeWrapper< Path >( "p" ).sizedFromParent(), 0 );
+  EXPECT_EQ( makeWrapper< R1Tensor >( "t" ).sizedFromParent(), 0 );
+  EXPECT_EQ( makeWrapper< array1d< real64 > >( "a" ).sizedFromParent(), 1 );
+}
+
+TEST_F( WrapperLimitsTest, copyDataAssignsWhenPossible )
+{
+  Wrapper< array1d< real64 > > & src = makeWrapper< array1d< real64 > >( "src" );
+  Wrapper< array1d< real64 > > & dst = makeWrapper< array1d< real64 > >( "dst" );
+  src.reference().resize( 3 );
+  src.reference().setValues< serialPolicy >( 4.0 );
+  dst.copyData( src );
+  ASSERT_EQ( dst.reference().size(), 3 );
+  EXPECT_EQ( dst.reference()[ 2 ], 4.0 );
+}
+
+template< typename W >
+constexpr bool canSetLimits = requires( W & w ) { w.setLimits( std::nullopt, std::nullopt ); };
+
+template< typename W >
+constexpr bool canGetBounds = requires( W const & w ) { w.getMinBound(); w.getMaxBound(); };
+
+TEST( WrapperConstraints, limitsApiAvailability )
+{
+  static_assert( canSetLimits< Wrapper< real64 > > && canGetBounds< Wrapper< real64 > > );
+  static_assert( canSetLimits< Wrapper< array2d< integer > > > && canGetBounds< Wrapper< array2d< integer > > > );
+
+  static_assert( !canSetLimits< Wrapper< string > > && !canGetBounds< Wrapper< string > > );
+  static_assert( !canSetLimits< Wrapper< array1d< string > > > && !canGetBounds< Wrapper< array1d< string > > > );
+  static_assert( !canSetLimits< Wrapper< void * > > && !canGetBounds< Wrapper< void * > > );
+
+  // Non-limitable types store no bounds at all.
+  static_assert( std::is_empty_v< wrapperLimits::Limits< string > > );
+  static_assert( !std::is_empty_v< wrapperLimits::Limits< real64 > > );
+  static_assert( wrapperLimits::Limitable< array1d< real32 > > && !wrapperLimits::Limitable< R1Tensor > );
+}
+
+TEST_F( WrapperLimitsTest, limitsStringAndValidation )
+{
+  Wrapper< real64 > & scalar = makeWrapper< real64 >( "limited" );
+  EXPECT_EQ( scalar.getLimitsString(), "" );
+  scalar.setLimits( 0.0, 1.0 );
+  EXPECT_EQ( scalar.getLimitsString(), "[0, 1]" );
+
+  // Not limitable: no limits string and validateLimits() is a no-op.
+  Wrapper< string > & str = makeWrapper< string >( "notLimited" );
+  str.reference() = "anything";
+  EXPECT_EQ( str.getLimitsString(), "" );
+  EXPECT_NO_THROW( str.validateLimits() );
+
+  // Indicative mode never throws.
+  scalar.setLimits( 0.0, 1.0, wrapperLimits::LimitsMode::Indicative );
+  scalar.reference() = 5.0;
+  EXPECT_NO_THROW( scalar.validateLimits() );
+}

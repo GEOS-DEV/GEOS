@@ -144,14 +144,19 @@ private:
 };
 
 template< typename T >
-inline std::enable_if_t< traits::HasMemberFunction_size< T >, size_t >
+inline size_t
 size( T const & value )
-{ return value.size(); }
-
-template< typename T >
-inline std::enable_if_t< !traits::HasMemberFunction_size< T >, size_t >
-size( T const & GEOS_UNUSED_PARAM( value ) )
-{ return 1; }
+{
+  if constexpr ( concepts::HasSize< T > )
+  {
+    return value.size();
+  }
+  else
+  {
+    GEOS_UNUSED_VAR( value );
+    return 1;
+  }
+}
 
 
 inline char *
@@ -163,14 +168,18 @@ dataPtr( Path & var )
 { return const_cast< char * >( var.data() ); }
 
 template< typename T >
-inline std::enable_if_t< traits::HasMemberFunction_data< T >, typename traits::Pointer< T > >
+inline typename traits::Pointer< T >
 dataPtr( T & value )
-{ return value.data(); }
-
-template< typename T >
-inline std::enable_if_t< !traits::HasMemberFunction_data< T >, typename traits::Pointer< T > >
-dataPtr( T & value )
-{ return &value; }
+{
+  if constexpr ( concepts::HasData< T > )
+  {
+    return value.data();
+  }
+  else
+  {
+    return &value;
+  }
+}
 
 template< class T >
 inline typename traits::ConstPointer< T >
@@ -179,15 +188,18 @@ dataPtr( T const & value )
 
 
 template< typename T >
-inline std::enable_if_t< traits::HasMemberFunction_resize< T > >
+inline void
 resize( T & value, localIndex const newSize )
-{ value.resize( newSize ); }
-
-template< typename T >
-inline std::enable_if_t< !traits::HasMemberFunction_resize< T > >
-resize( T & GEOS_UNUSED_PARAM( value ),
-        localIndex const GEOS_UNUSED_PARAM( newSize ) )
-{}
+{
+  if constexpr ( concepts::Resizable< T > )
+  {
+    value.resize( newSize );
+  }
+  else
+  {
+    GEOS_UNUSED_VAR( value, newSize );
+  }
+}
 
 template< typename T >
 inline void
@@ -241,29 +253,43 @@ numElementsFromByteSize( localIndex const byteSize )
 /// @cond DO_NOT_DOCUMENT
 namespace detail
 {
+// Scale the value capacity of an array-of-arrays-like container proportionally to its new capacity.
+// Note: reserveValues() is a non-const member, so the concept must be tested on T, not on T const.
 template< typename T >
-std::enable_if_t< traits::HasMemberFunction_reserveValues< T const > >
-reserveValuesIfAvailable( T & value, localIndex const newCapacity )
+void reserveValuesIfAvailable( T & value, localIndex const newCapacity )
 {
-  localIndex const oldCapacity = value.size();
-  double const oldValueCapacity = value.valueCapacity();
-  localIndex const newValueCapacity = oldValueCapacity * newCapacity / oldCapacity;
-  value.reserveValues( newValueCapacity );
+  if constexpr ( concepts::ReservableValues< T > )
+  {
+    localIndex const oldSize = value.size();
+    if( oldSize == 0 )
+    {
+      // No values to extrapolate the per-array value capacity from.
+      return;
+    }
+    double const oldValueCapacity = value.valueCapacity();
+    localIndex const newValueCapacity = oldValueCapacity * newCapacity / oldSize;
+    value.reserveValues( newValueCapacity );
+  }
+  else
+  {
+    GEOS_UNUSED_VAR( value, newCapacity );
+  }
 }
-
-template< typename T >
-std::enable_if_t< !traits::HasMemberFunction_reserveValues< T const > >
-reserveValuesIfAvailable( T &, localIndex const )
-{}
 }
 /// @endcond
 
 template< typename T >
-std::enable_if_t< traits::HasMemberFunction_reserve< T > >
-reserve( T & value, localIndex const newCapacity )
+void reserve( T & value, localIndex const newCapacity )
 {
-  value.reserve( newCapacity );
-  detail::reserveValuesIfAvailable( value, newCapacity );
+  if constexpr ( concepts::Reservable< T > )
+  {
+    value.reserve( newCapacity );
+    detail::reserveValuesIfAvailable( value, newCapacity );
+  }
+  else
+  {
+    GEOS_UNUSED_VAR( value, newCapacity );
+  }
 }
 
 template< typename T,
@@ -279,45 +305,48 @@ void reserve( Array< T, NDIM, PERMUTATION > & value, localIndex newCapacity )
   value.reserve( newCapacity );
 }
 
-template< typename T >
-std::enable_if_t< !traits::HasMemberFunction_reserve< T > >
-reserve( T & GEOS_UNUSED_PARAM( value ), localIndex const GEOS_UNUSED_PARAM( newCapacity ) )
-{}
 
 
 template< typename T >
-std::enable_if_t< traits::HasMemberFunction_capacity< T const >, localIndex >
-capacity( T const & value )
-{ return value.capacity(); }
+localIndex capacity( T const & value )
+{
+  if constexpr ( concepts::HasCapacity< T const > )
+  {
+    return value.capacity();
+  }
+  else
+  {
+    return wrapperHelpers::size( value );
+  }
+}
+
+
 
 template< typename T >
-std::enable_if_t< !traits::HasMemberFunction_capacity< T const >, localIndex >
-capacity( T const & value )
-{ return wrapperHelpers::size( value ); }
-
-
-
-template< typename T >
-std::enable_if_t< traits::HasMemberFunction_setName< T > >
-setName( T & value, string const & name )
-{ value.setName( name ); }
-
-template< typename T >
-std::enable_if_t< !traits::HasMemberFunction_setName< T > >
-setName( T & GEOS_UNUSED_PARAM( value ), string const & GEOS_UNUSED_PARAM( name ) )
-{}
+void setName( T & value, string const & name )
+{
+  if constexpr ( concepts::Nameable< T > )
+  {
+    value.setName( name );
+  }
+  else
+  {
+    GEOS_UNUSED_VAR( value, name );
+  }
+}
 
 template< typename T >
-std::enable_if_t< traits::HasMemberFunction_move< T > >
-move( T & value, LvArray::MemorySpace const space, bool const touch )
-{ value.move( space, touch ); }
-
-template< typename T >
-std::enable_if_t< !traits::HasMemberFunction_move< T > >
-move( T & GEOS_UNUSED_PARAM( value ),
-      LvArray::MemorySpace const GEOS_UNUSED_PARAM( space ),
-      bool const GEOS_UNUSED_PARAM( touch ) )
-{}
+void move( T & value, LvArray::MemorySpace const space, bool const touch )
+{
+  if constexpr ( concepts::Movable< T > )
+  {
+    value.move( space, touch );
+  }
+  else
+  {
+    GEOS_UNUSED_VAR( value, space, touch );
+  }
+}
 
 // This is for an object that needs to be packed.
 template< typename T >
