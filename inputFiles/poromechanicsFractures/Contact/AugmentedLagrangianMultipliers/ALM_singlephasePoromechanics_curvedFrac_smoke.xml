@@ -107,7 +107,7 @@
     <SurfaceElementRegion
       name="Fracture"
       faceBlock="fracture"
-      defaultAperture="1.0e-6"
+      defaultAperture="1.0e-3"
       materialList="{ fluid, faultFilling, frictionLaw, hApertureModel }"/>
   </ElementRegions>
 
