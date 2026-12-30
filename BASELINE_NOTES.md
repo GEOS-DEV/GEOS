@@ -5,6 +5,21 @@ This file is designed to track changes to the integrated test baselines.
 Any developer who updates the baseline ID in the .integrated_tests.yaml file is expected to create an entry in this file with the pull request number, date, and their justification for rebaselining.
 These notes should be in reverse-chronological order, and use the following time format: (YYYY-MM-DD).
 
+PR #4101 (2026-12-30) <https://storage.googleapis.com/geosx/integratedTests/baseline_integratedTests-pr4101-18259-6f08385.tar.gz>
+=====================
+Thermal ALM, and ALM fitted in the PoromechanicsConformingFractures hierarchy.
+New fields: `dPerm_dDispJump` (ConstantPermeability), `dHydraulicAperture_dNormalJump`, `clampNegativeNormalJump`, `fractureVolumeUpdate`, ALM `traction_n`/`iterativePenalty_n`.
+Numerical changes in ALM/LM fracture tests:
+- sequential ALM poromechanics now updates the fracture aperture, volume and permeability
+- the bubble contribution is added to averageStress/averageStrain and to porosity
+- open-element tractions are zeroed
+- ALM displacementJump_n is cached
+- lagged fracture mass is fixed
+- `fractureVolumeUpdate=2` clips the positive jump of closed elements
+- deck changes: tighter tolerance in CasedThermoElasticWellbore_ImperfectInterfaces, defaultAperture 1e-3 in ALM_singlephasePoromechanics_curvedFrac
+- PoroElastic_dfm_PEBICrack: the clipped 2 cm normal jumps of stick elements are stabilization slack. They have zero net sum and scale with `stabilizationScalingCoefficient`, so they are not an opening.
+New tests: ThermoPoroElastic_ALM_conforming_smoke (thermal ALM).
+
 PR #4214 (2026-12-18) <https://storage.googleapis.com/geosx/integratedTests/baseline_integratedTests-pr4214-18222-81f235d.tar.gz>
 =====================
 Fix upwind the enthalpy in the thermal single-phase well energy flux.
