@@ -290,6 +290,21 @@ private:
    */
   void initializeTractionFromAdjacentCellStress( DomainPartition & domain ) const;
 
+  /**
+   * @brief Set the pressure (and pressure_n) of the fracture elements to the value of the pressure
+   *        field specifications (boundary conditions) that target them.
+   * @param time the time at which the field specifications are evaluated
+   * @param domain the physical domain object
+   *
+   * Used by the stress initialization of a coupled poromechanics problem: the flow is not solved then, and
+   * the fracture elements created by a SurfaceGenerator after the boundary conditions were applied have a
+   * zero pressure. The fracture pressure pushing on the fracture faces (and entering the traction seed) is
+   * then the one the flow solver imposes at the first time step. Fracture elements that no field
+   * specification targets keep their pressure. Nothing is done without a flow solver (no pressure field).
+   */
+  void initializeFracturePressureFromFieldSpecifications( real64 const time,
+                                                          DomainPartition & domain ) const;
+
   /// Finite element type to face element index map
   stdMap< string, stdMap< string, array1d< localIndex > > > m_faceTypesToFaceElements;
 

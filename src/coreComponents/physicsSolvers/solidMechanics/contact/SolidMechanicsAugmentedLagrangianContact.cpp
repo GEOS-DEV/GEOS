@@ -40,6 +40,10 @@
 #include "physicsSolvers/LogLevelsInfo.hpp"
 #include "constitutive/contact/FrictionSelector.hpp"
 #include "constitutive/solid/PorousSolid.hpp"
+#include "constitutive/solid/porosity/BiotPorosity.hpp"
+#include "constitutive/solid/porosity/PorosityFields.hpp"
+#include "fieldSpecification/FieldSpecificationImpl.hpp"
+#include "fieldSpecification/FieldSpecificationManager.hpp"
 #include "constitutive/solid/SolidFields.hpp"
 #include "physicsSolvers/solidMechanics/contact/kernels/SolidMechanicsALMContactPorousKernelsDispatchTypeList.hpp"
 #include "finiteElement/FiniteElementDiscretization.hpp"
@@ -506,6 +510,9 @@ void SolidMechanicsAugmentedLagrangianContact::implicitStepSetup( real64 const &
     // On subsequent time steps, the traction from the previous step is preserved.
     if( m_performStressInitialization )
     {
+      // The traction seed and the pressure force on the fracture faces both use the fracture pressure:
+      // give it first the value the flow solver will impose once the time stepping starts
+      initializeFracturePressureFromFieldSpecifications( time_n + dt, domain );
       initializeTractionFromAdjacentCellStress( domain );
     }
 
@@ -2309,6 +2316,47 @@ void SolidMechanicsAugmentedLagrangianContact::computeTolerances( DomainPartitio
 
 
 
+void SolidMechanicsAugmentedLagrangianContact::initializeFracturePressureFromFieldSpecifications( real64 const time,
+                                                                                                 DomainPartition & domain ) const
+{
+  GEOS_MARK_FUNCTION;
+
+  FieldSpecificationManager const & fsManager = FieldSpecificationManager::getInstance();
+
+  forDiscretizationOnMeshTargets( domain.getMeshBodies(), [&] ( string const &,
+                                                                MeshLevel & mesh,
+                                                                string_array const & )
+  {
+    // ElementSubRegionBase, not SurfaceElementSubRegion: the object paths of the pressure specifications also
+    // target cell subregions, which the reference cast of forObjectsInPath would reject (std::bad_cast)
+    fsManager.apply< ElementSubRegionBase >( time,
+                                             mesh,
+                                             flow::pressure::key(),
+                                             [&]( FieldSpecification const & fs,
+                                                  string const &,
+                                                  SortedArrayView< localIndex const > const & targetSet,
+                                                  ElementSubRegionBase & elementSubRegion,
+                                                  string const & )
+    {
+      SurfaceElementSubRegion * const surfaceSubRegion = dynamic_cast< SurfaceElementSubRegion * >( &elementSubRegion );
+      if( surfaceSubRegion == nullptr ||
+          !surfaceSubRegion->hasField< flow::pressure >() || !surfaceSubRegion->hasField< flow::pressure_n >() )
+      {
+        return;
+      }
+      SurfaceElementSubRegion & subRegion = *surfaceSubRegion;
+      FieldSpecificationImpl::applyFieldValue< FieldSpecificationEqual,
+                                               parallelDevicePolicy<> >( fs, targetSet, time, subRegion, flow::pressure::key() );
+      FieldSpecificationImpl::applyFieldValue< FieldSpecificationEqual,
+                                               parallelDevicePolicy<> >( fs, targetSet, time, subRegion, flow::pressure_n::key() );
+
+      GEOS_LOG_RANK_0_IF( getLogLevel() >= 1,
+                          GEOS_FMT( "{}: stress initialization: pressure of the fracture subregion '{}' set by '{}'",
+                                    getName(), subRegion.getName(), fs.getName() ) );
+    } );
+  } );
+}
+
 void SolidMechanicsAugmentedLagrangianContact::initializeTractionFromAdjacentCellStress( DomainPartition & domain ) const
 {
   GEOS_MARK_FUNCTION;
@@ -2337,6 +2385,15 @@ void SolidMechanicsAugmentedLagrangianContact::initializeTractionFromAdjacentCel
     qpStress = elemManager.constructMaterialFieldAccessor< SolidBase, fields::solid::stress >( true );
     auto const qpStressView = qpStress.toNestedViewConst();
 
+    // The solid stress is the effective stress. In poromechanics the traction on the fracture also carries the
+    // pore pressure: t = ( sigma' - b p I ) n + p_f n, with b p of the adjacent cell (zero without flow / Biot model)
+    // and p_f the fracture fluid pressure pushing the faces apart, as in the momentum balance (see
+    // assembleForceResidualPressureContribution). Both views are empty when the fields do not exist.
+    ElementRegionManager::ElementViewAccessor< arrayView1d< real64 const > > const cellPressure =
+      elemManager.constructFieldAccessor< fields::flow::pressure >();
+    ElementRegionManager::ElementViewAccessor< arrayView1d< real64 const > > const biotCoefficient =
+      elemManager.constructMaterialFieldAccessor< BiotPorosity, fields::porosity::biotCoefficient >( true );
+
     elemManager.forElementSubRegions< FaceElementSubRegion >( [&]( FaceElementSubRegion & subRegion )
     {
       if( subRegion.hasField< contact::traction >() )
@@ -2353,6 +2410,12 @@ void SolidMechanicsAugmentedLagrangianContact::initializeTractionFromAdjacentCel
         array2d< integer > faceSideNq( subRegion.size(), 2 );
         arrayView3d< real64 > const faceSideStress_v = faceSideStress.toView();
         arrayView2d< integer > const faceSideNq_v = faceSideNq.toView();
+        // b p of the adjacent cell on each side: [kfe][side]
+        array2d< real64 > faceSideBiotPressure( subRegion.size(), 2 );
+        arrayView2d< real64 > const faceSideBiotPressure_v = faceSideBiotPressure.toView();
+        arrayView1d< real64 const > const fracturePressure =
+          subRegion.hasField< fields::flow::pressure >() ? subRegion.getField< fields::flow::pressure >().toViewConst()
+                                                         : arrayView1d< real64 const >();
 
         elemManager.forElementSubRegionsComplete< CellElementSubRegion >( regionNames,
                                                                           [&]( localIndex const,
@@ -2367,6 +2430,9 @@ void SolidMechanicsAugmentedLagrangianContact::initializeTractionFromAdjacentCel
           }
 
           arrayView3d< real64 const, geos::solid::STRESS_USD > const sigma = qpStressView[er][esr];
+          arrayView1d< real64 const > const pressure = cellPressure[er][esr];
+          arrayView1d< real64 const > const biot = biotCoefficient[er][esr];
+          bool const hasPorePressure = !pressure.empty() && !biot.empty();
           auto const elemsToNodes = cellSubRegion.nodeList().toViewConst();
           finiteElement::FiniteElementBase const & subRegionFE =
             cellSubRegion.getReference< finiteElement::FiniteElementBase >( getDiscretizationName() );
@@ -2436,6 +2502,7 @@ void SolidMechanicsAugmentedLagrangianContact::initializeTractionFromAdjacentCel
                   faceSideStress_v( kfe, side, c ) /= nq;
                 }
                 faceSideNq_v( kfe, side ) = nq;
+                faceSideBiotPressure_v( kfe, side ) = hasPorePressure ? biot[ei] * pressure[ei] : 0.0;
               }
             } );
           } );
@@ -2443,6 +2510,7 @@ void SolidMechanicsAugmentedLagrangianContact::initializeTractionFromAdjacentCel
 
         arrayView3d< real64 const > const faceSideStressConst = faceSideStress.toViewConst();
         arrayView2d< integer const > const faceSideNqConst = faceSideNq.toViewConst();
+        arrayView2d< real64 const > const faceSideBiotPressureConst = faceSideBiotPressure.toViewConst();
 
         // Get friction law parameters for Coulomb check
         string const & frictionLawName = subRegion.template getReference< string >( viewKeyStruct::frictionLawNameString() );
@@ -2468,7 +2536,9 @@ void SolidMechanicsAugmentedLagrangianContact::initializeTractionFromAdjacentCel
                                                           cohesion,
                                                           frictionCoefficient,
                                                           faceSideStressConst,
-                                                          faceSideNqConst] ( localIndex const kfe )
+                                                          faceSideNqConst,
+                                                          faceSideBiotPressureConst,
+                                                          fracturePressure] ( localIndex const kfe )
         {
           if( ghostRank[kfe] < 0 )
           {
@@ -2476,6 +2546,7 @@ void SolidMechanicsAugmentedLagrangianContact::initializeTractionFromAdjacentCel
             // We compute traction from each side and average them
             real64 tGlobalAvg[3]{};
             real64 avgSigma[6]{};
+            real64 avgBiotPressure{};
             integer numValidCells{};
 
             // Use the fracture element's normal from the rotation matrix (first column)
@@ -2507,8 +2578,10 @@ void SolidMechanicsAugmentedLagrangianContact::initializeTractionFromAdjacentCel
               // Accumulate stress for averaging (for warning message)
               LvArray::tensorOps::add< 6 >( avgSigma, sideStress );
 
-              // Compute and accumulate traction in global coordinates: t = sigma * n
+              // Compute and accumulate traction in global coordinates: t = ( sigma' - b p I ) * n
               LvArray::tensorOps::Ri_add_symAijBj< 3 >( tGlobalAvg, sideStress, n );
+              LvArray::tensorOps::scaledAdd< 3 >( tGlobalAvg, n, -faceSideBiotPressureConst( kfe, faceIdx ) );
+              avgBiotPressure += faceSideBiotPressureConst( kfe, faceIdx );
 
               ++numValidCells;
             }
@@ -2519,10 +2592,17 @@ void SolidMechanicsAugmentedLagrangianContact::initializeTractionFromAdjacentCel
               real64 const invNumCells = 1.0 / static_cast< real64 >( numValidCells );
               LvArray::tensorOps::scale< 3 >( tGlobalAvg, invNumCells );
               LvArray::tensorOps::scale< 6 >( avgSigma, invNumCells );
+              avgBiotPressure *= invNumCells;
 
               // Rotate averaged traction to local coordinate system: t_local = R^T * t_global
               real64 tLocal[3];
               LvArray::tensorOps::Ri_eq_AjiBj< 3, 3 >( tLocal, faceRotationMatrix[kfe], tGlobalAvg );
+
+              // the fracture fluid pressure pushes the faces apart: it unloads the contact
+              if( !fracturePressure.empty() )
+              {
+                tLocal[0] += fracturePressure[kfe];
+              }
 
               // Store the traction. In ALM the traction is the multiplier: the consistent closed state is
               // g = 0, b = 0, so neither the displacement jump nor the bubble displacement is seeded.
@@ -2566,8 +2646,9 @@ void SolidMechanicsAugmentedLagrangianContact::initializeTractionFromAdjacentCel
                                            "  Normal vector (global):    n  = ({:.6f}, {:.6f}, {:.6f})\n"
                                            "  Tangent vector 1 (global): t1 = ({:.6f}, {:.6f}, {:.6f})\n"
                                            "  Tangent vector 2 (global): t2 = ({:.6f}, {:.6f}, {:.6f})\n"
-                                           "  Average stress from {} adjacent cell(s) (Voigt: XX, YY, ZZ, YZ, XZ, XY):\n"
-                                           "    sigma = ({:.6e}, {:.6e}, {:.6e}, {:.6e}, {:.6e}, {:.6e})\n"
+                                           "  Average effective stress from {} adjacent cell(s) (Voigt: XX, YY, ZZ, YZ, XZ, XY):\n"
+                                           "    sigma' = ({:.6e}, {:.6e}, {:.6e}, {:.6e}, {:.6e}, {:.6e})\n"
+                                           "  Pore pressure: b*p of the adjacent cell(s) = {:.6e}, fracture pressure = {:.6e}\n"
                                            "  Traction (local: normal, tangent1, tangent2):\n"
                                            "    t = ({:.6e}, {:.6e}, {:.6e})\n"
                                            "  Coulomb check: |tau| = {:.6e}, tau_limit = {:.6e}",
@@ -2578,6 +2659,7 @@ void SolidMechanicsAugmentedLagrangianContact::initializeTractionFromAdjacentCel
                                            t2[0], t2[1], t2[2],
                                            numValidCells,
                                            avgSigma[0], avgSigma[1], avgSigma[2], avgSigma[3], avgSigma[4], avgSigma[5],
+                                           avgBiotPressure, fracturePressure.empty() ? 0.0 : fracturePressure[kfe],
                                            tLocal[0], tLocal[1], tLocal[2],
                                            tangentialTraction, tauLimit ) );
                 }
